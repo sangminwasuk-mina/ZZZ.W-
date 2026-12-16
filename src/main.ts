@@ -7,10 +7,17 @@ import {
   createTimeDilationState,
   stepCombat3D,
 } from './entities/enemy';
-import { createPlayer3DState, stepPlayer3D } from './entities/player';
+import {
+  createPlayer3DState,
+  isPlayer3DSettled,
+  stepPlayer3D,
+} from './entities/player';
 import { NeonRenderer3D } from './renderer';
-import type { AttackTarget3D } from './types';
+import type { AttackTarget3D, Enemy3DState } from './types';
 import { ARENA_BOUNDS } from './world/space';
+
+// Toggle monster spawning (disabled for expanded Neon Rift exploration & camera zoom testing)
+const ENABLE_ENEMIES = false;
 
 function bootstrap(): void {
   const canvasEl = document.getElementById('game-canvas');
@@ -32,7 +39,9 @@ function bootstrap(): void {
   const renderer = new NeonRenderer3D(canvasEl);
   const audio = new NeonAudioEngine();
   const player = createPlayer3DState();
-  const enemy = createEnemy3DState();
+  const enemy: Enemy3DState | null = ENABLE_ENEMIES
+    ? createEnemy3DState()
+    : null;
   const time = createTimeDilationState();
   const feedback = createHitFeedbackState();
   const attackTarget: AttackTarget3D = { x: 0, z: 0, active: false };
@@ -110,7 +119,7 @@ function bootstrap(): void {
   window.addEventListener('keydown', unlockAudioOnce, { passive: true });
   window.addEventListener('mousedown', unlockAudioOnce, { passive: true });
 
-  // Bind InputManager directly to canvasEl for Pointer Lock 360° mouse look
+  // Bind InputManager directly to canvasEl for Pointer Lock 360° look & wheel zoom
   const input = new InputManager(canvasEl, () => {
     audio.unlock();
     loop.wake(false);
@@ -129,24 +138,37 @@ function bootstrap(): void {
         renderer.toggleLockOn();
       }
 
-      // Update pre-allocated attack target in place (zero per-frame allocations)
-      attackTarget.x = enemy.x;
-      attackTarget.z = enemy.z;
-      attackTarget.active =
-        enemy.phase !== 'respawn' && enemy.phase !== 'dying';
+      if (enemy !== null) {
+        // Update pre-allocated attack target in place (zero per-frame allocations)
+        attackTarget.x = enemy.x;
+        attackTarget.z = enemy.z;
+        attackTarget.active =
+          enemy.phase !== 'respawn' && enemy.phase !== 'dying';
 
-      // Player runs camera-relative WASD at full real-time dt even while world time is dilated
-      stepPlayer3D(
-        player,
-        input.snapshot,
-        ARENA_BOUNDS,
-        dt,
-        attackTarget,
-        renderer.getCameraYaw(),
-      );
-      // Combat & enemy AI run on worldDt = dt * time.worldTimeScale
-      stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
-      // 3rd-person orbit camera updates at full dt (no shake or hit zoom punch)
+        // Player runs camera-relative WASD at full real-time dt even while world time is dilated
+        stepPlayer3D(
+          player,
+          input.snapshot,
+          ARENA_BOUNDS,
+          dt,
+          attackTarget,
+          renderer.getCameraYaw(),
+        );
+        // Combat & enemy AI run on worldDt = dt * time.worldTimeScale
+        stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
+      } else {
+        // Free exploration mode (no monsters spawned)
+        stepPlayer3D(
+          player,
+          input.snapshot,
+          ARENA_BOUNDS,
+          dt,
+          null,
+          renderer.getCameraYaw(),
+        );
+      }
+
+      // 3rd-person orbit & zoom camera updates at full dt (no shake or hit zoom punch)
       renderer.stepCamera(player, enemy, input.snapshot, dt, time);
       input.consumeTransient();
 
@@ -209,8 +231,16 @@ function bootstrap(): void {
       renderer.render(player, enemy, time, renderAlpha, feedback);
     },
     shouldStayAwake(): boolean {
-      // Enemy AI & iridescent crystal shimmer stay live while tab is visible
-      return true;
+      if (enemy !== null) {
+        // Enemy AI & iridescent crystal shimmer stay live while tab is visible
+        return true;
+      }
+      // On-demand IDLE SLEEP when exploring without monsters
+      return (
+        input.hasActiveInput() ||
+        !isPlayer3DSettled(player) ||
+        !renderer.isCameraSettled(player)
+      );
     },
   });
 
@@ -256,7 +286,7 @@ function bootstrap(): void {
     renderer.dispose();
   });
 
-  // Start fixed-step loop (auto-pauses on visibilitychange when hidden)
+  // Render initial 3D frame on demand, then sleep cleanly when idle (no monsters)
   loop.wake(true);
 }
 

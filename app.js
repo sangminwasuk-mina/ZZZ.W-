@@ -383,6 +383,7 @@
       lockTogglePressed: false,
       lookDeltaX: 0,
       lookDeltaY: 0,
+      zoomDelta: 0,
       pointerLocked: false
     };
     target;
@@ -400,9 +401,10 @@
       document.addEventListener("pointerlockchange", this.handlePointerLockChange);
       this.target.addEventListener("mousedown", this.handleMouseDown);
       this.target.addEventListener("contextmenu", this.handleContextMenu);
+      this.target.addEventListener("wheel", this.handleWheel, { passive: false });
     }
     hasActiveInput() {
-      return this.snapshot.moveForward || this.snapshot.moveBackward || this.snapshot.moveLeft || this.snapshot.moveRight || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed || this.snapshot.lockTogglePressed || this.snapshot.lookDeltaX !== 0 || this.snapshot.lookDeltaY !== 0;
+      return this.snapshot.moveForward || this.snapshot.moveBackward || this.snapshot.moveLeft || this.snapshot.moveRight || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed || this.snapshot.lockTogglePressed || this.snapshot.lookDeltaX !== 0 || this.snapshot.lookDeltaY !== 0 || this.snapshot.zoomDelta !== 0;
     }
     consumeTransient() {
       this.snapshot.attackPressed = false;
@@ -411,6 +413,7 @@
       this.snapshot.lockTogglePressed = false;
       this.snapshot.lookDeltaX = 0;
       this.snapshot.lookDeltaY = 0;
+      this.snapshot.zoomDelta = 0;
     }
     destroy() {
       if (this.destroyed) {
@@ -427,6 +430,7 @@
       );
       this.target.removeEventListener("mousedown", this.handleMouseDown);
       this.target.removeEventListener("contextmenu", this.handleContextMenu);
+      this.target.removeEventListener("wheel", this.handleWheel);
       this.heldMask = 0;
       this.snapshot.moveForward = false;
       this.snapshot.moveBackward = false;
@@ -438,6 +442,7 @@
       this.snapshot.lockTogglePressed = false;
       this.snapshot.lookDeltaX = 0;
       this.snapshot.lookDeltaY = 0;
+      this.snapshot.zoomDelta = 0;
       this.snapshot.pointerLocked = false;
     }
     syncMoveSnapshot() {
@@ -537,8 +542,19 @@
     handleContextMenu = (e) => {
       e.preventDefault();
     };
+    handleWheel = (e) => {
+      const wheelEvent = e;
+      wheelEvent.preventDefault();
+      const raw = wheelEvent.deltaY / 100;
+      if (raw === 0 || Number.isNaN(raw)) {
+        return;
+      }
+      const step = raw > 2 ? 2 : raw < -2 ? -2 : raw;
+      this.snapshot.zoomDelta += step;
+      this.onWake();
+    };
     handleBlur = () => {
-      const hadInput = (this.heldMask & MASK_MOVE) !== 0 || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed || this.snapshot.lockTogglePressed || this.snapshot.lookDeltaX !== 0 || this.snapshot.lookDeltaY !== 0;
+      const hadInput = (this.heldMask & MASK_MOVE) !== 0 || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed || this.snapshot.lockTogglePressed || this.snapshot.lookDeltaX !== 0 || this.snapshot.lookDeltaY !== 0 || this.snapshot.zoomDelta !== 0;
       this.heldMask = 0;
       this.snapshot.moveForward = false;
       this.snapshot.moveBackward = false;
@@ -550,6 +566,7 @@
       this.snapshot.lockTogglePressed = false;
       this.snapshot.lookDeltaX = 0;
       this.snapshot.lookDeltaY = 0;
+      this.snapshot.zoomDelta = 0;
       this.snapshot.pointerLocked = document.pointerLockElement !== null;
       if (hadInput) {
         this.onWake();
@@ -14579,6 +14596,86 @@
      */
     static fromJSON(data) {
       return new _RingGeometry(data.innerRadius, data.outerRadius, data.thetaSegments, data.phiSegments, data.thetaStart, data.thetaLength);
+    }
+  };
+  var TorusGeometry = class _TorusGeometry extends BufferGeometry {
+    /**
+     * Constructs a new torus geometry.
+     *
+     * @param {number} [radius=1] - Radius of the torus, from the center of the torus to the center of the tube.
+     * @param {number} [tube=0.4] - Radius of the tube. Must be smaller than `radius`.
+     * @param {number} [radialSegments=12] - The number of radial segments.
+     * @param {number} [tubularSegments=48] - The number of tubular segments.
+     * @param {number} [arc=Math.PI*2] - Central angle in radians.
+     * @param {number} [thetaStart=0] - Start of the tubular sweep in radians.
+     * @param {number} [thetaLength=Math.PI*2] - Length of the tubular sweep in radians.
+     */
+    constructor(radius = 1, tube = 0.4, radialSegments = 12, tubularSegments = 48, arc = Math.PI * 2, thetaStart = 0, thetaLength = Math.PI * 2) {
+      super();
+      this.type = "TorusGeometry";
+      this.parameters = {
+        radius,
+        tube,
+        radialSegments,
+        tubularSegments,
+        arc,
+        thetaStart,
+        thetaLength
+      };
+      radialSegments = Math.floor(radialSegments);
+      tubularSegments = Math.floor(tubularSegments);
+      const indices = [];
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      const center = new Vector3();
+      const vertex2 = new Vector3();
+      const normal = new Vector3();
+      for (let j = 0; j <= radialSegments; j++) {
+        const v = thetaStart + j / radialSegments * thetaLength;
+        for (let i = 0; i <= tubularSegments; i++) {
+          const u = i / tubularSegments * arc;
+          vertex2.x = (radius + tube * Math.cos(v)) * Math.cos(u);
+          vertex2.y = (radius + tube * Math.cos(v)) * Math.sin(u);
+          vertex2.z = tube * Math.sin(v);
+          vertices.push(vertex2.x, vertex2.y, vertex2.z);
+          center.x = radius * Math.cos(u);
+          center.y = radius * Math.sin(u);
+          normal.subVectors(vertex2, center).normalize();
+          normals.push(normal.x, normal.y, normal.z);
+          uvs.push(i / tubularSegments);
+          uvs.push(j / radialSegments);
+        }
+      }
+      for (let j = 1; j <= radialSegments; j++) {
+        for (let i = 1; i <= tubularSegments; i++) {
+          const a = (tubularSegments + 1) * j + i - 1;
+          const b = (tubularSegments + 1) * (j - 1) + i - 1;
+          const c = (tubularSegments + 1) * (j - 1) + i;
+          const d = (tubularSegments + 1) * j + i;
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    /**
+     * Factory method for creating an instance of this class from the given
+     * JSON object.
+     *
+     * @param {Object} data - A JSON object representing the serialized geometry.
+     * @return {TorusGeometry} A new instance.
+     */
+    static fromJSON(data) {
+      return new _TorusGeometry(data.radius, data.tube, data.radialSegments, data.tubularSegments, data.arc, data.thetaStart, data.thetaLength);
     }
   };
   function cloneUniforms(src) {
@@ -31142,6 +31239,9 @@ void main() {
       p.vz = 0;
     }
   }
+  function isPlayer3DSettled(p) {
+    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === 0 && p.prevY === 0 && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
+  }
   function createCrescentArcGeometry(innerRadius, outerRadius, arcAngle, segments) {
     const vertexCount = (segments + 1) * 2;
     const positions = new Float32Array(vertexCount * 3);
@@ -31641,40 +31741,77 @@ void main() {
 
   // src/world/space.ts
   var ARENA_BOUNDS = {
-    halfX: 11,
-    halfZ: 8,
-    wallHeight: 4.5
+    halfX: 24,
+    halfZ: 18,
+    wallHeight: 6.5
   };
-  var DISTANT_MONOLITHS = [
-    { x: -24, z: -22, w: 3.6, h: 14, d: 3.6, accent: "cyan" },
-    { x: -17, z: -25, w: 4.2, h: 20, d: 4, accent: "none" },
-    { x: -10, z: -23, w: 3.4, h: 17, d: 3.4, accent: "magenta" },
-    { x: -3, z: -27, w: 5, h: 23, d: 4.2, accent: "cyan" },
-    { x: 5, z: -24, w: 3.8, h: 18, d: 3.6, accent: "none" },
-    { x: 12, z: -26, w: 4.4, h: 21, d: 4, accent: "magenta" },
-    { x: 19, z: -22, w: 3.6, h: 15, d: 3.6, accent: "cyan" },
-    { x: 26, z: -24, w: 4, h: 13, d: 3.8, accent: "none" },
-    { x: -26, z: -10, w: 3.5, h: 12, d: 3.5, accent: "magenta" },
-    { x: -28, z: 0, w: 4, h: 10, d: 4, accent: "none" },
-    { x: 26, z: -10, w: 3.5, h: 13, d: 3.5, accent: "cyan" },
-    { x: 28, z: 1, w: 4, h: 10, d: 4, accent: "none" }
+  var RUIN_TOWERS = [
+    // North (-Z) skyline
+    { x: -42, z: -34, w: 6.2, h: 24, d: 5.8, tiltX: 0.04, tiltZ: -0.05, rotY: 0.14, accent: "cyan" },
+    { x: -30, z: -40, w: 7.4, h: 32, d: 6.6, tiltX: -0.03, tiltZ: 0.02, rotY: -0.08, accent: "none" },
+    { x: -18, z: -36, w: 5.8, h: 28, d: 5.4, tiltX: 0.06, tiltZ: 0.04, rotY: 0.22, accent: "magenta" },
+    { x: -5, z: -44, w: 8.6, h: 38, d: 7.2, tiltX: -0.02, tiltZ: -0.03, rotY: 0.05, accent: "cyan" },
+    { x: 10, z: -38, w: 6.4, h: 29, d: 6, tiltX: 0.05, tiltZ: -0.04, rotY: -0.18, accent: "violet" },
+    { x: 23, z: -42, w: 7.8, h: 35, d: 6.8, tiltX: -0.04, tiltZ: 0.05, rotY: 0.12, accent: "magenta" },
+    { x: 38, z: -34, w: 6, h: 23, d: 5.6, tiltX: 0.03, tiltZ: 0.06, rotY: -0.25, accent: "cyan" },
+    // South (+Z) skyline
+    { x: -40, z: 34, w: 6.4, h: 22, d: 6, tiltX: -0.05, tiltZ: -0.03, rotY: -0.2, accent: "magenta" },
+    { x: -24, z: 40, w: 7.2, h: 30, d: 6.4, tiltX: 0.04, tiltZ: 0.04, rotY: 0.16, accent: "none" },
+    { x: -8, z: 38, w: 6, h: 26, d: 5.8, tiltX: -0.06, tiltZ: -0.02, rotY: -0.1, accent: "cyan" },
+    { x: 9, z: 43, w: 8, h: 34, d: 7, tiltX: 0.03, tiltZ: -0.05, rotY: 0.24, accent: "violet" },
+    { x: 25, z: 38, w: 6.6, h: 27, d: 6.2, tiltX: -0.04, tiltZ: 0.03, rotY: -0.15, accent: "magenta" },
+    { x: 42, z: 32, w: 5.8, h: 21, d: 5.4, tiltX: 0.05, tiltZ: 0.05, rotY: 0.3, accent: "cyan" },
+    // West (-X) skyline
+    { x: -44, z: -18, w: 6.8, h: 27, d: 6.4, tiltX: -0.03, tiltZ: 0.06, rotY: 0.18, accent: "violet" },
+    { x: -48, z: -2, w: 8.2, h: 36, d: 7.4, tiltX: 0.02, tiltZ: -0.04, rotY: -0.06, accent: "cyan" },
+    { x: -42, z: 15, w: 6.2, h: 25, d: 6, tiltX: 0.05, tiltZ: 0.05, rotY: 0.28, accent: "magenta" },
+    // East (+X) skyline
+    { x: 44, z: -16, w: 6.6, h: 29, d: 6.2, tiltX: 0.04, tiltZ: -0.05, rotY: -0.22, accent: "magenta" },
+    { x: 48, z: 2, w: 8.4, h: 35, d: 7.2, tiltX: -0.03, tiltZ: 0.04, rotY: 0.11, accent: "cyan" },
+    { x: 42, z: 18, w: 6, h: 24, d: 5.8, tiltX: -0.05, tiltZ: -0.04, rotY: -0.16, accent: "violet" }
   ];
-  function createFloorGridTextures(repeatX, repeatZ) {
+  var FRACTURED_HIGHWAYS = [
+    { x: -33, y: 7.5, z: -26, len: 18, w: 5.2, rotY: 0.42, tiltX: 0.12, tiltZ: -0.08 },
+    { x: 34, y: 9.2, z: -25, len: 16, w: 5, rotY: -0.52, tiltX: -0.1, tiltZ: 0.11 },
+    { x: -34, y: 6.8, z: 25, len: 17, w: 5.2, rotY: -0.38, tiltX: -0.14, tiltZ: -0.06 },
+    { x: 35, y: 8.4, z: 26, len: 19, w: 5.4, rotY: 0.48, tiltX: 0.09, tiltZ: 0.12 }
+  ];
+  var NEON_BILLBOARDS = [
+    { x: -29, y: 12.5, z: -22, w: 8.5, h: 4.2, rotY: 0.62, tiltZ: -0.16, primaryHex: 2290687, secondaryHex: 14239471 },
+    { x: 28, y: 14, z: -23, w: 9.2, h: 4.5, rotY: -0.58, tiltZ: 0.14, primaryHex: 16007167, secondaryHex: 3718648 },
+    { x: -31, y: 11.2, z: 21, w: 8, h: 4, rotY: 2.45, tiltZ: 0.18, primaryHex: 11032055, secondaryHex: 2290687 },
+    { x: 30, y: 13.2, z: 22, w: 8.8, h: 4.2, rotY: -2.42, tiltZ: -0.15, primaryHex: 2290687, secondaryHex: 16722565 },
+    { x: 0, y: 15.8, z: -31, w: 11.5, h: 4.8, rotY: 0.04, tiltZ: -0.09, primaryHex: 3733759, secondaryHex: 15223029 },
+    { x: 0, y: 14.8, z: 31, w: 10.5, h: 4.4, rotY: Math.PI - 0.05, tiltZ: 0.11, primaryHex: 15223029, secondaryHex: 2290687 }
+  ];
+  function createPlazaFloorTextures(repeatX, repeatZ) {
     const size = 512;
     const colorCanvas = document.createElement("canvas");
     colorCanvas.width = size;
     colorCanvas.height = size;
     const cCtx = colorCanvas.getContext("2d");
     if (cCtx) {
-      cCtx.fillStyle = "#070b1a";
+      cCtx.fillStyle = "#070b18";
       cCtx.fillRect(0, 0, size, size);
-      const panelGrad = cCtx.createLinearGradient(0, 0, size, size);
-      panelGrad.addColorStop(0, "rgba(18, 32, 62, 0.24)");
-      panelGrad.addColorStop(0.5, "rgba(8, 13, 30, 0.08)");
-      panelGrad.addColorStop(1, "rgba(20, 26, 56, 0.22)");
-      cCtx.fillStyle = panelGrad;
-      cCtx.fillRect(8, 8, size - 16, size - 16);
-      cCtx.strokeStyle = "rgba(34, 190, 235, 0.14)";
+      const slabGrad = cCtx.createLinearGradient(0, 0, size, size);
+      slabGrad.addColorStop(0, "rgba(22, 36, 68, 0.24)");
+      slabGrad.addColorStop(0.5, "rgba(9, 14, 32, 0.08)");
+      slabGrad.addColorStop(1, "rgba(26, 22, 62, 0.22)");
+      cCtx.fillStyle = slabGrad;
+      cCtx.fillRect(6, 6, size - 12, size - 12);
+      cCtx.strokeStyle = "rgba(42, 160, 225, 0.09)";
+      cCtx.lineWidth = 1.5;
+      for (let i = 1; i < 4; i++) {
+        if (i === 2) continue;
+        const p = size * i / 4;
+        cCtx.beginPath();
+        cCtx.moveTo(p, 0);
+        cCtx.lineTo(p, size);
+        cCtx.moveTo(0, p);
+        cCtx.lineTo(size, p);
+        cCtx.stroke();
+      }
+      cCtx.strokeStyle = "rgba(40, 200, 245, 0.18)";
       cCtx.lineWidth = 2;
       cCtx.beginPath();
       cCtx.moveTo(size * 0.5, 0);
@@ -31682,7 +31819,7 @@ void main() {
       cCtx.moveTo(0, size * 0.5);
       cCtx.lineTo(size, size * 0.5);
       cCtx.stroke();
-      cCtx.strokeStyle = "rgba(42, 224, 255, 0.42)";
+      cCtx.strokeStyle = "rgba(56, 226, 255, 0.42)";
       cCtx.lineWidth = 4;
       cCtx.strokeRect(2, 2, size - 4, size - 4);
     }
@@ -31693,7 +31830,7 @@ void main() {
     if (eCtx) {
       eCtx.fillStyle = "#000000";
       eCtx.fillRect(0, 0, size, size);
-      eCtx.strokeStyle = "rgba(0, 175, 225, 0.14)";
+      eCtx.strokeStyle = "rgba(0, 180, 235, 0.14)";
       eCtx.lineWidth = 2;
       eCtx.beginPath();
       eCtx.moveTo(size * 0.5, 0);
@@ -31701,14 +31838,16 @@ void main() {
       eCtx.moveTo(0, size * 0.5);
       eCtx.lineTo(size, size * 0.5);
       eCtx.stroke();
-      eCtx.strokeStyle = "rgba(20, 225, 255, 0.52)";
+      eCtx.strokeStyle = "rgba(24, 228, 255, 0.46)";
       eCtx.lineWidth = 3;
       eCtx.strokeRect(1.5, 1.5, size - 3, size - 3);
-      eCtx.fillStyle = "rgba(155, 248, 255, 0.85)";
+      eCtx.fillStyle = "rgba(170, 248, 255, 0.85)";
       eCtx.fillRect(0, 0, 8, 8);
       eCtx.fillRect(size - 8, 0, 8, 8);
       eCtx.fillRect(0, size - 8, 8, 8);
       eCtx.fillRect(size - 8, size - 8, 8, 8);
+      eCtx.fillStyle = "rgba(190, 120, 255, 0.36)";
+      eCtx.fillRect(size * 0.5 - 3, size * 0.5 - 3, 6, 6);
     }
     const colorMap = new CanvasTexture(colorCanvas);
     colorMap.wrapS = RepeatWrapping;
@@ -31723,6 +31862,45 @@ void main() {
     emissiveMap.colorSpace = SRGBColorSpace;
     emissiveMap.anisotropy = 8;
     return { colorMap, emissiveMap };
+  }
+  function createCornerChevronTexture() {
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.clearRect(0, 0, size, size);
+      const strokes = [
+        [18, "rgba(34, 243, 255, 0.68)", 8],
+        [54, "rgba(217, 70, 239, 0.52)", 6],
+        [88, "rgba(56, 220, 255, 0.28)", 4]
+      ];
+      for (let i = 0; i < strokes.length; i++) {
+        const [inset, color, lw] = strokes[i];
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(inset, size - inset - 28);
+        ctx.lineTo(inset, inset);
+        ctx.lineTo(size - inset - 28, inset);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(34, 243, 255, 0.34)";
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 4; i++) {
+        const d = 118 + i * 24;
+        ctx.beginPath();
+        ctx.moveTo(d, 22);
+        ctx.lineTo(d + 18, 40);
+        ctx.moveTo(22, d);
+        ctx.lineTo(40, d + 18);
+        ctx.stroke();
+      }
+    }
+    const tex = new CanvasTexture(canvas);
+    tex.colorSpace = SRGBColorSpace;
+    return tex;
   }
   function createEdgeGlowTexture(r, g, b) {
     const canvas = document.createElement("canvas");
@@ -31741,6 +31919,27 @@ void main() {
     tex.colorSpace = SRGBColorSpace;
     return tex;
   }
+  function createSkyRiftGlowTexture() {
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const c = size * 0.5;
+      const grad = ctx.createRadialGradient(c, c, 8, c, c, c);
+      grad.addColorStop(0, "rgba(180, 245, 255, 0.34)");
+      grad.addColorStop(0.26, "rgba(56, 225, 255, 0.22)");
+      grad.addColorStop(0.55, "rgba(192, 68, 245, 0.16)");
+      grad.addColorStop(0.82, "rgba(92, 32, 180, 0.06)");
+      grad.addColorStop(1, "rgba(10, 12, 30, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+    }
+    const tex = new CanvasTexture(canvas);
+    tex.colorSpace = SRGBColorSpace;
+    return tex;
+  }
   function createVoidFloorTexture() {
     const size = 512;
     const canvas = document.createElement("canvas");
@@ -31750,7 +31949,7 @@ void main() {
     if (ctx) {
       ctx.fillStyle = "#040611";
       ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = "rgba(56, 170, 235, 0.16)";
+      ctx.strokeStyle = "rgba(56, 170, 235, 0.18)";
       ctx.lineWidth = 2;
       const step = size / 8;
       for (let i = 0; i <= 8; i++) {
@@ -31766,82 +31965,182 @@ void main() {
     const tex = new CanvasTexture(canvas);
     tex.wrapS = RepeatWrapping;
     tex.wrapT = RepeatWrapping;
-    tex.repeat.set(8, 8);
+    tex.repeat.set(16, 16);
     tex.colorSpace = SRGBColorSpace;
     tex.anisotropy = 4;
     return tex;
   }
   function createNeonSpaceGroup(bounds) {
     const group = new Group();
-    group.name = "NeonSpaceWorld";
+    group.name = "NeonRiftSectorWorld";
     const width = bounds.halfX * 2;
     const depth = bounds.halfZ * 2;
     const wallH = bounds.wallHeight;
-    const hemiLight = new HemisphereLight(4550856, 591642, 0.95);
-    hemiLight.position.set(0, 18, 0);
-    group.add(hemiLight);
-    const keyLight = new DirectionalLight(13955839, 1.25);
-    keyLight.position.set(9, 18, 12);
-    group.add(keyLight);
-    const centerCyanLight = new PointLight(58879, 4, 28, 1.4);
-    centerCyanLight.position.set(0, 4.6, 0);
-    group.add(centerCyanLight);
-    const leftMagentaLight = new PointLight(14239471, 3.6, 22, 1.5);
-    leftMagentaLight.position.set(-bounds.halfX + 0.8, 2.8, -bounds.halfZ + 0.8);
-    group.add(leftMagentaLight);
-    const rightMagentaLight = new PointLight(11032055, 3.6, 22, 1.5);
-    rightMagentaLight.position.set(bounds.halfX - 0.8, 2.8, -bounds.halfZ + 0.8);
-    group.add(rightMagentaLight);
-    const { colorMap, emissiveMap } = createFloorGridTextures(bounds.halfX, bounds.halfZ);
-    const floorGeo = new PlaneGeometry(width, depth);
-    const floorMat = new MeshStandardMaterial({
-      map: colorMap,
-      emissive: new Color(55551),
-      emissiveMap,
-      emissiveIntensity: 0.72,
-      roughness: 0.3,
-      metalness: 0.58
+    const cyanNeonMat = new MeshBasicMaterial({ color: 2290687 });
+    const cyanCoreMat = new MeshBasicMaterial({ color: 15466495 });
+    const magentaNeonMat = new MeshBasicMaterial({ color: 15223029 });
+    const violetNeonMat = new MeshBasicMaterial({ color: 11032055 });
+    const hotPinkCoreMat = new MeshBasicMaterial({ color: 16770303 });
+    const casingMat = new MeshStandardMaterial({
+      color: 856616,
+      roughness: 0.38,
+      metalness: 0.78
     });
-    const floorMesh = new Mesh(floorGeo, floorMat);
+    const ruinConcreteMat = new MeshStandardMaterial({
+      color: 527390,
+      roughness: 0.74,
+      metalness: 0.32
+    });
+    const highwayDeckMat = new MeshStandardMaterial({
+      color: 790822,
+      roughness: 0.62,
+      metalness: 0.48
+    });
+    const glassMat = new MeshStandardMaterial({
+      color: 727094,
+      emissive: 594219,
+      emissiveIntensity: 0.42,
+      transparent: true,
+      opacity: 0.16,
+      roughness: 0.14,
+      metalness: 0.35,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const hemiLight = new HemisphereLight(5208792, 657180, 1.05);
+    hemiLight.position.set(0, 26, 0);
+    group.add(hemiLight);
+    const keyLight = new DirectionalLight(14218239, 1.3);
+    keyLight.position.set(16, 28, 18);
+    group.add(keyLight);
+    const overheadRiftLight = new PointLight(58879, 6.5, 58, 1.35);
+    overheadRiftLight.position.set(0, 12.5, 0);
+    group.add(overheadRiftLight);
+    const perimeterLights = [
+      [-bounds.halfX + 1.5, 4.4, 0, 58879],
+      [bounds.halfX - 1.5, 4.4, 0, 58879],
+      [0, 4.4, -bounds.halfZ + 1.5, 14239471],
+      [0, 4.4, bounds.halfZ - 1.5, 11032055]
+    ];
+    for (let i = 0; i < perimeterLights.length; i++) {
+      const [lx, ly, lz, color] = perimeterLights[i];
+      const light = new PointLight(color, 4.6, 38, 1.45);
+      light.position.set(lx, ly, lz);
+      group.add(light);
+    }
+    const { colorMap, emissiveMap } = createPlazaFloorTextures(12, 9);
+    const floorMesh = new Mesh(
+      new PlaneGeometry(width, depth),
+      new MeshStandardMaterial({
+        map: colorMap,
+        emissive: new Color(55551),
+        emissiveMap,
+        emissiveIntensity: 0.68,
+        roughness: 0.28,
+        metalness: 0.6
+      })
+    );
     floorMesh.rotation.x = -Math.PI * 0.5;
     floorMesh.position.y = 0;
     group.add(floorMesh);
-    const plinthGeo = new BoxGeometry(width + 1.2, 0.44, depth + 1.2);
-    const plinthMat = new MeshStandardMaterial({
-      color: 527389,
-      roughness: 0.5,
-      metalness: 0.75
-    });
-    const plinthMesh = new Mesh(plinthGeo, plinthMat);
-    plinthMesh.position.y = -0.23;
+    const plinthMesh = new Mesh(
+      new BoxGeometry(width + 2.4, 1.35, depth + 2.4),
+      casingMat
+    );
+    plinthMesh.position.y = -0.69;
     group.add(plinthMesh);
-    const cyanNeonMat = new MeshBasicMaterial({ color: 2290687 });
-    const cyanCoreMat = new MeshBasicMaterial({ color: 15269887 });
-    const trimThickness = 0.085;
-    const trimHeight = 0.07;
+    const underRailXGeo = new BoxGeometry(width + 2.5, 0.08, 0.08);
+    const underRailZGeo = new BoxGeometry(0.08, 0.08, depth + 2.5);
+    for (let s = -1; s <= 1; s += 2) {
+      const ux = new Mesh(underRailXGeo, violetNeonMat);
+      ux.position.set(0, -1.2, s * (bounds.halfZ + 1.22));
+      group.add(ux);
+      const uz = new Mesh(underRailZGeo, cyanNeonMat);
+      uz.position.set(s * (bounds.halfX + 1.22), -1.2, 0);
+      group.add(uz);
+    }
+    const centerRingCyanMat = new MeshBasicMaterial({
+      color: 2290687,
+      transparent: true,
+      opacity: 0.34,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const centerRingMagMat = new MeshBasicMaterial({
+      color: 14239471,
+      transparent: true,
+      opacity: 0.26,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const medRing1 = new Mesh(new RingGeometry(5.15, 5.32, 64), centerRingCyanMat);
+    medRing1.rotation.x = -Math.PI * 0.5;
+    medRing1.position.y = 0.012;
+    group.add(medRing1);
+    const medRing2 = new Mesh(new RingGeometry(6.85, 6.96, 64), centerRingMagMat);
+    medRing2.rotation.x = -Math.PI * 0.5;
+    medRing2.position.y = 0.012;
+    group.add(medRing2);
+    const laneXGeo = new PlaneGeometry(bounds.halfX - 7.6, 0.14);
+    const laneZGeo = new PlaneGeometry(0.14, bounds.halfZ - 7.6);
+    const laneOffsets = [-1.9, 1.9];
+    for (let i = 0; i < laneOffsets.length; i++) {
+      const off = laneOffsets[i];
+      for (let dir = -1; dir <= 1; dir += 2) {
+        const lx = new Mesh(laneXGeo, centerRingCyanMat);
+        lx.rotation.x = -Math.PI * 0.5;
+        lx.position.set(dir * (7.2 + (bounds.halfX - 7.6) * 0.5), 0.013, off);
+        group.add(lx);
+        const lz = new Mesh(laneZGeo, centerRingMagMat);
+        lz.rotation.x = -Math.PI * 0.5;
+        lz.position.set(off, 0.013, dir * (7.2 + (bounds.halfZ - 7.6) * 0.5));
+        group.add(lz);
+      }
+    }
+    const chevronTex = createCornerChevronTexture();
+    const chevronMat = new MeshBasicMaterial({
+      map: chevronTex,
+      transparent: true,
+      opacity: 0.72,
+      blending: AdditiveBlending,
+      depthWrite: false
+    });
+    const chevronGeo = new PlaneGeometry(5.6, 5.6);
+    const cornerChevrons = [
+      [-bounds.halfX + 3.4, -bounds.halfZ + 3.4, 0],
+      [bounds.halfX - 3.4, -bounds.halfZ + 3.4, -Math.PI * 0.5],
+      [bounds.halfX - 3.4, bounds.halfZ - 3.4, Math.PI],
+      [-bounds.halfX + 3.4, bounds.halfZ - 3.4, Math.PI * 0.5]
+    ];
+    for (let i = 0; i < cornerChevrons.length; i++) {
+      const [cx, cz, rotZ] = cornerChevrons[i];
+      const chev = new Mesh(chevronGeo, chevronMat);
+      chev.rotation.x = -Math.PI * 0.5;
+      chev.rotation.z = rotZ;
+      chev.position.set(cx, 0.014, cz);
+      group.add(chev);
+    }
+    const trimThickness = 0.11;
+    const trimHeight = 0.085;
     const horizTrimGeo = new BoxGeometry(width + trimThickness * 2, trimHeight, trimThickness);
     const horizCoreGeo = new BoxGeometry(width + trimThickness, trimHeight * 0.45, trimThickness * 0.45);
     const sideTrimGeo = new BoxGeometry(trimThickness, trimHeight, depth);
     const sideCoreGeo = new BoxGeometry(trimThickness * 0.45, trimHeight * 0.45, depth);
-    const zEdges = [-bounds.halfZ, bounds.halfZ];
-    for (let i = 0; i < zEdges.length; i++) {
-      const zPos = zEdges[i];
-      const bar = new Mesh(horizTrimGeo, cyanNeonMat);
-      bar.position.set(0, trimHeight * 0.5, zPos);
-      group.add(bar);
-      const core = new Mesh(horizCoreGeo, cyanCoreMat);
-      core.position.set(0, trimHeight * 0.72, zPos);
-      group.add(core);
-    }
-    const xEdges = [-bounds.halfX, bounds.halfX];
-    for (let i = 0; i < xEdges.length; i++) {
-      const xPos = xEdges[i];
-      const bar = new Mesh(sideTrimGeo, cyanNeonMat);
-      bar.position.set(xPos, trimHeight * 0.5, 0);
-      group.add(bar);
-      const core = new Mesh(sideCoreGeo, cyanCoreMat);
-      core.position.set(xPos, trimHeight * 0.72, 0);
-      group.add(core);
+    for (let s = -1; s <= 1; s += 2) {
+      const barZ = new Mesh(horizTrimGeo, cyanNeonMat);
+      barZ.position.set(0, trimHeight * 0.5, s * bounds.halfZ);
+      group.add(barZ);
+      const coreZ = new Mesh(horizCoreGeo, cyanCoreMat);
+      coreZ.position.set(0, trimHeight * 0.72, s * bounds.halfZ);
+      group.add(coreZ);
+      const barX = new Mesh(sideTrimGeo, cyanNeonMat);
+      barX.position.set(s * bounds.halfX, trimHeight * 0.5, 0);
+      group.add(barX);
+      const coreX = new Mesh(sideCoreGeo, cyanCoreMat);
+      coreX.position.set(s * bounds.halfX, trimHeight * 0.72, 0);
+      group.add(coreX);
     }
     const cyanGlowTex = createEdgeGlowTexture(0, 232, 255);
     const floorBleedMat = new MeshBasicMaterial({
@@ -31851,193 +32150,382 @@ void main() {
       depthWrite: false,
       side: DoubleSide
     });
-    const bleedDepth = 1.45;
+    const bleedDepth = 2;
     const horizBleedGeo = new PlaneGeometry(width, bleedDepth);
     const sideBleedGeo = new PlaneGeometry(depth, bleedDepth);
     const backBleed = new Mesh(horizBleedGeo, floorBleedMat);
     backBleed.rotation.x = -Math.PI * 0.5;
-    backBleed.position.set(0, 0.012, -bounds.halfZ + bleedDepth * 0.5);
+    backBleed.position.set(0, 0.014, -bounds.halfZ + bleedDepth * 0.5);
     group.add(backBleed);
     const frontBleed = new Mesh(horizBleedGeo, floorBleedMat);
     frontBleed.rotation.x = -Math.PI * 0.5;
     frontBleed.rotation.z = Math.PI;
-    frontBleed.position.set(0, 0.012, bounds.halfZ - bleedDepth * 0.5);
+    frontBleed.position.set(0, 0.014, bounds.halfZ - bleedDepth * 0.5);
     group.add(frontBleed);
     const leftBleed = new Mesh(sideBleedGeo, floorBleedMat);
     leftBleed.rotation.x = -Math.PI * 0.5;
     leftBleed.rotation.z = -Math.PI * 0.5;
-    leftBleed.position.set(-bounds.halfX + bleedDepth * 0.5, 0.012, 0);
+    leftBleed.position.set(-bounds.halfX + bleedDepth * 0.5, 0.014, 0);
     group.add(leftBleed);
     const rightBleed = new Mesh(sideBleedGeo, floorBleedMat);
     rightBleed.rotation.x = -Math.PI * 0.5;
     rightBleed.rotation.z = Math.PI * 0.5;
-    rightBleed.position.set(bounds.halfX - bleedDepth * 0.5, 0.012, 0);
+    rightBleed.position.set(bounds.halfX - bleedDepth * 0.5, 0.014, 0);
     group.add(rightBleed);
-    const casingMat = new MeshStandardMaterial({
-      color: 856358,
-      roughness: 0.38,
-      metalness: 0.78
-    });
-    const magentaNeonMat = new MeshBasicMaterial({ color: 15223029 });
-    const violetNeonMat = new MeshBasicMaterial({ color: 11032055 });
-    const hotPinkCoreMat = new MeshBasicMaterial({ color: 16769023 });
-    const cornerBodyGeo = new BoxGeometry(0.46, wallH + 0.25, 0.46);
-    const cornerGlowStripGeo = new BoxGeometry(0.11, wallH - 0.1, 0.11);
-    const cornerHotCoreGeo = new BoxGeometry(0.045, wallH - 0.14, 0.045);
+    const cornerPillarH = wallH + 1.4;
+    const cornerBodyGeo = new BoxGeometry(0.74, cornerPillarH, 0.74);
+    const cornerStripGeo = new BoxGeometry(0.14, cornerPillarH - 0.3, 0.14);
+    const cornerCoreGeo = new BoxGeometry(0.055, cornerPillarH - 0.35, 0.055);
+    const cornerCollarGeo = new BoxGeometry(0.96, 0.24, 0.96);
     const corners = [
-      [-bounds.halfX - 0.16, -bounds.halfZ - 0.16],
-      [bounds.halfX + 0.16, -bounds.halfZ - 0.16],
-      [-bounds.halfX - 0.16, bounds.halfZ + 0.16],
-      [bounds.halfX + 0.16, bounds.halfZ + 0.16]
+      [-bounds.halfX - 0.32, -bounds.halfZ - 0.32],
+      [bounds.halfX + 0.32, -bounds.halfZ - 0.32],
+      [-bounds.halfX - 0.32, bounds.halfZ + 0.32],
+      [bounds.halfX + 0.32, bounds.halfZ + 0.32]
     ];
     for (let i = 0; i < corners.length; i++) {
       const [cx, cz] = corners[i];
-      const isFront = cz > 0;
-      const pillarScaleY = isFront ? 0.42 : 1;
-      const h = (wallH + 0.25) * pillarScaleY;
-      const pillar = new Mesh(cornerBodyGeo, casingMat);
-      pillar.scale.y = pillarScaleY;
-      pillar.position.set(cx, h * 0.5, cz);
-      group.add(pillar);
-      const sx = cx > 0 ? -0.21 : 0.21;
-      const sz = cz > 0 ? -0.21 : 0.21;
-      const strip = new Mesh(cornerGlowStripGeo, magentaNeonMat);
-      strip.scale.y = pillarScaleY;
-      strip.position.set(cx + sx, h * 0.5, cz + sz);
+      const col = new Mesh(cornerBodyGeo, casingMat);
+      col.position.set(cx, cornerPillarH * 0.5, cz);
+      group.add(col);
+      const collar = new Mesh(cornerCollarGeo, cyanNeonMat);
+      collar.position.set(cx, 0.16, cz);
+      group.add(collar);
+      const sx = cx > 0 ? -0.34 : 0.34;
+      const sz = cz > 0 ? -0.34 : 0.34;
+      const strip = new Mesh(cornerStripGeo, magentaNeonMat);
+      strip.position.set(cx + sx, cornerPillarH * 0.5, cz + sz);
       group.add(strip);
-      const core = new Mesh(cornerHotCoreGeo, hotPinkCoreMat);
-      core.scale.y = pillarScaleY;
-      core.position.set(cx + sx * 1.05, h * 0.5, cz + sz * 1.05);
+      const core = new Mesh(cornerCoreGeo, hotPinkCoreMat);
+      core.position.set(cx + sx * 1.04, cornerPillarH * 0.5, cz + sz * 1.04);
       group.add(core);
     }
-    const ribBodyGeo = new BoxGeometry(0.24, wallH, 0.24);
-    const ribStripGeo = new BoxGeometry(0.06, wallH - 0.2, 0.06);
-    const backRibXs = [-bounds.halfX * 0.5, 0, bounds.halfX * 0.5];
-    for (let i = 0; i < backRibXs.length; i++) {
-      const rx = backRibXs[i];
-      const rib = new Mesh(ribBodyGeo, casingMat);
-      rib.position.set(rx, wallH * 0.5, -bounds.halfZ - 0.14);
-      group.add(rib);
-      const strip = new Mesh(ribStripGeo, violetNeonMat);
-      strip.position.set(rx, wallH * 0.5, -bounds.halfZ - 0.01);
-      group.add(strip);
-    }
-    const sideRibZs = [-bounds.halfZ * 0.35, bounds.halfZ * 0.35];
-    for (let i = 0; i < sideRibZs.length; i++) {
-      const rz = sideRibZs[i];
-      for (let s = 0; s < 2; s++) {
-        const sign = s === 0 ? -1 : 1;
-        const rib = new Mesh(ribBodyGeo, casingMat);
-        rib.position.set(sign * (bounds.halfX + 0.14), wallH * 0.5, rz);
-        group.add(rib);
-        const strip = new Mesh(ribStripGeo, violetNeonMat);
-        strip.position.set(sign * (bounds.halfX + 0.01), wallH * 0.5, rz);
+    const pylonBodyGeo = new BoxGeometry(0.38, wallH + 0.35, 0.38);
+    const pylonStripGeo = new BoxGeometry(0.08, wallH, 0.08);
+    const zSidePylonXs = [-16, -8, -4, 4, 8, 16];
+    for (let s = -1; s <= 1; s += 2) {
+      const pz = s * (bounds.halfZ + 0.24);
+      const innerZ = s * (bounds.halfZ + 0.04);
+      for (let i = 0; i < zSidePylonXs.length; i++) {
+        const px = zSidePylonXs[i];
+        const isGate = Math.abs(px) === 4;
+        const body = new Mesh(pylonBodyGeo, casingMat);
+        body.scale.y = isGate ? 1.14 : 1;
+        body.position.set(px, (wallH + 0.35) * body.scale.y * 0.5, pz);
+        group.add(body);
+        const strip = new Mesh(pylonStripGeo, isGate ? cyanNeonMat : violetNeonMat);
+        strip.scale.y = isGate ? 1.14 : 1;
+        strip.position.set(px, wallH * strip.scale.y * 0.5, innerZ);
         group.add(strip);
       }
     }
-    const glassMat = new MeshStandardMaterial({
-      color: 726576,
-      emissive: 593704,
-      emissiveIntensity: 0.45,
-      transparent: true,
-      opacity: 0.22,
-      roughness: 0.15,
-      metalness: 0.35,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const backGlass = new Mesh(new PlaneGeometry(width, wallH), glassMat);
-    backGlass.position.set(0, wallH * 0.5, -bounds.halfZ - 0.02);
-    group.add(backGlass);
-    const sideGlassGeo = new PlaneGeometry(depth, wallH);
-    const leftGlass = new Mesh(sideGlassGeo, glassMat);
-    leftGlass.rotation.y = Math.PI * 0.5;
-    leftGlass.position.set(-bounds.halfX - 0.02, wallH * 0.5, 0);
-    group.add(leftGlass);
-    const rightGlass = new Mesh(sideGlassGeo, glassMat);
-    rightGlass.rotation.y = -Math.PI * 0.5;
-    rightGlass.position.set(bounds.halfX + 0.02, wallH * 0.5, 0);
-    group.add(rightGlass);
-    const frontLipH = 0.48;
-    const frontLip = new Mesh(new PlaneGeometry(width, frontLipH), glassMat);
-    frontLip.position.set(0, frontLipH * 0.5, bounds.halfZ + 0.02);
-    group.add(frontLip);
-    const backBeam = new Mesh(new BoxGeometry(width + 0.6, 0.24, 0.32), casingMat);
-    backBeam.position.set(0, wallH + 0.12, -bounds.halfZ - 0.14);
-    group.add(backBeam);
-    const backTopRail = new Mesh(new BoxGeometry(width + 0.1, 0.055, 0.055), violetNeonMat);
-    backTopRail.position.set(0, wallH, -bounds.halfZ - 0.02);
-    group.add(backTopRail);
-    const sideBeamGeo = new BoxGeometry(0.32, 0.24, depth + 0.3);
-    const sideTopRailGeo = new BoxGeometry(0.055, 0.055, depth + 0.1);
-    for (let s = 0; s < 2; s++) {
-      const sign = s === 0 ? -1 : 1;
-      const beam = new Mesh(sideBeamGeo, casingMat);
-      beam.position.set(sign * (bounds.halfX + 0.14), wallH + 0.12, 0);
-      group.add(beam);
-      const rail = new Mesh(sideTopRailGeo, violetNeonMat);
-      rail.position.set(sign * (bounds.halfX + 0.02), wallH, 0);
-      group.add(rail);
+    const xSidePylonZs = [-10, -3.8, 3.8, 10];
+    for (let s = -1; s <= 1; s += 2) {
+      const px = s * (bounds.halfX + 0.24);
+      const innerX = s * (bounds.halfX + 0.04);
+      for (let i = 0; i < xSidePylonZs.length; i++) {
+        const pz = xSidePylonZs[i];
+        const isGate = Math.abs(pz) < 5;
+        const body = new Mesh(pylonBodyGeo, casingMat);
+        body.scale.y = isGate ? 1.14 : 1;
+        body.position.set(px, (wallH + 0.35) * body.scale.y * 0.5, pz);
+        group.add(body);
+        const strip = new Mesh(pylonStripGeo, isGate ? magentaNeonMat : violetNeonMat);
+        strip.scale.y = isGate ? 1.14 : 1;
+        strip.position.set(innerX, wallH * strip.scale.y * 0.5, pz);
+        group.add(strip);
+      }
     }
+    const zGlassGeo = new PlaneGeometry(width, wallH);
+    const xGlassGeo = new PlaneGeometry(depth, wallH);
+    const zBeamGeo = new BoxGeometry(width + 0.8, 0.3, 0.38);
+    const xBeamGeo = new BoxGeometry(0.38, 0.3, depth + 0.8);
+    const zRailGeo = new BoxGeometry(width, 0.055, 0.055);
+    const xRailGeo = new BoxGeometry(0.055, 0.055, depth);
+    const railHeights = [
+      [1.65, cyanNeonMat],
+      [3.8, violetNeonMat],
+      [wallH, magentaNeonMat]
+    ];
+    for (let s = -1; s <= 1; s += 2) {
+      const glassZ = new Mesh(zGlassGeo, glassMat);
+      glassZ.position.set(0, wallH * 0.5, s * (bounds.halfZ + 0.03));
+      group.add(glassZ);
+      const beamZ = new Mesh(zBeamGeo, casingMat);
+      beamZ.position.set(0, wallH + 0.16, s * (bounds.halfZ + 0.2));
+      group.add(beamZ);
+      const glassX = new Mesh(xGlassGeo, glassMat);
+      glassX.rotation.y = Math.PI * 0.5;
+      glassX.position.set(s * (bounds.halfX + 0.03), wallH * 0.5, 0);
+      group.add(glassX);
+      const beamX = new Mesh(xBeamGeo, casingMat);
+      beamX.position.set(s * (bounds.halfX + 0.2), wallH + 0.16, 0);
+      group.add(beamX);
+      for (let r = 0; r < railHeights.length; r++) {
+        const [ry, mat] = railHeights[r];
+        const railZ = new Mesh(zRailGeo, mat);
+        railZ.position.set(0, ry, s * (bounds.halfZ + 0.05));
+        group.add(railZ);
+        const railX = new Mesh(xRailGeo, mat);
+        railX.position.set(s * (bounds.halfX + 0.05), ry, 0);
+        group.add(railX);
+      }
+    }
+    const unitBoxGeo = new BoxGeometry(1, 1, 1);
+    const accentStripGeo = new BoxGeometry(0.14, 1, 0.14);
+    for (let i = 0; i < RUIN_TOWERS.length; i++) {
+      const t = RUIN_TOWERS[i];
+      const towerGroup = new Group();
+      towerGroup.position.set(t.x, -4, t.z);
+      towerGroup.rotation.set(t.tiltX, t.rotY, t.tiltZ);
+      const mainBody = new Mesh(unitBoxGeo, ruinConcreteMat);
+      mainBody.scale.set(t.w, t.h, t.d);
+      mainBody.position.y = t.h * 0.5;
+      towerGroup.add(mainBody);
+      const topCap = new Mesh(unitBoxGeo, casingMat);
+      topCap.scale.set(t.w * 0.62, t.h * 0.18, t.d * 0.68);
+      topCap.position.set(t.w * 0.14, t.h + t.h * 0.06, -t.d * 0.1);
+      topCap.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.12;
+      towerGroup.add(topCap);
+      if (t.accent !== "none") {
+        const stripMat = t.accent === "cyan" ? cyanNeonMat : t.accent === "magenta" ? magentaNeonMat : violetNeonMat;
+        const toCenterLen = Math.hypot(t.x, t.z) || 1;
+        const inX = -t.x / toCenterLen;
+        const inZ = -t.z / toCenterLen;
+        const strip = new Mesh(accentStripGeo, stripMat);
+        strip.scale.set(1, t.h * 0.66, 1);
+        strip.position.set(inX * (t.w * 0.52), t.h * 0.55, inZ * (t.d * 0.52));
+        towerGroup.add(strip);
+      }
+      group.add(towerGroup);
+    }
+    const pierGeo = new BoxGeometry(1.4, 14, 1.4);
+    for (let i = 0; i < FRACTURED_HIGHWAYS.length; i++) {
+      const h = FRACTURED_HIGHWAYS[i];
+      const hwGroup = new Group();
+      hwGroup.position.set(h.x, h.y, h.z);
+      hwGroup.rotation.set(h.tiltX, h.rotY, h.tiltZ);
+      const deck = new Mesh(new BoxGeometry(h.len, 0.65, h.w), highwayDeckMat);
+      hwGroup.add(deck);
+      const edgeGeo = new BoxGeometry(h.len * 0.94, 0.1, 0.12);
+      const edge1 = new Mesh(edgeGeo, i % 2 === 0 ? cyanNeonMat : magentaNeonMat);
+      edge1.position.set(0, 0.4, h.w * 0.48);
+      hwGroup.add(edge1);
+      const edge2 = new Mesh(edgeGeo, violetNeonMat);
+      edge2.position.set(0, 0.4, -h.w * 0.48);
+      hwGroup.add(edge2);
+      const pier1 = new Mesh(pierGeo, ruinConcreteMat);
+      pier1.position.set(-h.len * 0.28, -7.2, 0);
+      hwGroup.add(pier1);
+      const pier2 = new Mesh(pierGeo, ruinConcreteMat);
+      pier2.position.set(h.len * 0.24, -7.2, 0);
+      hwGroup.add(pier2);
+      group.add(hwGroup);
+    }
+    for (let i = 0; i < NEON_BILLBOARDS.length; i++) {
+      const bb = NEON_BILLBOARDS[i];
+      const bbGroup = new Group();
+      bbGroup.position.set(bb.x, bb.y, bb.z);
+      bbGroup.rotation.set(0, bb.rotY, bb.tiltZ);
+      const frameBacking = new Mesh(
+        new BoxGeometry(bb.w, bb.h, 0.24),
+        casingMat
+      );
+      bbGroup.add(frameBacking);
+      const primaryMat = new MeshBasicMaterial({ color: bb.primaryHex });
+      const secondaryMat = new MeshBasicMaterial({
+        color: bb.secondaryHex,
+        transparent: true,
+        opacity: 0.72,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      const topBar = new Mesh(new BoxGeometry(bb.w + 0.18, 0.14, 0.3), primaryMat);
+      topBar.position.y = bb.h * 0.5;
+      bbGroup.add(topBar);
+      const botBar = new Mesh(new BoxGeometry(bb.w + 0.18, 0.14, 0.3), primaryMat);
+      botBar.position.y = -bb.h * 0.5;
+      bbGroup.add(botBar);
+      const leftBar = new Mesh(new BoxGeometry(0.14, bb.h, 0.3), primaryMat);
+      leftBar.position.x = -bb.w * 0.5;
+      bbGroup.add(leftBar);
+      const rightBar = new Mesh(new BoxGeometry(0.14, bb.h, 0.3), primaryMat);
+      rightBar.position.x = bb.w * 0.5;
+      bbGroup.add(rightBar);
+      const facePanel = new Mesh(
+        new PlaneGeometry(bb.w * 0.88, bb.h * 0.74),
+        secondaryMat
+      );
+      facePanel.position.z = 0.16;
+      bbGroup.add(facePanel);
+      const slashBar = new Mesh(
+        new BoxGeometry(bb.w * 0.65, 0.22, 0.1),
+        cyanCoreMat
+      );
+      slashBar.position.set(0, 0.2, 0.22);
+      slashBar.rotation.z = -0.14;
+      bbGroup.add(slashBar);
+      const mast = new Mesh(new BoxGeometry(0.45, 16, 0.45), ruinConcreteMat);
+      mast.position.set(0, -bb.h * 0.5 - 8, -0.15);
+      bbGroup.add(mast);
+      group.add(bbGroup);
+    }
+    const dataCubeGeo = new BoxGeometry(1, 1, 1);
+    const dataCubeEdgesGeo = new EdgesGeometry(dataCubeGeo);
+    const crystalGeo = new OctahedronGeometry(1, 0);
+    const floatBlockMat = new MeshStandardMaterial({
+      color: 725803,
+      emissive: 531e3,
+      emissiveIntensity: 0.7,
+      roughness: 0.25,
+      metalness: 0.72
+    });
+    const cyanEdgeLineMat = new LineBasicMaterial({ color: 3733759 });
+    const magEdgeLineMat = new LineBasicMaterial({ color: 16007167 });
+    const shardCyanMat = new MeshStandardMaterial({
+      color: 2290687,
+      emissive: 54527,
+      emissiveIntensity: 1.25,
+      roughness: 0.15,
+      metalness: 0.5,
+      flatShading: true
+    });
+    const shardMagMat = new MeshStandardMaterial({
+      color: 15223029,
+      emissive: 14239471,
+      emissiveIntensity: 1.25,
+      roughness: 0.15,
+      metalness: 0.5,
+      flatShading: true
+    });
+    const floatingCount = 42;
+    for (let i = 0; i < floatingCount; i++) {
+      const angle = i / floatingCount * Math.PI * 2 + i % 3 * 0.14;
+      const radScale = 1.18 + i * 37 % 100 * 82e-4;
+      const fx = Math.cos(angle) * bounds.halfX * radScale * 1.08;
+      const fz = Math.sin(angle) * bounds.halfZ * radScale * 1.15;
+      const fy = 4.5 + i * 53 % 100 * 0.21;
+      if (i % 3 === 0) {
+        const shard = new Mesh(
+          crystalGeo,
+          i % 2 === 0 ? shardCyanMat : shardMagMat
+        );
+        const s = 0.45 + i * 29 % 100 * 8e-3;
+        shard.scale.set(s * 0.55, s * 1.85, s * 0.55);
+        shard.position.set(fx, fy, fz);
+        shard.rotation.set(i * 0.7 % 3, i * 1.1 % 6, i * 0.5 % 3);
+        group.add(shard);
+      } else {
+        const block = new Mesh(dataCubeGeo, floatBlockMat);
+        const sx = 0.75 + i * 19 % 100 * 0.015;
+        const sy = i % 2 === 0 ? sx : sx * 0.38;
+        const sz = 0.75 + i * 41 % 100 * 0.014;
+        block.scale.set(sx, sy, sz);
+        block.position.set(fx, fy, fz);
+        block.rotation.set(i * 0.43 % 3, i * 0.89 % 6, i * 0.61 % 3);
+        const wire = new LineSegments(
+          dataCubeEdgesGeo,
+          i % 2 === 0 ? cyanEdgeLineMat : magEdgeLineMat
+        );
+        wire.scale.setScalar(1.01);
+        block.add(wire);
+        group.add(block);
+      }
+    }
+    const skyAnomalyGroup = new Group();
+    skyAnomalyGroup.position.set(0, 24.5, 0);
+    group.add(skyAnomalyGroup);
+    const outerRiftRing = new Mesh(
+      new TorusGeometry(18.5, 0.22, 12, 96),
+      magentaNeonMat
+    );
+    outerRiftRing.rotation.set(Math.PI * 0.5 + 0.24, 0.14, -0.18);
+    skyAnomalyGroup.add(outerRiftRing);
+    const outerRiftHalo = new Mesh(
+      new TorusGeometry(18.5, 0.72, 8, 96),
+      new MeshBasicMaterial({
+        color: 14239471,
+        transparent: true,
+        opacity: 0.22,
+        blending: AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    outerRiftHalo.rotation.copy(outerRiftRing.rotation);
+    skyAnomalyGroup.add(outerRiftHalo);
+    const midRiftRing = new Mesh(
+      new TorusGeometry(13.2, 0.19, 12, 84),
+      cyanNeonMat
+    );
+    midRiftRing.rotation.set(Math.PI * 0.5 - 0.3, -0.22, 0.26);
+    midRiftRing.position.y = 1.1;
+    skyAnomalyGroup.add(midRiftRing);
+    const midRiftHalo = new Mesh(
+      new TorusGeometry(13.2, 0.62, 8, 84),
+      new MeshBasicMaterial({
+        color: 2290687,
+        transparent: true,
+        opacity: 0.24,
+        blending: AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    midRiftHalo.rotation.copy(midRiftRing.rotation);
+    midRiftHalo.position.copy(midRiftRing.position);
+    skyAnomalyGroup.add(midRiftHalo);
+    const innerRiftRing = new Mesh(
+      new TorusGeometry(7.8, 0.15, 10, 72),
+      cyanCoreMat
+    );
+    innerRiftRing.rotation.set(Math.PI * 0.5 + 0.42, 0.35, -0.3);
+    innerRiftRing.position.y = 2;
+    skyAnomalyGroup.add(innerRiftRing);
+    const skyRiftTex = createSkyRiftGlowTexture();
+    const skyCanopy = new Mesh(
+      new PlaneGeometry(54, 54),
+      new MeshBasicMaterial({
+        map: skyRiftTex,
+        transparent: true,
+        opacity: 0.85,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide
+      })
+    );
+    skyCanopy.rotation.x = Math.PI * 0.5;
+    skyCanopy.position.y = 2.6;
+    skyAnomalyGroup.add(skyCanopy);
     const voidTex = createVoidFloorTexture();
     const voidFloor = new Mesh(
-      new PlaneGeometry(150, 150),
+      new PlaneGeometry(260, 260),
       new MeshBasicMaterial({
         map: voidTex,
         color: 3894456,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.36,
         depthWrite: false
       })
     );
     voidFloor.rotation.x = -Math.PI * 0.5;
-    voidFloor.position.y = -0.85;
+    voidFloor.position.y = -4.2;
     group.add(voidFloor);
-    const magentaGlowTex = createEdgeGlowTexture(217, 70, 239);
-    const horizonGlowMat = new MeshBasicMaterial({
-      map: magentaGlowTex,
-      transparent: true,
-      opacity: 0.34,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const horizonGlowPlane = new Mesh(new PlaneGeometry(76, 16), horizonGlowMat);
-    horizonGlowPlane.rotation.z = Math.PI;
-    horizonGlowPlane.position.set(0, 7.2, -29);
-    group.add(horizonGlowPlane);
-    const monolithMat = new MeshStandardMaterial({
-      color: 461339,
-      roughness: 0.72,
-      metalness: 0.35
-    });
-    const monolithGeo = new BoxGeometry(1, 1, 1);
-    const accentStripGeo = new BoxGeometry(0.1, 1, 0.1);
-    for (let i = 0; i < DISTANT_MONOLITHS.length; i++) {
-      const m = DISTANT_MONOLITHS[i];
-      const tower = new Mesh(monolithGeo, monolithMat);
-      tower.scale.set(m.w, m.h, m.d);
-      tower.position.set(m.x, m.h * 0.5 - 1.2, m.z);
-      group.add(tower);
-      if (m.accent !== "none") {
-        const stripMat = m.accent === "cyan" ? cyanNeonMat : magentaNeonMat;
-        const strip = new Mesh(accentStripGeo, stripMat);
-        strip.scale.set(1, m.h * 0.62, 1);
-        strip.position.set(m.x, m.h * 0.44 - 0.6, m.z + m.d * 0.5 + 0.04);
-        group.add(strip);
-      }
-    }
     return group;
   }
 
   // src/renderer.ts
   var NORMAL_BG_HEX = 329492;
   var SLOW_BG_HEX = 266274;
-  var BASE_FOG_DENSITY = 0.021;
+  var BASE_FOG_DENSITY = 0.012;
   var SLOW_FOG_EXTRA_DENSITY = 4e-3;
   var BASE_FOV = 54;
   var SLOW_FOV_TIGHTEN = 4;
-  var ORBIT_DIST_NORMAL = 6.8;
+  var DEFAULT_CAMERA_DIST = 7;
+  var MIN_CAMERA_DIST = 3.2;
+  var MAX_CAMERA_DIST = 13.5;
+  var ZOOM_SENSITIVITY = 0.85;
+  var ZOOM_DAMP_RATE = 12;
+  var ZOOM_SETTLE_EPSILON = 5e-3;
   var ORBIT_DIST_SLOW_PULL = 0.55;
   var MIN_CAM_Y = 0.75;
   var WALL_MARGIN = 0.55;
@@ -32051,6 +32539,7 @@ void main() {
   var FOCUS_BASE_Y = 1.15;
   var FOCUS_FOLLOW_XZ_RATE = 13.5;
   var FOCUS_FOLLOW_Y_RATE = 10;
+  var FOCUS_SETTLE_EPSILON = 3e-3;
   var LOCKON_YAW_RATE = 9.5;
   var LOCKON_PITCH_RATE = 6.5;
   var LOCKON_ENEMY_BIAS = 0.24;
@@ -32070,7 +32559,7 @@ void main() {
     worldGroup;
     playerVisuals;
     enemyVisuals;
-    // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active)
+    // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active & enemy alive)
     lockReticleGroup;
     lockDiamondMesh;
     lockOuterRingMesh;
@@ -32085,11 +32574,14 @@ void main() {
     normalBgColor = new Color(NORMAL_BG_HEX);
     slowBgColor = new Color(SLOW_BG_HEX);
     activeBgColor = new Color(NORMAL_BG_HEX);
-    // Orbit & focus state (fixed-step damped + interpolated, zero per-frame allocations)
+    // Orbit, zoom & focus state (fixed-step damped + interpolated, zero per-frame allocations)
     cameraYaw = Math.PI;
     prevCameraYaw = Math.PI;
     cameraPitch = DEFAULT_PITCH;
     prevCameraPitch = DEFAULT_PITCH;
+    targetCameraDist = DEFAULT_CAMERA_DIST;
+    cameraDist = DEFAULT_CAMERA_DIST;
+    prevCameraDist = DEFAULT_CAMERA_DIST;
     lockOnEnabled = false;
     focusX = 0;
     focusY = FOCUS_BASE_Y;
@@ -32117,12 +32609,13 @@ void main() {
       this.scene.background = this.activeBgColor;
       this.fog = new FogExp2(NORMAL_BG_HEX, BASE_FOG_DENSITY);
       this.scene.fog = this.fog;
-      this.camera = new PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 160);
+      this.camera = new PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 220);
       this.worldGroup = createNeonSpaceGroup(ARENA_BOUNDS);
       this.scene.add(this.worldGroup);
       this.playerVisuals = createPlayerVisuals(PLAYER_CUBE_SIZE);
       this.scene.add(this.playerVisuals.root);
       this.enemyVisuals = createEnemyVisuals(ENEMY_CUBE_SIZE);
+      this.enemyVisuals.root.visible = false;
       this.scene.add(this.enemyVisuals.root);
       this.lockReticleGroup = new Group();
       this.lockReticleGroup.visible = false;
@@ -32210,6 +32703,9 @@ void main() {
       this.prevCameraYaw = Math.PI;
       this.cameraPitch = DEFAULT_PITCH;
       this.prevCameraPitch = DEFAULT_PITCH;
+      this.targetCameraDist = DEFAULT_CAMERA_DIST;
+      this.cameraDist = DEFAULT_CAMERA_DIST;
+      this.prevCameraDist = DEFAULT_CAMERA_DIST;
       this.focusX = player.x;
       this.focusY = player.y * 0.55 + FOCUS_BASE_Y;
       this.focusZ = player.z;
@@ -32222,10 +32718,11 @@ void main() {
     stepCamera(player, enemy, input, dt, time) {
       this.prevCameraYaw = this.cameraYaw;
       this.prevCameraPitch = this.cameraPitch;
+      this.prevCameraDist = this.cameraDist;
       this.prevFocusX = this.focusX;
       this.prevFocusY = this.focusY;
       this.prevFocusZ = this.focusZ;
-      const enemyAlive = enemy.phase !== "respawn" && enemy.phase !== "dying";
+      const enemyAlive = enemy !== null && enemy.phase !== "respawn" && enemy.phase !== "dying";
       if (this.lockOnEnabled && enemyAlive) {
         const dx = enemy.x - player.x;
         const dz = enemy.z - player.z;
@@ -32251,6 +32748,23 @@ void main() {
           this.cameraPitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, nextPitch));
         }
       }
+      if (input.zoomDelta !== 0) {
+        const nextTargetDist = this.targetCameraDist + input.zoomDelta * ZOOM_SENSITIVITY;
+        this.targetCameraDist = Math.max(
+          MIN_CAMERA_DIST,
+          Math.min(MAX_CAMERA_DIST, nextTargetDist)
+        );
+      }
+      const distDiff = this.targetCameraDist - this.cameraDist;
+      if (Math.abs(distDiff) < ZOOM_SETTLE_EPSILON) {
+        this.cameraDist = this.targetCameraDist;
+      } else {
+        const zoomFactor = 1 - Math.exp(-ZOOM_DAMP_RATE * dt);
+        this.cameraDist += distDiff * zoomFactor;
+        if (Math.abs(this.targetCameraDist - this.cameraDist) < ZOOM_SETTLE_EPSILON) {
+          this.cameraDist = this.targetCameraDist;
+        }
+      }
       let targetFocusX = player.x;
       let targetFocusZ = player.z;
       let targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
@@ -32261,9 +32775,30 @@ void main() {
       }
       const xzFactor = 1 - Math.exp(-FOCUS_FOLLOW_XZ_RATE * dt);
       const yFactor = 1 - Math.exp(-FOCUS_FOLLOW_Y_RATE * dt);
-      this.focusX += (targetFocusX - this.focusX) * xzFactor;
-      this.focusZ += (targetFocusZ - this.focusZ) * xzFactor;
-      this.focusY += (targetFocusY - this.focusY) * yFactor;
+      const dxF = targetFocusX - this.focusX;
+      const dzF = targetFocusZ - this.focusZ;
+      if (dxF * dxF + dzF * dzF <= FOCUS_SETTLE_EPSILON * FOCUS_SETTLE_EPSILON) {
+        this.focusX = targetFocusX;
+        this.focusZ = targetFocusZ;
+      } else {
+        this.focusX += dxF * xzFactor;
+        this.focusZ += dzF * xzFactor;
+        const remX = targetFocusX - this.focusX;
+        const remZ = targetFocusZ - this.focusZ;
+        if (remX * remX + remZ * remZ <= FOCUS_SETTLE_EPSILON * FOCUS_SETTLE_EPSILON) {
+          this.focusX = targetFocusX;
+          this.focusZ = targetFocusZ;
+        }
+      }
+      const dyF = targetFocusY - this.focusY;
+      if (Math.abs(dyF) <= FOCUS_SETTLE_EPSILON) {
+        this.focusY = targetFocusY;
+      } else {
+        this.focusY += dyF * yFactor;
+        if (Math.abs(targetFocusY - this.focusY) <= FOCUS_SETTLE_EPSILON) {
+          this.focusY = targetFocusY;
+        }
+      }
       this.prevSlowBlend = this.slowBlend;
       const targetSlow = time !== void 0 && time.worldTimeScale < 0.98 ? Math.min(1, Math.max(0, (1 - time.worldTimeScale) / 0.88)) : 0;
       const rate = targetSlow > this.slowBlend ? SLOW_BLEND_IN_RATE : SLOW_BLEND_OUT_RATE;
@@ -32273,9 +32808,20 @@ void main() {
         this.slowBlend = targetSlow;
       }
     }
+    isCameraSettled(player) {
+      const targetFocusX = player.x;
+      const targetFocusZ = player.z;
+      const targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
+      return this.cameraYaw === this.prevCameraYaw && this.cameraPitch === this.prevCameraPitch && this.cameraDist === this.prevCameraDist && Math.abs(this.cameraDist - this.targetCameraDist) < ZOOM_SETTLE_EPSILON && this.focusX === this.prevFocusX && this.focusY === this.prevFocusY && this.focusZ === this.prevFocusZ && Math.abs(this.focusX - targetFocusX) <= FOCUS_SETTLE_EPSILON && Math.abs(this.focusY - targetFocusY) <= FOCUS_SETTLE_EPSILON && Math.abs(this.focusZ - targetFocusZ) <= FOCUS_SETTLE_EPSILON && this.slowBlend === this.prevSlowBlend && this.slowBlend === 0;
+    }
     render(player, enemy, time, alpha, feedback) {
       this.playerVisuals.updateVisuals(player, alpha);
-      this.enemyVisuals.updateVisuals(enemy, time, alpha, feedback);
+      if (enemy !== null) {
+        this.enemyVisuals.root.visible = true;
+        this.enemyVisuals.updateVisuals(enemy, time, alpha, feedback);
+      } else {
+        this.enemyVisuals.root.visible = false;
+      }
       const slowT = this.prevSlowBlend + (this.slowBlend - this.prevSlowBlend) * alpha;
       this.activeBgColor.copy(this.normalBgColor).lerp(this.slowBgColor, slowT);
       this.fog.color.copy(this.activeBgColor);
@@ -32288,10 +32834,11 @@ void main() {
       }
       const iYaw = this.prevCameraYaw + wrapAngle3(this.cameraYaw - this.prevCameraYaw) * alpha;
       const iPitch = this.prevCameraPitch + (this.cameraPitch - this.prevCameraPitch) * alpha;
+      const iDist = this.prevCameraDist + (this.cameraDist - this.prevCameraDist) * alpha;
       const fx = this.prevFocusX + (this.focusX - this.prevFocusX) * alpha;
       const fy = this.prevFocusY + (this.focusY - this.prevFocusY) * alpha;
       const fz = this.prevFocusZ + (this.focusZ - this.prevFocusZ) * alpha;
-      const orbitDist = ORBIT_DIST_NORMAL - ORBIT_DIST_SLOW_PULL * slowT;
+      const orbitDist = Math.max(2.6, iDist - ORBIT_DIST_SLOW_PULL * slowT);
       const horiz = orbitDist * Math.cos(iPitch);
       const offX = -Math.sin(iYaw) * horiz;
       const offZ = -Math.cos(iYaw) * horiz;
@@ -32321,7 +32868,7 @@ void main() {
       const camY = Math.max(MIN_CAM_Y, fy + offY * tHit);
       this.camera.position.set(camX, camY, camZ);
       this.camera.lookAt(fx, fy, fz);
-      const enemyAlive = enemy.phase !== "respawn" && enemy.phase !== "dying";
+      const enemyAlive = enemy !== null && enemy.phase !== "respawn" && enemy.phase !== "dying";
       if (this.lockOnEnabled && enemyAlive) {
         const ex = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
         const ey = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
@@ -32385,6 +32932,7 @@ void main() {
   }
 
   // src/main.ts
+  var ENABLE_ENEMIES = false;
   function bootstrap() {
     const canvasEl = document.getElementById("game-canvas");
     if (!(canvasEl instanceof HTMLCanvasElement)) {
@@ -32401,7 +32949,7 @@ void main() {
     const renderer = new NeonRenderer3D(canvasEl);
     const audio = new NeonAudioEngine();
     const player = createPlayer3DState();
-    const enemy = createEnemy3DState();
+    const enemy = ENABLE_ENEMIES ? createEnemy3DState() : null;
     const time = createTimeDilationState();
     const feedback = createHitFeedbackState();
     const attackTarget = { x: 0, z: 0, active: false };
@@ -32475,18 +33023,29 @@ void main() {
         if (input.snapshot.lockTogglePressed) {
           renderer.toggleLockOn();
         }
-        attackTarget.x = enemy.x;
-        attackTarget.z = enemy.z;
-        attackTarget.active = enemy.phase !== "respawn" && enemy.phase !== "dying";
-        stepPlayer3D(
-          player,
-          input.snapshot,
-          ARENA_BOUNDS,
-          dt,
-          attackTarget,
-          renderer.getCameraYaw()
-        );
-        stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
+        if (enemy !== null) {
+          attackTarget.x = enemy.x;
+          attackTarget.z = enemy.z;
+          attackTarget.active = enemy.phase !== "respawn" && enemy.phase !== "dying";
+          stepPlayer3D(
+            player,
+            input.snapshot,
+            ARENA_BOUNDS,
+            dt,
+            attackTarget,
+            renderer.getCameraYaw()
+          );
+          stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
+        } else {
+          stepPlayer3D(
+            player,
+            input.snapshot,
+            ARENA_BOUNDS,
+            dt,
+            null,
+            renderer.getCameraYaw()
+          );
+        }
         renderer.stepCamera(player, enemy, input.snapshot, dt, time);
         input.consumeTransient();
         syncEnergyHud();
@@ -32544,7 +33103,10 @@ void main() {
         renderer.render(player, enemy, time, renderAlpha, feedback);
       },
       shouldStayAwake() {
-        return true;
+        if (enemy !== null) {
+          return true;
+        }
+        return input.hasActiveInput() || !isPlayer3DSettled(player) || !renderer.isCameraSettled(player);
       }
     });
     syncEnergyHud();

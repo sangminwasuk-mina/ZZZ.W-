@@ -52,6 +52,7 @@ export class InputManager {
     lockTogglePressed: false,
     lookDeltaX: 0,
     lookDeltaY: 0,
+    zoomDelta: 0,
     pointerLocked: false,
   };
 
@@ -72,6 +73,7 @@ export class InputManager {
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
     this.target.addEventListener('mousedown', this.handleMouseDown);
     this.target.addEventListener('contextmenu', this.handleContextMenu);
+    this.target.addEventListener('wheel', this.handleWheel, { passive: false });
   }
 
   hasActiveInput(): boolean {
@@ -85,7 +87,8 @@ export class InputManager {
       this.snapshot.skillPressed ||
       this.snapshot.lockTogglePressed ||
       this.snapshot.lookDeltaX !== 0 ||
-      this.snapshot.lookDeltaY !== 0
+      this.snapshot.lookDeltaY !== 0 ||
+      this.snapshot.zoomDelta !== 0
     );
   }
 
@@ -96,6 +99,7 @@ export class InputManager {
     this.snapshot.lockTogglePressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;
+    this.snapshot.zoomDelta = 0;
   }
 
   destroy(): void {
@@ -114,6 +118,7 @@ export class InputManager {
     );
     this.target.removeEventListener('mousedown', this.handleMouseDown);
     this.target.removeEventListener('contextmenu', this.handleContextMenu);
+    this.target.removeEventListener('wheel', this.handleWheel);
 
     this.heldMask = 0;
     this.snapshot.moveForward = false;
@@ -126,6 +131,7 @@ export class InputManager {
     this.snapshot.lockTogglePressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;
+    this.snapshot.zoomDelta = 0;
     this.snapshot.pointerLocked = false;
   }
 
@@ -248,6 +254,18 @@ export class InputManager {
     e.preventDefault();
   };
 
+  private readonly handleWheel = (e: Event): void => {
+    const wheelEvent = e as WheelEvent;
+    wheelEvent.preventDefault();
+    const raw = wheelEvent.deltaY / 100;
+    if (raw === 0 || Number.isNaN(raw)) {
+      return;
+    }
+    const step = raw > 2 ? 2 : raw < -2 ? -2 : raw;
+    this.snapshot.zoomDelta += step;
+    this.onWake();
+  };
+
   private readonly handleBlur = (): void => {
     const hadInput =
       (this.heldMask & MASK_MOVE) !== 0 ||
@@ -256,7 +274,8 @@ export class InputManager {
       this.snapshot.skillPressed ||
       this.snapshot.lockTogglePressed ||
       this.snapshot.lookDeltaX !== 0 ||
-      this.snapshot.lookDeltaY !== 0;
+      this.snapshot.lookDeltaY !== 0 ||
+      this.snapshot.zoomDelta !== 0;
     this.heldMask = 0;
     this.snapshot.moveForward = false;
     this.snapshot.moveBackward = false;
@@ -268,6 +287,7 @@ export class InputManager {
     this.snapshot.lockTogglePressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;
+    this.snapshot.zoomDelta = 0;
     this.snapshot.pointerLocked = document.pointerLockElement !== null;
     if (hadInput) {
       this.onWake();

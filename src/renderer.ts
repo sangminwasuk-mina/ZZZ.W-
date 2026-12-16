@@ -20,14 +20,20 @@ import { ARENA_BOUNDS, createNeonSpaceGroup } from './world/space';
 
 const NORMAL_BG_HEX = 0x050714;
 const SLOW_BG_HEX = 0x041022;
-const BASE_FOG_DENSITY = 0.021;
+const BASE_FOG_DENSITY = 0.012;
 const SLOW_FOG_EXTRA_DENSITY = 0.004;
 
 // ZZZ-style 3rd-person behind-the-player action camera constants (strictly NO shake)
 const BASE_FOV = 54;
 const SLOW_FOV_TIGHTEN = 4.0;
-const ORBIT_DIST_NORMAL = 6.8;
+const DEFAULT_CAMERA_DIST = 7.0;
+const MIN_CAMERA_DIST = 3.2;
+const MAX_CAMERA_DIST = 13.5;
+const ZOOM_SENSITIVITY = 0.85;
+const ZOOM_DAMP_RATE = 12.0;
+const ZOOM_SETTLE_EPSILON = 0.005;
 const ORBIT_DIST_SLOW_PULL = 0.55;
+
 const MIN_CAM_Y = 0.75;
 const WALL_MARGIN = 0.55;
 const MIN_PULLBACK_T = 0.22;
@@ -43,6 +49,7 @@ const MOUSE_SENS_Y = 0.0022;
 const FOCUS_BASE_Y = 1.15;
 const FOCUS_FOLLOW_XZ_RATE = 13.5;
 const FOCUS_FOLLOW_Y_RATE = 10.0;
+const FOCUS_SETTLE_EPSILON = 0.003;
 const LOCKON_YAW_RATE = 9.5;
 const LOCKON_PITCH_RATE = 6.5;
 const LOCKON_ENEMY_BIAS = 0.24;
@@ -60,8 +67,8 @@ function wrapAngle(rad: number): number {
 /**
  * Fullscreen 3D Three.js renderer for Neon Space.
  * ZZZ-style 3rd-person behind-player orbit camera with Pointer Lock 360° look,
- * arena wall collision pullback, optional O-key lock-on reticle, and ZERO camera shake.
- * All geometries/materials/meshes allocated ONCE; zero per-frame allocations.
+ * smooth mouse-wheel zoom, arena wall collision pullback, optional O-key lock-on reticle,
+ * and ZERO camera shake. All geometries/materials/meshes allocated ONCE; zero per-frame allocations.
  */
 export class NeonRenderer3D {
   private readonly renderer: THREE.WebGLRenderer;
@@ -72,7 +79,7 @@ export class NeonRenderer3D {
   private readonly playerVisuals: PlayerVisuals3D;
   private readonly enemyVisuals: EnemyVisuals3D;
 
-  // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active)
+  // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active & enemy alive)
   private readonly lockReticleGroup: THREE.Group;
   private readonly lockDiamondMesh: THREE.Mesh;
   private readonly lockOuterRingMesh: THREE.Mesh;
@@ -89,11 +96,14 @@ export class NeonRenderer3D {
   private readonly slowBgColor = new THREE.Color(SLOW_BG_HEX);
   private readonly activeBgColor = new THREE.Color(NORMAL_BG_HEX);
 
-  // Orbit & focus state (fixed-step damped + interpolated, zero per-frame allocations)
+  // Orbit, zoom & focus state (fixed-step damped + interpolated, zero per-frame allocations)
   private cameraYaw = Math.PI;
   private prevCameraYaw = Math.PI;
   private cameraPitch = DEFAULT_PITCH;
   private prevCameraPitch = DEFAULT_PITCH;
+  private targetCameraDist = DEFAULT_CAMERA_DIST;
+  private cameraDist = DEFAULT_CAMERA_DIST;
+  private prevCameraDist = DEFAULT_CAMERA_DIST;
   private lockOnEnabled = false;
 
   private focusX = 0;
@@ -127,7 +137,7 @@ export class NeonRenderer3D {
     this.fog = new THREE.FogExp2(NORMAL_BG_HEX, BASE_FOG_DENSITY);
     this.scene.fog = this.fog;
 
-    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 160);
+    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 220);
 
     // Allocate world, player, and enemy (including pulse ring) hierarchies ONCE
     this.worldGroup = createNeonSpaceGroup(ARENA_BOUNDS);
@@ -137,6 +147,7 @@ export class NeonRenderer3D {
     this.scene.add(this.playerVisuals.root);
 
     this.enemyVisuals = createEnemyVisuals(ENEMY_CUBE_SIZE);
+    this.enemyVisuals.root.visible = false;
     this.scene.add(this.enemyVisuals.root);
 
     // Pre-allocated sleek 3D neon lock-on diamond/ring reticle
@@ -247,6 +258,9 @@ export class NeonRenderer3D {
     this.prevCameraYaw = Math.PI;
     this.cameraPitch = DEFAULT_PITCH;
     this.prevCameraPitch = DEFAULT_PITCH;
+    this.targetCameraDist = DEFAULT_CAMERA_DIST;
+    this.cameraDist = DEFAULT_CAMERA_DIST;
+    this.prevCameraDist = DEFAULT_CAMERA_DIST;
 
     this.focusX = player.x;
     this.focusY = player.y * 0.55 + FOCUS_BASE_Y;
@@ -261,18 +275,20 @@ export class NeonRenderer3D {
 
   stepCamera(
     player: Player3DState,
-    enemy: Enemy3DState,
+    enemy: Enemy3DState | null,
     input: InputSnapshot,
     dt: number,
     time?: TimeDilationState,
   ): void {
     this.prevCameraYaw = this.cameraYaw;
     this.prevCameraPitch = this.cameraPitch;
+    this.prevCameraDist = this.cameraDist;
     this.prevFocusX = this.focusX;
     this.prevFocusY = this.focusY;
     this.prevFocusZ = this.focusZ;
 
-    const enemyAlive = enemy.phase !== 'respawn' && enemy.phase !== 'dying';
+    const enemyAlive =
+      enemy !== null && enemy.phase !== 'respawn' && enemy.phase !== 'dying';
 
     // 1. Apply Pointer Lock mouse look or O-key Lock-On tracking
     if (this.lockOnEnabled && enemyAlive) {
@@ -306,7 +322,28 @@ export class NeonRenderer3D {
       }
     }
 
-    // 2. Smooth 3rd-person focus point tracking player (shifted slightly toward enemy on Lock-On)
+    // 2. Smooth Mouse Wheel Camera Zoom (clamped 3.2 .. 13.5)
+    if (input.zoomDelta !== 0) {
+      const nextTargetDist =
+        this.targetCameraDist + input.zoomDelta * ZOOM_SENSITIVITY;
+      this.targetCameraDist = Math.max(
+        MIN_CAMERA_DIST,
+        Math.min(MAX_CAMERA_DIST, nextTargetDist),
+      );
+    }
+
+    const distDiff = this.targetCameraDist - this.cameraDist;
+    if (Math.abs(distDiff) < ZOOM_SETTLE_EPSILON) {
+      this.cameraDist = this.targetCameraDist;
+    } else {
+      const zoomFactor = 1 - Math.exp(-ZOOM_DAMP_RATE * dt);
+      this.cameraDist += distDiff * zoomFactor;
+      if (Math.abs(this.targetCameraDist - this.cameraDist) < ZOOM_SETTLE_EPSILON) {
+        this.cameraDist = this.targetCameraDist;
+      }
+    }
+
+    // 3. Smooth 3rd-person focus point tracking player (shifted slightly toward enemy on Lock-On)
     let targetFocusX = player.x;
     let targetFocusZ = player.z;
     let targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
@@ -319,11 +356,34 @@ export class NeonRenderer3D {
 
     const xzFactor = 1 - Math.exp(-FOCUS_FOLLOW_XZ_RATE * dt);
     const yFactor = 1 - Math.exp(-FOCUS_FOLLOW_Y_RATE * dt);
-    this.focusX += (targetFocusX - this.focusX) * xzFactor;
-    this.focusZ += (targetFocusZ - this.focusZ) * xzFactor;
-    this.focusY += (targetFocusY - this.focusY) * yFactor;
 
-    // 3. Smoothly track time-dilation atmosphere & FOV tighten at full player dt
+    const dxF = targetFocusX - this.focusX;
+    const dzF = targetFocusZ - this.focusZ;
+    if (dxF * dxF + dzF * dzF <= FOCUS_SETTLE_EPSILON * FOCUS_SETTLE_EPSILON) {
+      this.focusX = targetFocusX;
+      this.focusZ = targetFocusZ;
+    } else {
+      this.focusX += dxF * xzFactor;
+      this.focusZ += dzF * xzFactor;
+      const remX = targetFocusX - this.focusX;
+      const remZ = targetFocusZ - this.focusZ;
+      if (remX * remX + remZ * remZ <= FOCUS_SETTLE_EPSILON * FOCUS_SETTLE_EPSILON) {
+        this.focusX = targetFocusX;
+        this.focusZ = targetFocusZ;
+      }
+    }
+
+    const dyF = targetFocusY - this.focusY;
+    if (Math.abs(dyF) <= FOCUS_SETTLE_EPSILON) {
+      this.focusY = targetFocusY;
+    } else {
+      this.focusY += dyF * yFactor;
+      if (Math.abs(targetFocusY - this.focusY) <= FOCUS_SETTLE_EPSILON) {
+        this.focusY = targetFocusY;
+      }
+    }
+
+    // 4. Smoothly track time-dilation atmosphere & FOV tighten at full player dt
     this.prevSlowBlend = this.slowBlend;
     const targetSlow =
       time !== undefined && time.worldTimeScale < 0.98
@@ -338,15 +398,41 @@ export class NeonRenderer3D {
     }
   }
 
+  isCameraSettled(player: Player3DState): boolean {
+    const targetFocusX = player.x;
+    const targetFocusZ = player.z;
+    const targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
+    return (
+      this.cameraYaw === this.prevCameraYaw &&
+      this.cameraPitch === this.prevCameraPitch &&
+      this.cameraDist === this.prevCameraDist &&
+      Math.abs(this.cameraDist - this.targetCameraDist) < ZOOM_SETTLE_EPSILON &&
+      this.focusX === this.prevFocusX &&
+      this.focusY === this.prevFocusY &&
+      this.focusZ === this.prevFocusZ &&
+      Math.abs(this.focusX - targetFocusX) <= FOCUS_SETTLE_EPSILON &&
+      Math.abs(this.focusY - targetFocusY) <= FOCUS_SETTLE_EPSILON &&
+      Math.abs(this.focusZ - targetFocusZ) <= FOCUS_SETTLE_EPSILON &&
+      this.slowBlend === this.prevSlowBlend &&
+      this.slowBlend === 0
+    );
+  }
+
   render(
     player: Player3DState,
-    enemy: Enemy3DState,
+    enemy: Enemy3DState | null,
     time: TimeDilationState,
     alpha: number,
     feedback?: HitFeedbackState,
   ): void {
     this.playerVisuals.updateVisuals(player, alpha);
-    this.enemyVisuals.updateVisuals(enemy, time, alpha, feedback);
+
+    if (enemy !== null) {
+      this.enemyVisuals.root.visible = true;
+      this.enemyVisuals.updateVisuals(enemy, time, alpha, feedback);
+    } else {
+      this.enemyVisuals.root.visible = false;
+    }
 
     // Time-freeze electric cyan-indigo background/fog shift & smooth FOV tighten (NO hit shake!)
     const slowT =
@@ -362,18 +448,20 @@ export class NeonRenderer3D {
       this.camera.updateProjectionMatrix();
     }
 
-    // Interpolate orbit angles & focus point
+    // Interpolate orbit angles, zoom distance, and focus point
     const iYaw =
       this.prevCameraYaw +
       wrapAngle(this.cameraYaw - this.prevCameraYaw) * alpha;
     const iPitch =
       this.prevCameraPitch + (this.cameraPitch - this.prevCameraPitch) * alpha;
+    const iDist =
+      this.prevCameraDist + (this.cameraDist - this.prevCameraDist) * alpha;
     const fx = this.prevFocusX + (this.focusX - this.prevFocusX) * alpha;
     const fy = this.prevFocusY + (this.focusY - this.prevFocusY) * alpha;
     const fz = this.prevFocusZ + (this.focusZ - this.prevFocusZ) * alpha;
 
     // Compute desired behind-the-player orbit offset
-    const orbitDist = ORBIT_DIST_NORMAL - ORBIT_DIST_SLOW_PULL * slowT;
+    const orbitDist = Math.max(2.6, iDist - ORBIT_DIST_SLOW_PULL * slowT);
     const horiz = orbitDist * Math.cos(iPitch);
     const offX = -Math.sin(iYaw) * horiz;
     const offZ = -Math.cos(iYaw) * horiz;
@@ -411,8 +499,9 @@ export class NeonRenderer3D {
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(fx, fy, fz);
 
-    // Update 3D Lock-On reticle on enemy when Lock-On is active
-    const enemyAlive = enemy.phase !== 'respawn' && enemy.phase !== 'dying';
+    // Update 3D Lock-On reticle on enemy when Lock-On is active and enemy exists
+    const enemyAlive =
+      enemy !== null && enemy.phase !== 'respawn' && enemy.phase !== 'dying';
     if (this.lockOnEnabled && enemyAlive) {
       const ex = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
       const ey = enemy.prevY + (enemy.y - enemy.prevY) * alpha;

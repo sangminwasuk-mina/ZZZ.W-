@@ -15,6 +15,8 @@ export interface InputSnapshot {
   /** Accumulated mouse look deltas since last fixed step (Pointer Lock) */
   lookDeltaX: number;
   lookDeltaY: number;
+  /** Accumulated mouse wheel zoom delta since last fixed step (+ = zoom out, - = zoom in) */
+  zoomDelta: number;
   pointerLocked: boolean;
 }
 
