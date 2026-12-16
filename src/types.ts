@@ -133,6 +133,10 @@ export interface Player3DState {
   swapEntryTimer: number;
   swapEntryDirX: number;
   swapEntryDirZ: number;
+  /** Visible high-speed weapon-clash rush timer when Assist Parry triggers */
+  parryRushTimer: number;
+  parryTargetX: number;
+  parryTargetZ: number;
   /** Independent energy per character [char0, char1] */
   charEnergies: [number, number];
   /** Independent basic E cooldown per character [char0, char1] */
@@ -197,6 +201,8 @@ export interface AttackTarget3D {
   active: boolean;
 }
 
+export type EnemyKind = 'cube' | 'shooter' | 'bruiser' | 'striker';
+
 export type EnemyPhase =
   | 'chase'
   | 'windup'
@@ -211,6 +217,7 @@ export type EnemyPhase =
 
 export interface Enemy3DState {
   readonly id: number;
+  readonly kind: EnemyKind;
   readonly homeZoneId: number;
   readonly isBoss: boolean;
   x: number;
@@ -261,6 +268,10 @@ export interface Enemy3DState {
   attackHitPlayer: boolean;
   /** True when a Defensive Assist Parry completely blocked this entire attack */
   attackBlocked: boolean;
+  /** Remaining follow-up strikes in multi-hit enemy attacks (e.g. Striker 2-hit flurry) */
+  comboStrikesLeft: number;
+  /** Bruiser attack variant (0 = bull charge, 1 = ground slam AoE) */
+  attackVariant: number;
   perfectDodgedThisAttack: boolean;
   attackDirX: number;
   attackDirZ: number;

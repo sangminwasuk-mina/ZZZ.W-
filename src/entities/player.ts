@@ -22,13 +22,13 @@ const mapOut: MapResolveOut = {
 export const PLAYER_CUBE_SIZE = 1.0;
 
 // Responsive 3D action physics constants
-const MOVE_SPEED = 7.5;
-const SPRINT_SPEED = 12.6;
-const MOVE_ACCEL = 58.0;
-const MOVE_DECEL = 52.0;
+const MOVE_SPEED = 10.5;
+const SPRINT_SPEED = 17.8;
+const MOVE_ACCEL = 68.0;
+const MOVE_DECEL = 58.0;
 const TURN_SPEED = 18.0;
 
-const DASH_SPEED = 22.0;
+const DASH_SPEED = 26.5;
 const DASH_DURATION = 0.14;
 const DASH_ATTACK_LOCK = 0.11;
 const DASH_COOLDOWN = 0.38;
@@ -118,6 +118,9 @@ export function createPlayer3DState(): Player3DState {
     swapEntryTimer: 0,
     swapEntryDirX: Math.sin(PLAYER_SPAWN.yaw),
     swapEntryDirZ: Math.cos(PLAYER_SPAWN.yaw),
+    parryRushTimer: 0,
+    parryTargetX: PLAYER_SPAWN.x,
+    parryTargetZ: PLAYER_SPAWN.z,
     charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY],
     charSkillCooldowns: [0, 0],
     dashTimer: 0,
@@ -253,6 +256,7 @@ export function stepPlayer3D(
     p.swapEntryTimer = SWAP_ENTRY_DURATION;
     p.swapEntryDirX = fwdX;
     p.swapEntryDirZ = fwdZ;
+    p.parryRushTimer = 0;
     p.vx = fwdX * SWAP_ENTRY_SPEED;
     p.vz = fwdZ * SWAP_ENTRY_SPEED;
 
@@ -297,6 +301,7 @@ export function stepPlayer3D(
     if (triggeredType !== 'none') {
       p.dashTimer = 0;
       p.swapEntryTimer = 0;
+      p.parryRushTimer = 0;
       p.skillType = triggeredType;
       p.comboStep = 0;
       p.comboResetTimer = 0;
@@ -847,7 +852,31 @@ export function stepPlayer3D(
   }
 
   // Update horizontal velocity & facing yaw
-  if (p.swapEntryTimer > 0) {
+  if (p.parryRushTimer > 0) {
+    p.parryRushTimer = Math.max(0, p.parryRushTimer - dt);
+    const pdx = p.parryTargetX - p.x;
+    const pdz = p.parryTargetZ - p.z;
+    const pDist = Math.hypot(pdx, pdz);
+    if (pDist > 1e-4) {
+      const pYaw = Math.atan2(pdx, pdz);
+      p.yaw = pYaw;
+      p.slashYaw = pYaw;
+    }
+    p.slashOriginX = p.x;
+    p.slashOriginZ = p.z;
+    if (pDist > 1.45) {
+      const rushSpeed = Math.min(36.0, Math.max(20.0, (pDist - 1.25) / Math.max(0.04, p.parryRushTimer + dt)));
+      p.vx = (pdx / pDist) * rushSpeed;
+      p.vz = (pdz / pDist) * rushSpeed;
+    } else {
+      p.vx *= 0.18;
+      p.vz *= 0.18;
+    }
+    if (p.parryRushTimer <= 0 && !hasMoveInput) {
+      p.vx *= 0.2;
+      p.vz *= 0.2;
+    }
+  } else if (p.swapEntryTimer > 0) {
     p.swapEntryTimer = Math.max(0, p.swapEntryTimer - dt);
     const entryRatio = p.swapEntryTimer / SWAP_ENTRY_DURATION;
     const speed = SWAP_ENTRY_SPEED * (0.35 + 0.65 * entryRatio);
@@ -961,6 +990,7 @@ export function stepPlayer3D(
     !hasMoveInput &&
     p.dashTimer <= 0 &&
     p.swapEntryTimer <= 0 &&
+    p.parryRushTimer <= 0 &&
     Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON
   ) {
     p.vx = 0;
@@ -996,6 +1026,7 @@ export function isPlayer3DSettled(p: Player3DState): boolean {
     p.swapFlashTimer <= 0 &&
     p.swapGhostTimer <= 0 &&
     p.swapEntryTimer <= 0 &&
+    p.parryRushTimer <= 0 &&
     p.shockwaveTimer <= 0 &&
     p.invulnTimer <= 0 &&
     p.hitFlashTimer <= 0 &&
@@ -1468,6 +1499,11 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       cubeMat.emissive.copy(hitEmissiveColor);
       cubeMat.emissiveIntensity = 1.4 + 1.2 * flashT;
       edgesMat.color.copy(hitEdgeColor);
+    } else if (p.parryRushTimer > 0) {
+      const rushNorm = Math.min(1, p.parryRushTimer / 0.14);
+      cubeMat.emissive.copy(counterHaloArcColor);
+      cubeMat.emissiveIntensity = 1.45 + 1.4 * rushNorm;
+      edgesMat.color.copy(whiteColor);
     } else if (p.swapFlashTimer > 0) {
       const swT = Math.min(1, p.swapFlashTimer / SWAP_FLASH_DURATION);
       cubeMat.emissive.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
@@ -1508,6 +1544,20 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
         iz - p.dashDirZ * dashProgress * 0.45,
       );
       dashRingMat.opacity = (1 - dashProgress) * 0.82;
+    } else if (p.parryRushTimer > 0) {
+      const rushNorm = Math.min(1, p.parryRushTimer / 0.14);
+      cubeMesh.scale.set(
+        (1 - 0.18 * rushNorm) * charScale,
+        (1 - 0.12 * rushNorm) * charScale,
+        (1 + 0.38 * rushNorm) * charScale,
+      );
+      auraMat.opacity = 0.42;
+      dashRing.visible = true;
+      dashRingMat.color.copy(counterHaloArcColor);
+      const rScale = 0.9 + (1 - rushNorm) * 2.1;
+      dashRing.scale.set(rScale, rScale, 1);
+      dashRing.position.set(ix, p.groundY + 0.036, iz);
+      dashRingMat.opacity = rushNorm * 0.92;
     } else if (p.swapFlashTimer > 0) {
       const swProg = 1 - p.swapFlashTimer / SWAP_FLASH_DURATION;
       const stretch = p.swapEntryTimer > 0 ? 0.24 : 0;

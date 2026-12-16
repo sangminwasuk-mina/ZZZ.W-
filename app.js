@@ -30332,10 +30332,22 @@ void main() {
   var ENEMY_FAR_DIST = 6.2;
   var ENEMY_ACTIVE_DIST = 38;
   var WINDUP_DURATION = 0.72;
+  var SHOOTER_WINDUP_DURATION = 0.85;
+  var BRUISER_WINDUP_DURATION = 0.84;
+  var STRIKER_WINDUP_DURATION = 0.58;
   var TELEGRAPH_WINDOW = 0.4;
   var ATTACK_DURATION = 0.22;
   var ATTACK_LUNGE_SPEED = 15;
   var ATTACK_HIT_DIST = 2.25;
+  var BRUISER_CHARGE_DURATION = 0.42;
+  var BRUISER_CHARGE_SPEED = 19.5;
+  var BRUISER_SLAM_DURATION = 0.28;
+  var BRUISER_SLAM_RADIUS = 3.8;
+  var STRIKER_FLURRY_DURATION = 0.19;
+  var STRIKER_FLURRY_SPEED = 18.5;
+  var BOLT_SPEED = 21;
+  var BOLT_MAX_LIFE = 2.2;
+  var MAX_BOLTS = 8;
   var RECOVER_DURATION = 0.65;
   var ATTACK_COOLDOWN = 0.95;
   var STAGGER_DURATION = 0.34;
@@ -30344,10 +30356,11 @@ void main() {
   var DEAD_BURST_DURATION = 1.25;
   var DATA_SHARD_COUNT = 28;
   var IMPACT_SPARK_COUNT = 18;
-  var PERFECT_DODGE_RANGE = 3.15;
-  var ASSIST_PARRY_RANGE = 4.2;
+  var PERFECT_DODGE_RANGE = 3.25;
+  var ASSIST_PARRY_RANGE = 4.6;
+  var BOLT_PARRY_RANGE = 3.8;
+  var BOLT_DODGE_RANGE = 3;
   var PERFECT_DODGE_MIN_TELEGRAPH = 0.65;
-  var PERFECT_DODGE_ATTACK_WINDOW = ATTACK_DURATION * 0.45;
   var PERFECT_DODGE_FRESH_DASH_MIN = 0.085;
   var PULSE_DURATION = 0.45;
   var CRYSTAL_SHARDS = [
@@ -30362,27 +30375,117 @@ void main() {
     { px: 0.05, py: 0.58, pz: 0.04, rx: 0.16, ry: 0.72, rz: -0.14, sx: 0.2, sy: 0.68, sz: 0.18, hueOffset: 0.8 },
     { px: -0.06, py: 0.18, pz: -0.54, rx: -1.24, ry: 0.12, rz: 0.1, sx: 0.16, sy: 0.5, sz: 0.15, hueOffset: 0.9 }
   ];
-  var HOLLOW_SPAWNS = [
-    // Zone 1 (1번 광장, Y=3.0): 2 enemies
-    { zoneId: 1, x: -34, z: -6, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    { zoneId: 1, x: -25, z: 8, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    // Zone 2 (상단 U자 고가, Y=7.5): 3 enemies (left arm, top span, right arm)
-    { zoneId: 2, x: 4.5, z: -42, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    { zoneId: 2, x: 34, z: -54, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    { zoneId: 2, x: 63, z: -34, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    // Zone 3 (우상단 서브 방 A, Y=9.0): 2 enemies
-    { zoneId: 3, x: 96, z: -40, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    { zoneId: 3, x: 108, z: -48, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    // Zone 4 (중앙 하단 광장, Y=1.5): 2 enemies
-    { zoneId: 4, x: 22, z: 46, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    { zoneId: 4, x: 38, z: 54, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    // Zone 5 (우하단 서브 방 B, Y=1.5): 1 Elite
-    { zoneId: 5, x: 94.5, z: 49.5, cubeSize: 1.45, maxHp: 200, isBoss: false },
-    // Zone 6 (보스 돔 아레나, Y=0.0): 1 Giant Boss + 2 Guardians
-    { zoneId: 6, x: -76, z: 36, cubeSize: 2, maxHp: 380, isBoss: true },
-    { zoneId: 6, x: -64, z: 24, cubeSize: 1.15, maxHp: 120, isBoss: false },
-    { zoneId: 6, x: -64, z: 48, cubeSize: 1.15, maxHp: 120, isBoss: false }
+  var SHOOTER_SHARDS = [
+    { px: 0.56, py: 0.08, pz: 0, rx: 0, ry: 0, rz: -1.32, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0 },
+    { px: 0.28, py: 0.08, pz: 0.48, rx: 1.15, ry: 0.4, rz: -0.68, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.16 },
+    { px: -0.28, py: 0.08, pz: 0.48, rx: 1.15, ry: -0.4, rz: 0.68, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.33 },
+    { px: -0.56, py: 0.08, pz: 0, rx: 0, ry: 0, rz: 1.32, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.5 },
+    { px: -0.28, py: 0.08, pz: -0.48, rx: -1.15, ry: 0.4, rz: 0.68, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.66 },
+    { px: 0.28, py: 0.08, pz: -0.48, rx: -1.15, ry: -0.4, rz: -0.68, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.83 }
   ];
+  var BRUISER_SHARDS = [
+    { px: 0, py: 0.74, pz: -0.18, rx: -0.35, ry: 0, rz: 0, sx: 0.24, sy: 0.72, sz: 0.22, hueOffset: 0 },
+    { px: 0.42, py: 0.7, pz: -0.16, rx: -0.3, ry: 0.2, rz: -0.42, sx: 0.22, sy: 0.66, sz: 0.2, hueOffset: 0.12 },
+    { px: -0.42, py: 0.7, pz: -0.16, rx: -0.3, ry: -0.2, rz: 0.42, sx: 0.22, sy: 0.66, sz: 0.2, hueOffset: 0.25 },
+    { px: 0.64, py: 0.46, pz: 0.08, rx: 0.18, ry: 0.3, rz: -0.95, sx: 0.2, sy: 0.58, sz: 0.2, hueOffset: 0.38 },
+    { px: -0.64, py: 0.46, pz: 0.08, rx: 0.18, ry: -0.3, rz: 0.95, sx: 0.2, sy: 0.58, sz: 0.2, hueOffset: 0.52 },
+    { px: 0.24, py: 0.45, pz: -0.48, rx: -1.05, ry: 0.15, rz: -0.25, sx: 0.19, sy: 0.62, sz: 0.18, hueOffset: 0.65 },
+    { px: -0.24, py: 0.45, pz: -0.48, rx: -1.05, ry: -0.15, rz: 0.25, sx: 0.19, sy: 0.62, sz: 0.18, hueOffset: 0.78 },
+    { px: 0, py: 0.18, pz: -0.52, rx: -1.28, ry: 0, rz: 0, sx: 0.21, sy: 0.64, sz: 0.19, hueOffset: 0.9 }
+  ];
+  var STRIKER_SHARDS = [
+    { px: 0.42, py: -0.05, pz: -0.22, rx: -0.85, ry: 0.25, rz: -0.82, sx: 0.13, sy: 0.66, sz: 0.12, hueOffset: 0 },
+    { px: -0.42, py: -0.05, pz: -0.22, rx: -0.85, ry: -0.25, rz: 0.82, sx: 0.13, sy: 0.66, sz: 0.12, hueOffset: 0.18 },
+    { px: 0.34, py: 0.18, pz: -0.28, rx: -0.95, ry: 0.18, rz: -0.62, sx: 0.12, sy: 0.54, sz: 0.11, hueOffset: 0.36 },
+    { px: -0.34, py: 0.18, pz: -0.28, rx: -0.95, ry: -0.18, rz: 0.62, sx: 0.12, sy: 0.54, sz: 0.11, hueOffset: 0.54 },
+    { px: 0, py: 0.38, pz: -0.24, rx: -0.9, ry: 0, rz: 0, sx: 0.14, sy: 0.52, sz: 0.12, hueOffset: 0.72 },
+    { px: 0, py: -0.22, pz: -0.42, rx: -1.35, ry: 0, rz: 0, sx: 0.12, sy: 0.48, sz: 0.11, hueOffset: 0.88 }
+  ];
+  var HOLLOW_SPAWNS = [
+    // Zone 1 (1번 광장, Y=3.0): 1 cube + 1 striker
+    { zoneId: 1, kind: "cube", x: -34, z: -6, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 1, kind: "striker", x: -25, z: 8, cubeSize: 1.05, maxHp: 85, isBoss: false },
+    // Zone 2 (상단 U자 고가, Y=7.5): 1 cube + 1 shooter + 1 striker
+    { zoneId: 2, kind: "cube", x: 4.5, z: -42, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 2, kind: "shooter", x: 34, z: -54, cubeSize: 1.1, maxHp: 95, isBoss: false },
+    { zoneId: 2, kind: "striker", x: 63, z: -34, cubeSize: 1.05, maxHp: 85, isBoss: false },
+    // Zone 3 (우상단 서브 방 A, Y=9.0): 1 bruiser + 1 shooter
+    { zoneId: 3, kind: "bruiser", x: 96, z: -40, cubeSize: 1.45, maxHp: 220, isBoss: false },
+    { zoneId: 3, kind: "shooter", x: 108, z: -48, cubeSize: 1.1, maxHp: 95, isBoss: false },
+    // Zone 4 (중앙 하단 광장, Y=1.5): 1 cube + 1 shooter + 1 striker
+    { zoneId: 4, kind: "cube", x: 18, z: 46, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 4, kind: "shooter", x: 40, z: 54, cubeSize: 1.1, maxHp: 95, isBoss: false },
+    { zoneId: 4, kind: "striker", x: 26, z: 42, cubeSize: 1.05, maxHp: 85, isBoss: false },
+    // Zone 5 (우하단 서브 방 B, Y=1.5): 1 bruiser + 1 striker
+    { zoneId: 5, kind: "bruiser", x: 94.5, z: 49.5, cubeSize: 1.45, maxHp: 220, isBoss: false },
+    { zoneId: 5, kind: "striker", x: 102, z: 41, cubeSize: 1.05, maxHp: 85, isBoss: false },
+    // Zone 6 (보스 돔 아레나, Y=0.0): 1 Giant Boss cube + 1 shooter + 1 bruiser
+    { zoneId: 6, kind: "cube", x: -76, z: 36, cubeSize: 2, maxHp: 380, isBoss: true },
+    { zoneId: 6, kind: "shooter", x: -62, z: 24, cubeSize: 1.1, maxHp: 95, isBoss: false },
+    { zoneId: 6, kind: "bruiser", x: -62, z: 48, cubeSize: 1.45, maxHp: 220, isBoss: false }
+  ];
+  var BOLT_POOL = [];
+  for (let i = 0; i < MAX_BOLTS; i++) {
+    BOLT_POOL.push({
+      active: false,
+      x: 0,
+      y: 0,
+      z: 0,
+      prevX: 0,
+      prevY: 0,
+      prevZ: 0,
+      vx: 0,
+      vz: 0,
+      yaw: 0,
+      life: 0,
+      perfectDodged: false
+    });
+  }
+  function resetBoltPool() {
+    for (let i = 0; i < MAX_BOLTS; i++) {
+      BOLT_POOL[i].active = false;
+      BOLT_POOL[i].life = 0;
+    }
+  }
+  function spawnEnemyBolt(x, y, z, dirX, dirZ) {
+    let slot = BOLT_POOL[0];
+    let foundFree = false;
+    for (let i = 0; i < MAX_BOLTS; i++) {
+      if (!BOLT_POOL[i].active) {
+        slot = BOLT_POOL[i];
+        foundFree = true;
+        break;
+      }
+    }
+    if (!foundFree) {
+      let minLife = BOLT_POOL[0].life;
+      for (let i = 1; i < MAX_BOLTS; i++) {
+        if (BOLT_POOL[i].life < minLife) {
+          minLife = BOLT_POOL[i].life;
+          slot = BOLT_POOL[i];
+        }
+      }
+    }
+    slot.active = true;
+    slot.x = x;
+    slot.y = y;
+    slot.z = z;
+    slot.prevX = x;
+    slot.prevY = y;
+    slot.prevZ = z;
+    slot.vx = dirX * BOLT_SPEED;
+    slot.vz = dirZ * BOLT_SPEED;
+    slot.yaw = Math.atan2(dirX, dirZ);
+    slot.life = BOLT_MAX_LIFE;
+    slot.perfectDodged = false;
+  }
+  var bruiserSlamVfx = {
+    timer: 0,
+    duration: 0.38,
+    x: 0,
+    y: 0,
+    z: 0
+  };
   var lastProcessedDashSeq = 0;
   var lastProcessedSwapSeq = 0;
   function wrapAngle(rad) {
@@ -30409,15 +30512,23 @@ void main() {
       e.tacticalTimer = 0.62 + e.tacticalCounter % 3 * 0.16;
     }
   }
+  function getWindupDurationForKind(kind) {
+    if (kind === "shooter") return SHOOTER_WINDUP_DURATION;
+    if (kind === "bruiser") return BRUISER_WINDUP_DURATION;
+    if (kind === "striker") return STRIKER_WINDUP_DURATION;
+    return WINDUP_DURATION;
+  }
   function forceArmoredWindup(e, dirToPX, dirToPZ) {
+    const dur = getWindupDurationForKind(e.kind);
     e.phase = "windup";
-    e.phaseDuration = WINDUP_DURATION;
-    e.phaseTimer = WINDUP_DURATION;
+    e.phaseDuration = dur;
+    e.phaseTimer = dur;
     e.telegraphFlashActive = false;
     e.telegraphProgress = 0;
     e.perfectDodgedThisAttack = false;
     e.attackHitPlayer = false;
     e.attackBlocked = false;
+    e.comboStrikesLeft = e.kind === "striker" ? 1 : 0;
     e.attackDirX = dirToPX;
     e.attackDirZ = dirToPZ;
     e.yaw = Math.atan2(dirToPX, dirToPZ);
@@ -30441,6 +30552,7 @@ void main() {
     const sz = enemyMapOut.z;
     return {
       id,
+      kind: spec.kind,
       homeZoneId: spec.zoneId,
       isBoss: spec.isBoss,
       x: sx,
@@ -30478,6 +30590,8 @@ void main() {
       attackSeq: 0,
       attackHitPlayer: false,
       attackBlocked: false,
+      comboStrikesLeft: 0,
+      attackVariant: id % 2,
       perfectDodgedThisAttack: false,
       attackDirX: 0,
       attackDirZ: 1,
@@ -30488,6 +30602,8 @@ void main() {
   function createHollowEnemies() {
     lastProcessedDashSeq = 0;
     lastProcessedSwapSeq = 0;
+    resetBoltPool();
+    bruiserSlamVfx.timer = 0;
     const list = [];
     for (let i = 0; i < HOLLOW_SPAWNS.length; i++) {
       list.push(createSingleEnemy(i, HOLLOW_SPAWNS[i]));
@@ -30564,6 +30680,9 @@ void main() {
     if (time.pulseTimer > 0) {
       time.pulseTimer = Math.max(0, time.pulseTimer - dt);
     }
+    if (bruiserSlamVfx.timer > 0) {
+      bruiserSlamVfx.timer = Math.max(0, bruiserSlamVfx.timer - dt);
+    }
     const worldDt = dt * time.worldTimeScale;
     if (player.swapSeq !== lastProcessedSwapSeq) {
       lastProcessedSwapSeq = player.swapSeq;
@@ -30575,11 +30694,11 @@ void main() {
         const e = enemies[i];
         if (!isEnemyAlive(e)) continue;
         const inStrictWindup = e.phase === "windup" && e.telegraphFlashActive && e.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
-        const inStrictAttack = e.phase === "attack" && e.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
+        const inStrictAttack = e.phase === "attack" && !e.attackBlocked && e.phaseDuration > 0 && e.phaseTimer >= e.phaseDuration * 0.45;
         if (!inStrictWindup && !inStrictAttack) continue;
         const dx = e.x - refX;
         const dz = e.z - refZ;
-        const maxRange = ASSIST_PARRY_RANGE + (e.cubeSize - ENEMY_CUBE_SIZE) * 0.6;
+        const maxRange = ASSIST_PARRY_RANGE + (e.cubeSize - ENEMY_CUBE_SIZE) * 0.65 + (e.kind === "bruiser" ? 0.65 : 0);
         const dSq = dx * dx + dz * dz;
         if (dSq <= maxRange * maxRange && dSq < parryDistSq) {
           parryDistSq = dSq;
@@ -30593,10 +30712,10 @@ void main() {
         const d = Math.hypot(dx, dz);
         const dirX = d > 1e-3 ? dx / d : Math.sin(player.yaw);
         const dirZ = d > 1e-3 ? dz / d : Math.cos(player.yaw);
-        const stopDist = (player.cubeSize + e.cubeSize) * 0.68 + 0.35;
-        const snapX = e.x - dirX * stopDist;
-        const snapZ = e.z - dirZ * stopDist;
-        resolveMapPosition(refX, refZ, snapX, snapZ, player.cubeSize * 0.5, enemyMapOut);
+        const rushStartDist = Math.min(2.6, Math.max(1.85, (player.cubeSize + e.cubeSize) * 0.85 + 0.75));
+        const startX = e.x - dirX * rushStartDist;
+        const startZ = e.z - dirZ * rushStartDist;
+        resolveMapPosition(refX, refZ, startX, startZ, player.cubeSize * 0.5, enemyMapOut);
         player.x = enemyMapOut.x;
         player.z = enemyMapOut.z;
         player.prevX = enemyMapOut.x;
@@ -30605,39 +30724,167 @@ void main() {
         player.y = enemyMapOut.floorY;
         player.prevY = enemyMapOut.floorY;
         player.zoneGroupId = enemyMapOut.groupId;
-        player.vx = 0;
-        player.vy = 0;
-        player.vz = 0;
-        player.swapEntryTimer = 0;
         const faceYaw = Math.atan2(dirX, dirZ);
         player.yaw = faceYaw;
         player.prevYaw = faceYaw;
+        player.swapEntryTimer = 0;
+        player.parryRushTimer = 0.14;
+        player.parryTargetX = e.x;
+        player.parryTargetZ = e.z;
+        player.vx = dirX * 22;
+        player.vz = dirZ * 22;
+        player.vy = 0;
+        player.attackTimer = 0.24;
+        player.attackDuration = 0.24;
+        player.attackIsCounter = true;
+        player.comboStep = 0;
+        player.attackSeq += 1;
+        player.slashYaw = faceYaw;
+        player.slashOriginX = player.x;
+        player.slashOriginZ = player.z;
+        e.lastHitByAttackSeq = player.attackSeq;
         e.attackBlocked = true;
         e.attackHitPlayer = true;
+        e.comboStrikesLeft = 0;
         e.armoredWindupActive = false;
         e.consecutiveStaggers = 0;
-        e.poiseAttackTimer = 3;
-        e.phase = "stagger";
-        e.phaseDuration = 0.7;
-        e.phaseTimer = 0.7;
+        e.poiseAttackTimer = 3.2;
+        e.yaw = Math.atan2(-dirX, -dirZ);
+        e.attackDirX = -dirX;
+        e.attackDirZ = -dirZ;
+        e.phase = "attack";
+        e.phaseDuration = 0.14;
+        e.phaseTimer = 0.075;
         e.telegraphFlashActive = false;
-        e.telegraphProgress = 0;
+        e.telegraphProgress = 1;
         e.microDelayTimer = 0;
-        e.hitFlashTimer = 0.24;
-        e.vx = dirX * (e.isBoss ? 12 : 17);
-        e.vz = dirZ * (e.isBoss ? 12 : 17);
+        e.hitFlashTimer = 0.28;
+        e.vx = 0;
+        e.vz = 0;
         player.energy = Math.min(player.maxEnergy, player.energy + 25);
         player.charEnergies[player.activeChar] = player.energy;
-        player.invulnTimer = Math.max(player.invulnTimer, 0.55);
+        player.invulnTimer = Math.max(player.invulnTimer, 0.65);
         feedback.parrySeq += 1;
         feedback.hitSeq += 1;
         feedback.hitWeight = 4;
-        feedback.hitstopTimer = 0.1;
-        feedback.hitstopDuration = 0.1;
-        feedback.hitX = player.x * 0.4 + e.x * 0.6;
-        feedback.hitZ = player.z * 0.4 + e.z * 0.6;
+        feedback.hitstopTimer = 0.11;
+        feedback.hitstopDuration = 0.11;
+        feedback.hitX = refX * 0.42 + e.x * 0.58;
+        feedback.hitZ = refZ * 0.42 + e.z * 0.58;
         feedback.hitDirX = dirX;
         feedback.hitDirZ = dirZ;
+      } else {
+        let bestBolt = null;
+        let bestBoltDistSq = BOLT_PARRY_RANGE * BOLT_PARRY_RANGE;
+        for (let b = 0; b < MAX_BOLTS; b++) {
+          const bolt = BOLT_POOL[b];
+          if (!bolt.active) continue;
+          const bdx = bolt.x - refX;
+          const bdz = bolt.z - refZ;
+          const dSq = bdx * bdx + bdz * bdz;
+          if (dSq <= bestBoltDistSq) {
+            bestBoltDistSq = dSq;
+            bestBolt = bolt;
+          }
+        }
+        if (bestBolt !== null) {
+          const bdx = bestBolt.x - refX;
+          const bdz = bestBolt.z - refZ;
+          const bd = Math.hypot(bdx, bdz);
+          const dirX = bd > 1e-3 ? bdx / bd : Math.sin(player.yaw);
+          const dirZ = bd > 1e-3 ? bdz / bd : Math.cos(player.yaw);
+          const faceYaw = Math.atan2(dirX, dirZ);
+          bestBolt.active = false;
+          bestBolt.life = 0;
+          player.yaw = faceYaw;
+          player.prevYaw = faceYaw;
+          player.swapEntryTimer = 0;
+          player.parryRushTimer = 0.12;
+          player.parryTargetX = bestBolt.x;
+          player.parryTargetZ = bestBolt.z;
+          player.attackTimer = 0.22;
+          player.attackDuration = 0.22;
+          player.attackIsCounter = true;
+          player.comboStep = 0;
+          player.attackSeq += 1;
+          player.slashYaw = faceYaw;
+          player.slashOriginX = player.x;
+          player.slashOriginZ = player.z;
+          player.energy = Math.min(player.maxEnergy, player.energy + 25);
+          player.charEnergies[player.activeChar] = player.energy;
+          player.invulnTimer = Math.max(player.invulnTimer, 0.55);
+          feedback.parrySeq += 1;
+          feedback.hitSeq += 1;
+          feedback.hitWeight = 4;
+          feedback.hitstopTimer = 0.095;
+          feedback.hitstopDuration = 0.095;
+          feedback.hitX = bestBolt.x;
+          feedback.hitZ = bestBolt.z;
+          feedback.hitDirX = dirX;
+          feedback.hitDirZ = dirZ;
+        }
+      }
+    }
+    for (let b = 0; b < MAX_BOLTS; b++) {
+      const bolt = BOLT_POOL[b];
+      if (!bolt.active) continue;
+      bolt.prevX = bolt.x;
+      bolt.prevY = bolt.y;
+      bolt.prevZ = bolt.z;
+      bolt.life -= worldDt;
+      if (bolt.life <= 0) {
+        bolt.active = false;
+        continue;
+      }
+      const nextX = bolt.x + bolt.vx * worldDt;
+      const nextZ = bolt.z + bolt.vz * worldDt;
+      resolveMapPosition(bolt.x, bolt.z, nextX, nextZ, 0.22, enemyMapOut);
+      if (enemyMapOut.clampedX || enemyMapOut.clampedZ) {
+        bolt.active = false;
+        continue;
+      }
+      bolt.x = enemyMapOut.x;
+      bolt.z = enemyMapOut.z;
+      const pdx = player.x - bolt.x;
+      const pdz = player.z - bolt.z;
+      const pDist = Math.hypot(pdx, pdz);
+      if (!bolt.perfectDodged && player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN && player.dashSeq !== lastProcessedDashSeq && pDist <= BOLT_DODGE_RANGE && Math.abs(bolt.y - (player.y + 0.5)) < 1.8) {
+        lastProcessedDashSeq = player.dashSeq;
+        bolt.perfectDodged = true;
+        player.invulnTimer = Math.max(player.invulnTimer, 0.45);
+        player.dodgeCounterTimer = 0.68 + 0.14;
+        player.energy = Math.min(player.maxEnergy, player.energy + 18);
+        player.charEnergies[player.activeChar] = player.energy;
+        time.lastDodgeQuality = 0.95;
+        time.targetScale = 0.14;
+        time.worldTimeScale = 0.14;
+        time.slowDuration = 0.64;
+        time.slowTimer = 0.64;
+        time.pulseX = player.x;
+        time.pulseZ = player.z;
+        time.pulseTimer = PULSE_DURATION;
+        time.dodgeTriggerSeq += 1;
+      }
+      if (pDist < 1.1 && Math.abs(bolt.y - (player.y + 0.55)) < 1.35 && player.invulnTimer <= 0) {
+        bolt.active = false;
+        const bSpeed = Math.hypot(bolt.vx, bolt.vz);
+        const pushX = bSpeed > 1e-3 ? bolt.vx / bSpeed : 0;
+        const pushZ = bSpeed > 1e-3 ? bolt.vz / bSpeed : 1;
+        player.vx += pushX * 7.8;
+        player.vz += pushZ * 7.8;
+        player.hitFlashTimer = 0.2;
+        player.invulnTimer = 0.45;
+        if (player.skillPhase !== "none") {
+          player.skillPhase = "none";
+          player.skillType = "none";
+          player.skillHitKind = "none";
+          player.skillTimer = 0;
+          player.hasAttackTarget = false;
+          if (player.y > player.groundY) {
+            player.vy = Math.min(player.vy, 0);
+          }
+        }
+        feedback.playerHitSeq += 1;
       }
     }
     const isPurple = player.activeChar === 1;
@@ -30718,7 +30965,7 @@ void main() {
             feedback.hitDirX = kx;
             feedback.hitDirZ = kz;
             feedback.hitWeight = hitWeight;
-            const bossKbScale = enemy.isBoss ? 0.55 : 1;
+            const bossKbScale = enemy.isBoss ? 0.55 : enemy.kind === "bruiser" ? 0.68 : 1;
             if (enemy.hp <= 0) {
               enemy.armoredWindupActive = false;
               enemy.consecutiveStaggers = 0;
@@ -30733,6 +30980,7 @@ void main() {
               enemy.vz = kz * launchSpeed;
             } else {
               const isArmoredPreAttack = enemy.armoredWindupActive || enemy.phase === "windup" && enemy.telegraphFlashActive || enemy.phase === "attack";
+              const bruiserPoiseHold = enemy.kind === "bruiser" && !isPurple && !isFinisher && !player.attackIsCounter && enemy.consecutiveStaggers < 2;
               if (isArmoredPreAttack && !player.attackIsCounter) {
                 enemy.microDelayTimer = ARMORED_MICRO_DELAY;
                 enemy.x += kx * 0.07 * bossKbScale;
@@ -30743,6 +30991,11 @@ void main() {
                 enemy.z += kz * 0.55 * bossKbScale;
                 enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.65 * bossKbScale;
                 enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.65 * bossKbScale;
+              } else if (bruiserPoiseHold) {
+                enemy.consecutiveStaggers += 1;
+                enemy.microDelayTimer = 0.045;
+                enemy.x += kx * 0.08;
+                enemy.z += kz * 0.08;
               } else {
                 enemy.consecutiveStaggers += 1;
                 if (enemy.consecutiveStaggers >= 3) {
@@ -30946,8 +31199,9 @@ void main() {
         }
       }
       const inStrictWindupWindow = enemy.phase === "windup" && enemy.telegraphFlashActive && enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
-      const inStrictAttackWindow = enemy.phase === "attack" && enemy.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
-      if (isEnemyAlive(enemy) && player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN && player.dashSeq !== lastProcessedDashSeq && !enemy.perfectDodgedThisAttack && (inStrictWindupWindow || inStrictAttackWindow) && distPE < PERFECT_DODGE_RANGE + sizeExtra) {
+      const inStrictAttackWindow = enemy.phase === "attack" && !enemy.attackBlocked && enemy.phaseDuration > 0 && enemy.phaseTimer >= enemy.phaseDuration * 0.45;
+      const dodgeRange = enemy.kind === "bruiser" && enemy.attackVariant === 1 ? BRUISER_SLAM_RADIUS + 0.55 : PERFECT_DODGE_RANGE + sizeExtra;
+      if (isEnemyAlive(enemy) && enemy.kind !== "shooter" && player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN && player.dashSeq !== lastProcessedDashSeq && !enemy.perfectDodgedThisAttack && (inStrictWindupWindow || inStrictAttackWindow) && distPE < dodgeRange) {
         lastProcessedDashSeq = player.dashSeq;
         enemy.perfectDodgedThisAttack = true;
         player.invulnTimer = Math.max(player.invulnTimer, 0.45);
@@ -30993,14 +31247,17 @@ void main() {
         if (enemy.phase === "chase") {
           enemy.telegraphFlashActive = false;
           enemy.telegraphProgress = 0;
-          if (distEP > 24 || Math.abs(player.y - enemy.y) > 4.5) {
+          const aggroDist = enemy.kind === "shooter" ? 26 : 24;
+          const maxVertDiff = enemy.kind === "shooter" ? 5.5 : 4.5;
+          if (distEP > aggroDist || Math.abs(player.y - enemy.y) > maxVertDiff) {
             const damp = Math.max(0, 1 - 10 * worldDt);
             enemy.vx *= damp;
             enemy.vz *= damp;
           } else {
             const targetYaw = Math.atan2(dirToPX, dirToPZ);
             const yawDiff = wrapAngle(targetYaw - enemy.yaw);
-            const maxTurn = ENEMY_TURN_SPEED * worldDt;
+            const turnRate = enemy.kind === "striker" ? ENEMY_TURN_SPEED * 1.45 : enemy.kind === "bruiser" ? ENEMY_TURN_SPEED * 0.72 : ENEMY_TURN_SPEED;
+            const maxTurn = turnRate * worldDt;
             if (Math.abs(yawDiff) <= maxTurn) {
               enemy.yaw = targetYaw;
             } else {
@@ -31014,25 +31271,55 @@ void main() {
             const rightZ = dirToPX;
             let targetVx = 0;
             let targetVz = 0;
-            if (distEP > ENEMY_FAR_DIST + sizeExtra) {
-              targetVx = dirToPX * ENEMY_CHASE_SPEED + rightX * enemy.strafeDir * 0.75;
-              targetVz = dirToPZ * ENEMY_CHASE_SPEED + rightZ * enemy.strafeDir * 0.75;
-            } else if (enemy.tacticalStance === 2 && enemy.attackCooldown <= 0.18) {
-              targetVx = dirToPX * ENEMY_COMMIT_SPEED;
-              targetVz = dirToPZ * ENEMY_COMMIT_SPEED;
-            } else if (distEP < ENEMY_TOO_CLOSE_DIST + sizeExtra && enemy.attackCooldown > 0) {
-              targetVx = -dirToPX * ENEMY_BACKSTEP_SPEED + rightX * enemy.strafeDir * ENEMY_STRAFE_SPEED * 0.75;
-              targetVz = -dirToPZ * ENEMY_BACKSTEP_SPEED + rightZ * enemy.strafeDir * ENEMY_STRAFE_SPEED * 0.75;
-            } else if (enemy.tacticalStance === 1) {
-              const radialErr = distEP - (ENEMY_IDEAL_RANGE + sizeExtra);
-              const radialPush = Math.max(-1.4, Math.min(1.8, radialErr * 1.1));
-              targetVx = dirToPX * radialPush + rightX * enemy.strafeDir * 0.75;
-              targetVz = dirToPZ * radialPush + rightZ * enemy.strafeDir * 0.75;
+            if (enemy.kind === "shooter") {
+              if (distEP < 8.5) {
+                targetVx = -dirToPX * 4.2 + rightX * enemy.strafeDir * 1.6;
+                targetVz = -dirToPZ * 4.2 + rightZ * enemy.strafeDir * 1.6;
+              } else if (distEP > 16.5) {
+                targetVx = dirToPX * 4 + rightX * enemy.strafeDir * 0.8;
+                targetVz = dirToPZ * 4 + rightZ * enemy.strafeDir * 0.8;
+              } else {
+                targetVx = rightX * enemy.strafeDir * 2.2;
+                targetVz = rightZ * enemy.strafeDir * 2.2;
+              }
+            } else if (enemy.kind === "striker") {
+              if (distEP > 5.8) {
+                targetVx = dirToPX * 6.6 + rightX * enemy.strafeDir * 1.8;
+                targetVz = dirToPZ * 6.6 + rightZ * enemy.strafeDir * 1.8;
+              } else if (enemy.tacticalStance === 2 && enemy.attackCooldown <= 0.2) {
+                targetVx = dirToPX * 7.6;
+                targetVz = dirToPZ * 7.6;
+              } else {
+                const radialErr = distEP - 3.6;
+                const radialPush = Math.max(-2.6, Math.min(3.2, radialErr * 1.5));
+                targetVx = dirToPX * radialPush + rightX * enemy.strafeDir * 4.2;
+                targetVz = dirToPZ * radialPush + rightZ * enemy.strafeDir * 4.2;
+              }
+            } else if (enemy.kind === "bruiser") {
+              const marchSpeed = enemy.tacticalStance === 2 ? 4.8 : 3.9;
+              targetVx = dirToPX * marchSpeed + rightX * enemy.strafeDir * 0.65;
+              targetVz = dirToPZ * marchSpeed + rightZ * enemy.strafeDir * 0.65;
             } else {
-              const radialErr = distEP - (ENEMY_IDEAL_RANGE + sizeExtra);
-              const radialPush = Math.max(-2, Math.min(2.4, radialErr * 1.25));
-              targetVx = dirToPX * radialPush + rightX * enemy.strafeDir * ENEMY_STRAFE_SPEED;
-              targetVz = dirToPZ * radialPush + rightZ * enemy.strafeDir * ENEMY_STRAFE_SPEED;
+              if (distEP > ENEMY_FAR_DIST + sizeExtra) {
+                targetVx = dirToPX * ENEMY_CHASE_SPEED + rightX * enemy.strafeDir * 0.75;
+                targetVz = dirToPZ * ENEMY_CHASE_SPEED + rightZ * enemy.strafeDir * 0.75;
+              } else if (enemy.tacticalStance === 2 && enemy.attackCooldown <= 0.18) {
+                targetVx = dirToPX * ENEMY_COMMIT_SPEED;
+                targetVz = dirToPZ * ENEMY_COMMIT_SPEED;
+              } else if (distEP < ENEMY_TOO_CLOSE_DIST + sizeExtra && enemy.attackCooldown > 0) {
+                targetVx = -dirToPX * ENEMY_BACKSTEP_SPEED + rightX * enemy.strafeDir * ENEMY_STRAFE_SPEED * 0.75;
+                targetVz = -dirToPZ * ENEMY_BACKSTEP_SPEED + rightZ * enemy.strafeDir * ENEMY_STRAFE_SPEED * 0.75;
+              } else if (enemy.tacticalStance === 1) {
+                const radialErr = distEP - (ENEMY_IDEAL_RANGE + sizeExtra);
+                const radialPush = Math.max(-1.4, Math.min(1.8, radialErr * 1.1));
+                targetVx = dirToPX * radialPush + rightX * enemy.strafeDir * 0.75;
+                targetVz = dirToPZ * radialPush + rightZ * enemy.strafeDir * 0.75;
+              } else {
+                const radialErr = distEP - (ENEMY_IDEAL_RANGE + sizeExtra);
+                const radialPush = Math.max(-2, Math.min(2.4, radialErr * 1.25));
+                targetVx = dirToPX * radialPush + rightX * enemy.strafeDir * ENEMY_STRAFE_SPEED;
+                targetVz = dirToPZ * radialPush + rightZ * enemy.strafeDir * ENEMY_STRAFE_SPEED;
+              }
             }
             const dvx = targetVx - enemy.vx;
             const dvz = targetVz - enemy.vz;
@@ -31046,15 +31333,30 @@ void main() {
               enemy.vx += dvx * s;
               enemy.vz += dvz * s;
             }
-            if (enemy.attackCooldown <= 0 && (enemy.tacticalStance === 2 && distEP <= ENEMY_ATTACK_TRIGGER_DIST + sizeExtra || distEP <= ENEMY_TOO_CLOSE_DIST + 0.4 + sizeExtra)) {
+            let shouldAttack = false;
+            if (enemy.attackCooldown <= 0) {
+              if (enemy.kind === "shooter") {
+                shouldAttack = distEP <= 20;
+              } else if (enemy.kind === "bruiser") {
+                const triggerDist = enemy.attackVariant === 0 ? 6.6 : 4.1;
+                shouldAttack = distEP <= triggerDist + sizeExtra;
+              } else if (enemy.kind === "striker") {
+                shouldAttack = distEP <= 4.35;
+              } else {
+                shouldAttack = enemy.tacticalStance === 2 && distEP <= ENEMY_ATTACK_TRIGGER_DIST + sizeExtra || distEP <= ENEMY_TOO_CLOSE_DIST + 0.4 + sizeExtra;
+              }
+            }
+            if (shouldAttack) {
+              const wDur = getWindupDurationForKind(enemy.kind);
               enemy.phase = "windup";
-              enemy.phaseDuration = WINDUP_DURATION;
-              enemy.phaseTimer = WINDUP_DURATION;
+              enemy.phaseDuration = wDur;
+              enemy.phaseTimer = wDur;
               enemy.telegraphFlashActive = false;
               enemy.telegraphProgress = 0;
               enemy.perfectDodgedThisAttack = false;
               enemy.attackHitPlayer = false;
               enemy.attackBlocked = false;
+              enemy.comboStrikesLeft = enemy.kind === "striker" ? 1 : 0;
               enemy.attackDirX = dirToPX;
               enemy.attackDirZ = dirToPZ;
               pickNextEnemyTacticalBeat(enemy);
@@ -31094,49 +31396,141 @@ void main() {
           }
           if (enemy.phaseTimer <= 0) {
             enemy.phase = "attack";
-            enemy.phaseDuration = ATTACK_DURATION;
-            enemy.phaseTimer = ATTACK_DURATION;
             enemy.telegraphFlashActive = false;
             enemy.telegraphProgress = 1;
             enemy.attackSeq += 1;
             enemy.attackHitPlayer = false;
             enemy.attackBlocked = false;
-            enemy.vx = enemy.attackDirX * ATTACK_LUNGE_SPEED;
-            enemy.vz = enemy.attackDirZ * ATTACK_LUNGE_SPEED;
+            if (enemy.kind === "shooter") {
+              const spawnX = enemy.x + enemy.attackDirX * (enemy.cubeSize * 0.65);
+              const spawnZ = enemy.z + enemy.attackDirZ * (enemy.cubeSize * 0.65);
+              spawnEnemyBolt(
+                spawnX,
+                enemy.y + enemy.cubeSize * 0.55,
+                spawnZ,
+                enemy.attackDirX,
+                enemy.attackDirZ
+              );
+              enemy.phaseDuration = 0.18;
+              enemy.phaseTimer = 0.18;
+              enemy.vx = -enemy.attackDirX * 2.4;
+              enemy.vz = -enemy.attackDirZ * 2.4;
+            } else if (enemy.kind === "bruiser") {
+              if (enemy.attackVariant === 0) {
+                enemy.phaseDuration = BRUISER_CHARGE_DURATION;
+                enemy.phaseTimer = BRUISER_CHARGE_DURATION;
+                enemy.vx = enemy.attackDirX * BRUISER_CHARGE_SPEED;
+                enemy.vz = enemy.attackDirZ * BRUISER_CHARGE_SPEED;
+              } else {
+                enemy.phaseDuration = BRUISER_SLAM_DURATION;
+                enemy.phaseTimer = BRUISER_SLAM_DURATION;
+                enemy.vx = enemy.attackDirX * 3.5;
+                enemy.vz = enemy.attackDirZ * 3.5;
+                bruiserSlamVfx.x = enemy.x;
+                bruiserSlamVfx.y = enemy.groundY;
+                bruiserSlamVfx.z = enemy.z;
+                bruiserSlamVfx.timer = bruiserSlamVfx.duration;
+              }
+            } else if (enemy.kind === "striker") {
+              enemy.phaseDuration = STRIKER_FLURRY_DURATION;
+              enemy.phaseTimer = STRIKER_FLURRY_DURATION;
+              enemy.vx = enemy.attackDirX * STRIKER_FLURRY_SPEED;
+              enemy.vz = enemy.attackDirZ * STRIKER_FLURRY_SPEED;
+            } else {
+              enemy.phaseDuration = ATTACK_DURATION;
+              enemy.phaseTimer = ATTACK_DURATION;
+              enemy.vx = enemy.attackDirX * ATTACK_LUNGE_SPEED;
+              enemy.vz = enemy.attackDirZ * ATTACK_LUNGE_SPEED;
+            }
           }
         } else if (enemy.phase === "attack") {
           enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-          const t = 1 - enemy.phaseTimer / ATTACK_DURATION;
-          const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
-          enemy.vx = enemy.attackDirX * lungeSpeed;
-          enemy.vz = enemy.attackDirZ * lungeSpeed;
-          if (!enemy.attackBlocked && !enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < ATTACK_HIT_DIST + sizeExtra && Math.abs(player.y - enemy.y) < 1.9) {
-            enemy.attackHitPlayer = true;
-            const pushX = distEP > 1e-3 ? toPX / distEP : enemy.attackDirX;
-            const pushZ = distEP > 1e-3 ? toPZ / distEP : enemy.attackDirZ;
-            player.vx += pushX * 9.5;
-            player.vz += pushZ * 9.5;
-            player.hitFlashTimer = 0.2;
-            player.invulnTimer = 0.45;
-            if (player.skillPhase !== "none") {
-              player.skillPhase = "none";
-              player.skillType = "none";
-              player.skillHitKind = "none";
-              player.skillTimer = 0;
-              player.hasAttackTarget = false;
-              if (player.y > player.groundY) {
-                player.vy = Math.min(player.vy, 0);
+          if (enemy.attackBlocked) {
+            enemy.vx = 0;
+            enemy.vz = 0;
+            if (enemy.phaseTimer <= 0) {
+              enemy.armoredWindupActive = false;
+              enemy.phase = "stagger";
+              enemy.phaseDuration = 0.75;
+              enemy.phaseTimer = 0.75;
+              enemy.telegraphFlashActive = false;
+              enemy.telegraphProgress = 0;
+              const recoil = enemy.isBoss ? 12.5 : enemy.kind === "bruiser" ? 14.5 : 18.5;
+              enemy.vx = -enemy.attackDirX * recoil;
+              enemy.vz = -enemy.attackDirZ * recoil;
+            }
+          } else {
+            const dur = Math.max(0.01, enemy.phaseDuration);
+            const t = 1 - enemy.phaseTimer / dur;
+            if (enemy.kind === "shooter") {
+              const damp = Math.max(0, 1 - 12 * worldDt);
+              enemy.vx *= damp;
+              enemy.vz *= damp;
+            } else if (enemy.kind === "bruiser" && enemy.attackVariant === 0) {
+              const chargeSpd = BRUISER_CHARGE_SPEED * (1 - 0.22 * t);
+              enemy.vx = enemy.attackDirX * chargeSpd;
+              enemy.vz = enemy.attackDirZ * chargeSpd;
+            } else if (enemy.kind === "bruiser" && enemy.attackVariant === 1) {
+              const damp = Math.max(0, 1 - 14 * worldDt);
+              enemy.vx *= damp;
+              enemy.vz *= damp;
+            } else if (enemy.kind === "striker") {
+              const flurrySpd = STRIKER_FLURRY_SPEED * (1 - 0.25 * t);
+              enemy.vx = enemy.attackDirX * flurrySpd;
+              enemy.vz = enemy.attackDirZ * flurrySpd;
+            } else {
+              const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
+              enemy.vx = enemy.attackDirX * lungeSpeed;
+              enemy.vz = enemy.attackDirZ * lungeSpeed;
+            }
+            const hitRadius = enemy.kind === "bruiser" && enemy.attackVariant === 1 ? BRUISER_SLAM_RADIUS : enemy.kind === "bruiser" ? ATTACK_HIT_DIST + sizeExtra + 0.35 : ATTACK_HIT_DIST + sizeExtra;
+            if (enemy.kind !== "shooter" && !enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < hitRadius && Math.abs(player.y - enemy.y) < 1.9) {
+              enemy.attackHitPlayer = true;
+              const pushX = distEP > 1e-3 ? toPX / distEP : enemy.attackDirX;
+              const pushZ = distEP > 1e-3 ? toPZ / distEP : enemy.attackDirZ;
+              const kb = enemy.kind === "bruiser" ? 14.5 : 9.5;
+              player.vx += pushX * kb;
+              player.vz += pushZ * kb;
+              player.hitFlashTimer = 0.2;
+              player.invulnTimer = 0.45;
+              if (player.skillPhase !== "none") {
+                player.skillPhase = "none";
+                player.skillType = "none";
+                player.skillHitKind = "none";
+                player.skillTimer = 0;
+                player.hasAttackTarget = false;
+                if (player.y > player.groundY) {
+                  player.vy = Math.min(player.vy, 0);
+                }
+              }
+              feedback.playerHitSeq += 1;
+            }
+            if (enemy.phaseTimer <= 0) {
+              if (enemy.kind === "striker" && enemy.comboStrikesLeft > 0) {
+                enemy.comboStrikesLeft -= 1;
+                enemy.yaw = Math.atan2(dirToPX, dirToPZ);
+                enemy.attackDirX = dirToPX;
+                enemy.attackDirZ = dirToPZ;
+                enemy.phaseDuration = STRIKER_FLURRY_DURATION + 0.02;
+                enemy.phaseTimer = enemy.phaseDuration;
+                enemy.attackSeq += 1;
+                enemy.attackHitPlayer = false;
+                enemy.perfectDodgedThisAttack = false;
+                enemy.vx = enemy.attackDirX * (STRIKER_FLURRY_SPEED + 1);
+                enemy.vz = enemy.attackDirZ * (STRIKER_FLURRY_SPEED + 1);
+              } else {
+                if (enemy.kind === "bruiser") {
+                  enemy.attackVariant = enemy.attackVariant === 0 ? 1 : 0;
+                }
+                enemy.armoredWindupActive = false;
+                enemy.phase = "recover";
+                const recDur = enemy.kind === "bruiser" ? 0.85 : enemy.kind === "shooter" ? 0.72 : enemy.kind === "striker" ? 0.55 : RECOVER_DURATION;
+                enemy.phaseDuration = recDur;
+                enemy.phaseTimer = recDur;
+                enemy.telegraphFlashActive = false;
+                enemy.telegraphProgress = 0;
               }
             }
-            feedback.playerHitSeq += 1;
-          }
-          if (enemy.phaseTimer <= 0) {
-            enemy.armoredWindupActive = false;
-            enemy.phase = "recover";
-            enemy.phaseDuration = RECOVER_DURATION;
-            enemy.phaseTimer = RECOVER_DURATION;
-            enemy.telegraphFlashActive = false;
-            enemy.telegraphProgress = 0;
           }
         } else if (enemy.phase === "recover") {
           enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
@@ -31145,7 +31539,7 @@ void main() {
           enemy.vz *= damp;
           if (enemy.phaseTimer <= 0) {
             enemy.phase = "chase";
-            enemy.attackCooldown = ATTACK_COOLDOWN;
+            enemy.attackCooldown = enemy.kind === "shooter" ? 1.45 : enemy.kind === "bruiser" ? 1.25 : enemy.kind === "striker" ? 0.82 : ATTACK_COOLDOWN;
           }
         } else if (enemy.phase === "airborne") {
           const airDt = player.skillPhase === "plunge" ? dt : worldDt;
@@ -31225,7 +31619,7 @@ void main() {
           enemy.z += enemy.vz * worldDt;
         }
       }
-      if (isEnemyAlive(enemy) && player.dashTimer <= 0 && player.swapEntryTimer <= 0 && Math.abs(player.y - enemy.y) < 1.25) {
+      if (isEnemyAlive(enemy) && player.dashTimer <= 0 && player.swapEntryTimer <= 0 && player.parryRushTimer <= 0 && Math.abs(player.y - enemy.y) < 1.25) {
         const sx = enemy.x - player.x;
         const sz = enemy.z - player.z;
         const sDist = Math.hypot(sx, sz);
@@ -31382,7 +31776,15 @@ void main() {
     const root = new Group();
     root.name = "HollowEnemyPoolRoot";
     const sharedCubeGeo = new BoxGeometry(1, 1, 1);
-    const sharedEdgesGeo = new EdgesGeometry(sharedCubeGeo);
+    const sharedCubeEdgesGeo = new EdgesGeometry(sharedCubeGeo);
+    const sharedShooterGeo = new CylinderGeometry(0.42, 0.56, 1, 6);
+    const sharedShooterEdgesGeo = new EdgesGeometry(sharedShooterGeo);
+    const sharedLaserGeo = new BoxGeometry(0.055, 0.055, 1);
+    sharedLaserGeo.translate(0, 0, 0.5);
+    const sharedBruiserGeo = new BoxGeometry(1.18, 1.32, 0.92);
+    const sharedBruiserEdgesGeo = new EdgesGeometry(sharedBruiserGeo);
+    const sharedStrikerGeo = new ConeGeometry(0.62, 1.35, 4);
+    const sharedStrikerEdgesGeo = new EdgesGeometry(sharedStrikerGeo);
     const sharedShardGeo = new OctahedronGeometry(1, 0);
     const sharedGlowDiscGeo = new PlaneGeometry(2.5, 2.5);
     const sharedGlowDiscTex = createEnemyGlowDiscTexture();
@@ -31394,6 +31796,59 @@ void main() {
     const sharedHpBgGeo = new PlaneGeometry(1.32, 0.14);
     const sharedHpFillGeo = new PlaneGeometry(1.25, 0.095);
     sharedHpFillGeo.translate(0.625, 0, 0);
+    const sharedBoltCoreGeo = new OctahedronGeometry(0.18, 0);
+    sharedBoltCoreGeo.scale(1, 1, 3.2);
+    const sharedBoltSheathGeo = new OctahedronGeometry(0.32, 0);
+    sharedBoltSheathGeo.scale(1, 1, 3.6);
+    const sharedBoltCoreMat = new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0.98,
+      blending: AdditiveBlending,
+      depthWrite: false
+    });
+    const sharedBoltSheathMat = new MeshBasicMaterial({
+      color: 16722677,
+      transparent: true,
+      opacity: 0.72,
+      blending: AdditiveBlending,
+      depthWrite: false
+    });
+    const boltGroups = [];
+    for (let b = 0; b < MAX_BOLTS; b++) {
+      const bg = new Group();
+      bg.visible = false;
+      const core = new Mesh(sharedBoltCoreGeo, sharedBoltCoreMat);
+      const sheath = new Mesh(sharedBoltSheathGeo, sharedBoltSheathMat);
+      bg.add(sheath);
+      bg.add(core);
+      root.add(bg);
+      boltGroups.push(bg);
+    }
+    const slamRingGeo = new RingGeometry(0.55, 1, 36);
+    const slamRingMat = new MeshBasicMaterial({
+      color: 16722677,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const slamRingMesh = new Mesh(slamRingGeo, slamRingMat);
+    slamRingMesh.rotation.x = -Math.PI * 0.5;
+    slamRingMesh.visible = false;
+    root.add(slamRingMesh);
+    const slamInnerGeo = new RingGeometry(0.84, 0.96, 36);
+    const slamInnerMat = new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const slamInnerMesh = new Mesh(slamInnerGeo, slamInnerMat);
+    slamRingMesh.add(slamInnerMesh);
     const sharedHpBgMat = new MeshBasicMaterial({
       color: 592664,
       transparent: true,
@@ -31431,29 +31886,47 @@ void main() {
       const e = enemies[idx];
       const unitGroup = new Group();
       root.add(unitGroup);
+      const bodyGeo = e.kind === "shooter" ? sharedShooterGeo : e.kind === "bruiser" ? sharedBruiserGeo : e.kind === "striker" ? sharedStrikerGeo : sharedCubeGeo;
+      const edgesGeo = e.kind === "shooter" ? sharedShooterEdgesGeo : e.kind === "bruiser" ? sharedBruiserEdgesGeo : e.kind === "striker" ? sharedStrikerEdgesGeo : sharedCubeEdgesGeo;
+      const centerYMult = e.kind === "bruiser" ? 0.66 : e.kind === "striker" ? 0.675 : 0.5;
       const cubeMat = new MeshLambertMaterial({
         color: e.isBoss ? 1705512 : 1181983,
         emissive: e.isBoss ? 2754629 : 1706286,
         emissiveIntensity: 0.8
       });
-      const cubeMesh = new Mesh(sharedCubeGeo, cubeMat);
+      const cubeMesh = new Mesh(bodyGeo, cubeMat);
       unitGroup.add(cubeMesh);
       const edgesMat = new LineBasicMaterial({
         color: e.isBoss ? 16722565 : 9133302
       });
-      const edgeLines = new LineSegments(sharedEdgesGeo, edgesMat);
-      edgeLines.scale.setScalar(1.006);
+      const edgeLines = new LineSegments(edgesGeo, edgesMat);
+      edgeLines.scale.setScalar(1.008);
       cubeMesh.add(edgeLines);
-      const shardCount = e.cubeSize >= 1.4 ? CRYSTAL_SHARDS.length : 8;
+      const shardList = e.kind === "shooter" ? SHOOTER_SHARDS : e.kind === "bruiser" ? BRUISER_SHARDS : e.kind === "striker" ? STRIKER_SHARDS : CRYSTAL_SHARDS;
+      const shardCount = e.kind === "cube" ? e.cubeSize >= 1.4 ? CRYSTAL_SHARDS.length : 8 : shardList.length;
       const shardMeshes = [];
       for (let s = 0; s < shardCount; s++) {
-        const spec = CRYSTAL_SHARDS[s];
-        const shard = new Mesh(sharedShardGeo, sharedRainbowMats[s]);
+        const spec = shardList[s];
+        const shard = new Mesh(sharedShardGeo, sharedRainbowMats[s % sharedRainbowMats.length]);
         shard.position.set(spec.px, spec.py, spec.pz);
         shard.rotation.set(spec.rx, spec.ry, spec.rz);
         shard.scale.set(spec.sx, spec.sy, spec.sz);
         cubeMesh.add(shard);
         shardMeshes.push(shard);
+      }
+      let laserMesh = null;
+      let laserMat = null;
+      if (e.kind === "shooter") {
+        laserMat = new MeshBasicMaterial({
+          color: 16722565,
+          transparent: true,
+          opacity: 0.85,
+          blending: AdditiveBlending,
+          depthWrite: false
+        });
+        laserMesh = new Mesh(sharedLaserGeo, laserMat);
+        laserMesh.visible = false;
+        unitGroup.add(laserMesh);
       }
       const glowDiscMat = new MeshBasicMaterial({
         map: sharedGlowDiscTex,
@@ -31540,6 +32013,9 @@ void main() {
         cubeMat,
         edgesMat,
         shardMeshes,
+        centerYMult,
+        laserMesh,
+        laserMat,
         glowDisc,
         glowDiscMat,
         telegraphGroup,
@@ -31967,17 +32443,46 @@ void main() {
       } else {
         pulseRing.visible = false;
       }
+      for (let b = 0; b < MAX_BOLTS; b++) {
+        const bolt = BOLT_POOL[b];
+        const bg = boltGroups[b];
+        if (!bolt.active) {
+          bg.visible = false;
+          continue;
+        }
+        bg.visible = true;
+        const bx = bolt.prevX + (bolt.x - bolt.prevX) * alpha;
+        const by = bolt.prevY + (bolt.y - bolt.prevY) * alpha;
+        const bz = bolt.prevZ + (bolt.z - bolt.prevZ) * alpha;
+        bg.position.set(bx, by, bz);
+        bg.rotation.set(0, bolt.yaw, nowSec * 14);
+      }
+      if (bruiserSlamVfx.timer > 0) {
+        const st = 1 - bruiserSlamVfx.timer / bruiserSlamVfx.duration;
+        const easeOut = 1 - Math.pow(1 - st, 3);
+        const rScale = 0.65 + easeOut * (BRUISER_SLAM_RADIUS - 0.35);
+        slamRingMesh.visible = true;
+        slamRingMesh.position.set(bruiserSlamVfx.x, bruiserSlamVfx.y + 0.06, bruiserSlamVfx.z);
+        slamRingMesh.scale.set(rScale, rScale, 1);
+        const fade = Math.pow(Math.max(0, 1 - st), 1.4);
+        slamRingMat.opacity = 0.92 * fade;
+        slamInnerMat.opacity = 0.96 * fade;
+      } else {
+        slamRingMesh.visible = false;
+      }
       const count = Math.min(enemyList.length, units.length);
       for (let i = 0; i < count; i++) {
         const enemy = enemyList[i];
         const u = units[i];
         if (enemy.phase === "dead") {
           u.unitGroup.visible = false;
+          if (u.laserMesh) u.laserMesh.visible = false;
           u.wasBursting = false;
           continue;
         }
         if (enemy.phase === "dead_burst") {
           u.unitGroup.visible = false;
+          if (u.laserMesh) u.laserMesh.visible = false;
           if (!u.wasBursting) {
             u.wasBursting = true;
             burstOriginX = enemy.x;
@@ -31996,12 +32501,13 @@ void main() {
         const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
         const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
         const cs = enemy.cubeSize;
-        const halfCube = cs * 0.5;
+        const halfCube = cs * u.centerYMult;
         const heightAboveGround = Math.max(0, iy - enemy.groundY);
         if (enemy.phase === "dying") {
           u.hpGroup.visible = false;
           u.telegraphGroup.visible = false;
           u.attackArcGroup.visible = false;
+          if (u.laserMesh) u.laserMesh.visible = false;
           const dyingElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
           const dyingT = enemy.phaseDuration > 0 ? Math.min(1, dyingElapsed / enemy.phaseDuration) : 1;
           const amp = (0.08 + 0.24 * dyingT) * (cs / ENEMY_CUBE_SIZE);
@@ -32124,21 +32630,37 @@ void main() {
         } else {
           u.telegraphGroup.visible = false;
         }
-        if (enemy.phase === "attack" && enemy.phaseDuration > 0) {
+        if (u.laserMesh && u.laserMat) {
+          if (enemy.phase === "windup") {
+            u.laserMesh.visible = true;
+            u.laserMesh.position.set(ix, iy + cs * 0.55, iz);
+            u.laserMesh.rotation.set(0, iYaw, 0);
+            const flashBoost = enemy.telegraphFlashActive ? 1 + enemy.telegraphProgress * 1.4 : 0.7;
+            u.laserMesh.scale.set(flashBoost, flashBoost, 20);
+            u.laserMat.color.copy(
+              enemy.telegraphFlashActive && enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH ? sparkColorWhite : sparkColorMagenta
+            );
+            u.laserMat.opacity = enemy.telegraphFlashActive ? 0.92 : 0.45;
+          } else {
+            u.laserMesh.visible = false;
+          }
+        }
+        if (enemy.kind !== "shooter" && enemy.phase === "attack" && enemy.phaseDuration > 0) {
           const t = Math.min(1, Math.max(0, 1 - enemy.phaseTimer / enemy.phaseDuration));
           const inv = 1 - t;
           const easeOut = 1 - inv * inv * inv;
           u.attackArcGroup.visible = true;
-          u.attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
-          u.attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
-          const arcScale = (0.8 + easeOut * 0.35) * cs;
+          u.attackArcGroup.position.set(ix, iy + halfCube * 1.02, iz);
+          const swingDir = enemy.kind === "striker" && enemy.comboStrikesLeft === 0 ? -1 : 1;
+          u.attackArcGroup.rotation.set(0, iYaw + swingDir * (-0.75 + easeOut * 1.5), 0.08);
+          const arcScale = (0.85 + easeOut * 0.35) * cs * (enemy.kind === "bruiser" ? 1.25 : 1);
           u.attackArcGroup.scale.set(arcScale, cs, arcScale);
-          u.enemyArcMat.opacity = 0.95 * (1 - t * 0.8);
+          u.enemyArcMat.opacity = enemy.attackBlocked ? 0.98 : 0.95 * (1 - t * 0.8);
         } else {
           u.attackArcGroup.visible = false;
         }
         const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-        u.hpGroup.position.set(ix, iy + cs + 0.72, iz);
+        u.hpGroup.position.set(ix, iy + cs * (u.centerYMult * 2) + 0.72, iz);
         u.hpGroup.scale.setScalar(enemy.isBoss ? 1.55 : enemy.cubeSize >= 1.4 ? 1.2 : 1);
         u.hpFillMesh.scale.x = Math.max(1e-3, hpRatio);
         u.hpFillMesh.visible = hpRatio > 0;
@@ -32208,7 +32730,14 @@ void main() {
     }
     function dispose() {
       sharedCubeGeo.dispose();
-      sharedEdgesGeo.dispose();
+      sharedCubeEdgesGeo.dispose();
+      sharedShooterGeo.dispose();
+      sharedShooterEdgesGeo.dispose();
+      sharedLaserGeo.dispose();
+      sharedBruiserGeo.dispose();
+      sharedBruiserEdgesGeo.dispose();
+      sharedStrikerGeo.dispose();
+      sharedStrikerEdgesGeo.dispose();
       sharedShardGeo.dispose();
       sharedGlowDiscGeo.dispose();
       sharedGlowDiscTex.dispose();
@@ -32219,6 +32748,14 @@ void main() {
       sharedEnemyArcGeo.dispose();
       sharedHpBgGeo.dispose();
       sharedHpFillGeo.dispose();
+      sharedBoltCoreGeo.dispose();
+      sharedBoltSheathGeo.dispose();
+      sharedBoltCoreMat.dispose();
+      sharedBoltSheathMat.dispose();
+      slamRingGeo.dispose();
+      slamRingMat.dispose();
+      slamInnerGeo.dispose();
+      slamInnerMat.dispose();
       sharedHpBgMat.dispose();
       sharedHpFillMat.dispose();
       sharedBossHpFillMat.dispose();
@@ -32230,6 +32767,7 @@ void main() {
         const u = units[i];
         u.cubeMat.dispose();
         u.edgesMat.dispose();
+        if (u.laserMat) u.laserMat.dispose();
         u.glowDiscMat.dispose();
         u.starMainMat.dispose();
         u.starAccentMat.dispose();
@@ -32279,12 +32817,12 @@ void main() {
     clampedZ: false
   };
   var PLAYER_CUBE_SIZE = 1;
-  var MOVE_SPEED = 7.5;
-  var SPRINT_SPEED = 12.6;
-  var MOVE_ACCEL = 58;
-  var MOVE_DECEL = 52;
+  var MOVE_SPEED = 10.5;
+  var SPRINT_SPEED = 17.8;
+  var MOVE_ACCEL = 68;
+  var MOVE_DECEL = 58;
   var TURN_SPEED = 18;
-  var DASH_SPEED = 22;
+  var DASH_SPEED = 26.5;
   var DASH_DURATION = 0.14;
   var DASH_ATTACK_LOCK = 0.11;
   var DASH_COOLDOWN = 0.38;
@@ -32348,6 +32886,9 @@ void main() {
       swapEntryTimer: 0,
       swapEntryDirX: Math.sin(PLAYER_SPAWN.yaw),
       swapEntryDirZ: Math.cos(PLAYER_SPAWN.yaw),
+      parryRushTimer: 0,
+      parryTargetX: PLAYER_SPAWN.x,
+      parryTargetZ: PLAYER_SPAWN.z,
       charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY],
       charSkillCooldowns: [0, 0],
       dashTimer: 0,
@@ -32455,6 +32996,7 @@ void main() {
       p.swapEntryTimer = SWAP_ENTRY_DURATION;
       p.swapEntryDirX = fwdX;
       p.swapEntryDirZ = fwdZ;
+      p.parryRushTimer = 0;
       p.vx = fwdX * SWAP_ENTRY_SPEED;
       p.vz = fwdZ * SWAP_ENTRY_SPEED;
       p.skillPhase = "none";
@@ -32489,6 +33031,7 @@ void main() {
       if (triggeredType !== "none") {
         p.dashTimer = 0;
         p.swapEntryTimer = 0;
+        p.parryRushTimer = 0;
         p.skillType = triggeredType;
         p.comboStep = 0;
         p.comboResetTimer = 0;
@@ -32979,7 +33522,31 @@ void main() {
       }
       p.slashYaw = p.yaw;
     }
-    if (p.swapEntryTimer > 0) {
+    if (p.parryRushTimer > 0) {
+      p.parryRushTimer = Math.max(0, p.parryRushTimer - dt);
+      const pdx = p.parryTargetX - p.x;
+      const pdz = p.parryTargetZ - p.z;
+      const pDist = Math.hypot(pdx, pdz);
+      if (pDist > 1e-4) {
+        const pYaw = Math.atan2(pdx, pdz);
+        p.yaw = pYaw;
+        p.slashYaw = pYaw;
+      }
+      p.slashOriginX = p.x;
+      p.slashOriginZ = p.z;
+      if (pDist > 1.45) {
+        const rushSpeed = Math.min(36, Math.max(20, (pDist - 1.25) / Math.max(0.04, p.parryRushTimer + dt)));
+        p.vx = pdx / pDist * rushSpeed;
+        p.vz = pdz / pDist * rushSpeed;
+      } else {
+        p.vx *= 0.18;
+        p.vz *= 0.18;
+      }
+      if (p.parryRushTimer <= 0 && !hasMoveInput) {
+        p.vx *= 0.2;
+        p.vz *= 0.2;
+      }
+    } else if (p.swapEntryTimer > 0) {
       p.swapEntryTimer = Math.max(0, p.swapEntryTimer - dt);
       const entryRatio = p.swapEntryTimer / SWAP_ENTRY_DURATION;
       const speed = SWAP_ENTRY_SPEED * (0.35 + 0.65 * entryRatio);
@@ -33083,13 +33650,13 @@ void main() {
         p.vy = 0;
       }
     }
-    if (!hasMoveInput && p.dashTimer <= 0 && p.swapEntryTimer <= 0 && Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
+    if (!hasMoveInput && p.dashTimer <= 0 && p.swapEntryTimer <= 0 && p.parryRushTimer <= 0 && Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
       p.vx = 0;
       p.vz = 0;
     }
   }
   function isPlayer3DSettled(p) {
-    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === p.groundY && p.prevY === p.y && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.charSkillCooldowns[0] <= 0 && p.charSkillCooldowns[1] <= 0 && p.swapCooldown <= 0 && p.swapFlashTimer <= 0 && p.swapGhostTimer <= 0 && p.swapEntryTimer <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
+    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === p.groundY && p.prevY === p.y && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.charSkillCooldowns[0] <= 0 && p.charSkillCooldowns[1] <= 0 && p.swapCooldown <= 0 && p.swapFlashTimer <= 0 && p.swapGhostTimer <= 0 && p.swapEntryTimer <= 0 && p.parryRushTimer <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
   }
   function createCrescentArcGeometry(innerRadius, outerRadius, arcAngle, segments) {
     const vertexCount = (segments + 1) * 2;
@@ -33469,6 +34036,11 @@ void main() {
         cubeMat.emissive.copy(hitEmissiveColor);
         cubeMat.emissiveIntensity = 1.4 + 1.2 * flashT;
         edgesMat.color.copy(hitEdgeColor);
+      } else if (p.parryRushTimer > 0) {
+        const rushNorm = Math.min(1, p.parryRushTimer / 0.14);
+        cubeMat.emissive.copy(counterHaloArcColor);
+        cubeMat.emissiveIntensity = 1.45 + 1.4 * rushNorm;
+        edgesMat.color.copy(whiteColor);
       } else if (p.swapFlashTimer > 0) {
         const swT = Math.min(1, p.swapFlashTimer / SWAP_FLASH_DURATION);
         cubeMat.emissive.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
@@ -33506,6 +34078,20 @@ void main() {
           iz - p.dashDirZ * dashProgress * 0.45
         );
         dashRingMat.opacity = (1 - dashProgress) * 0.82;
+      } else if (p.parryRushTimer > 0) {
+        const rushNorm = Math.min(1, p.parryRushTimer / 0.14);
+        cubeMesh.scale.set(
+          (1 - 0.18 * rushNorm) * charScale,
+          (1 - 0.12 * rushNorm) * charScale,
+          (1 + 0.38 * rushNorm) * charScale
+        );
+        auraMat.opacity = 0.42;
+        dashRing.visible = true;
+        dashRingMat.color.copy(counterHaloArcColor);
+        const rScale = 0.9 + (1 - rushNorm) * 2.1;
+        dashRing.scale.set(rScale, rScale, 1);
+        dashRing.position.set(ix, p.groundY + 0.036, iz);
+        dashRingMat.opacity = rushNorm * 0.92;
       } else if (p.swapFlashTimer > 0) {
         const swProg = 1 - p.swapFlashTimer / SWAP_FLASH_DURATION;
         const stretch = p.swapEntryTimer > 0 ? 0.24 : 0;
