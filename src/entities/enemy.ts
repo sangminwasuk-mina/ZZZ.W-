@@ -20,16 +20,17 @@ const enemyMapOut: MapResolveOut = {
   clampedZ: false,
 };
 
-/** Initial enemy spawn in Zone 1 (right down the first ramp from Start). */
-const ENEMY_INIT_X = -25.2;
-const ENEMY_INIT_Y = 2.7;
+/** Initial enemy spawn in 2.25x Zone 1 center (right down the first ramp from Start). */
+const ENEMY_INIT_X = -31.5;
+const ENEMY_INIT_Y = 3.0;
 const ENEMY_INIT_Z = -8.0;
 
-/** Module-level zero-alloc elevation & anti-stunlock poise state. */
+/** Module-level zero-alloc elevation, anti-stunlock poise, & swap-parry state. */
 let enemyGroundY = ENEMY_INIT_Y;
 let consecutiveStaggers = 0;
 let poiseAttackTimer = 2.6;
 let armoredWindupActive = false;
+let lastProcessedSwapSeq = 0;
 
 /** Pure geometric eyeless 3D enemy cube edge length (world units). */
 export const ENEMY_CUBE_SIZE = 1.15;
@@ -183,18 +184,30 @@ function forceArmoredWindup(
  */
 export function createEnemy3DState(): Enemy3DState {
   lastProcessedDashSeq = 0;
-  enemyGroundY = ENEMY_INIT_Y;
+  lastProcessedSwapSeq = 0;
+  resolveMapPosition(
+    ENEMY_INIT_X,
+    ENEMY_INIT_Z,
+    ENEMY_INIT_X,
+    ENEMY_INIT_Z,
+    ENEMY_CUBE_SIZE * 0.5,
+    enemyMapOut,
+  );
+  const sx = enemyMapOut.x;
+  const sy = enemyMapOut.floorY;
+  const sz = enemyMapOut.z;
+  enemyGroundY = sy;
   consecutiveStaggers = 0;
   poiseAttackTimer = 2.6;
   armoredWindupActive = false;
   resetTacticalState();
   return {
-    x: ENEMY_INIT_X,
-    y: ENEMY_INIT_Y,
-    z: ENEMY_INIT_Z,
-    prevX: ENEMY_INIT_X,
-    prevY: ENEMY_INIT_Y,
-    prevZ: ENEMY_INIT_Z,
+    x: sx,
+    y: sy,
+    z: sz,
+    prevX: sx,
+    prevY: sy,
+    prevZ: sz,
     vx: 0,
     vy: 0,
     vz: 0,
@@ -257,6 +270,7 @@ export function createHitFeedbackState(): HitFeedbackState {
     deathStartSeq: 0,
     deathBurstSeq: 0,
     playerHitSeq: 0,
+    parrySeq: 0,
   };
 }
 
@@ -330,27 +344,31 @@ export function stepCombat3D(
 
       if (inArc) {
         enemy.lastHitByAttackSeq = player.attackSeq;
+        const isAmber = player.activeChar === 1;
+        const charDmgMult = isAmber ? 1.25 : 1.0;
+        const charKbMult = isAmber ? 1.3 : 1.0;
         const stepIdx =
           player.comboStep >= 1 && player.comboStep <= 4 ? player.comboStep - 1 : 0;
         const isFinisher = player.comboStep === 4;
         const counterMult = player.attackIsCounter ? 1.3 : 1.0;
-        const dmg = COMBO_DAMAGE[stepIdx] * counterMult;
+        const dmg = COMBO_DAMAGE[stepIdx] * counterMult * charDmgMult;
         enemy.hp = Math.max(0, enemy.hp - dmg);
-        enemy.hitFlashTimer = isFinisher ? 0.18 : 0.14;
+        enemy.hitFlashTimer = isFinisher || isAmber ? 0.18 : 0.14;
 
-        // Energy gain on normal / counter slash hit
+        // Energy gain on normal / counter slash hit (synced with active character's pool)
         player.energy = Math.min(
           player.maxEnergy,
           player.energy + (player.attackIsCounter ? 22 : 12),
         );
+        player.charEnergies[player.activeChar] = player.energy;
 
         const invDist = distPE > 0.001 ? 1 / distPE : 0;
         const kx = invDist > 0 ? dxPE * invDist : fx;
         const kz = invDist > 0 ? dzPE * invDist : fz;
 
-        // Boosted Hybrid A+B hit weight & hitstop duration (NO camera shake)
-        let hitWeight: HitWeight = 1;
-        let hitstop = 0.032;
+        // Boosted Hybrid A+B hit weight & hitstop duration (heavier on Amber Breaker, NO camera shake)
+        let hitWeight: HitWeight = isAmber ? 2 : 1;
+        let hitstop = isAmber ? 0.048 : 0.032;
         if (enemy.hp <= 0) {
           hitWeight = 5;
           hitstop = 0.105;
@@ -360,10 +378,10 @@ export function stepCombat3D(
           hitstop = 0.082;
         } else if (isFinisher) {
           hitWeight = 3;
-          hitstop = 0.09;
+          hitstop = isAmber ? 0.098 : 0.09;
         } else if (player.comboStep === 3) {
-          hitWeight = 2;
-          hitstop = 0.055;
+          hitWeight = isAmber ? 3 : 2;
+          hitstop = isAmber ? 0.072 : 0.055;
         }
 
         feedback.hitstopTimer = hitstop;
@@ -385,7 +403,8 @@ export function stepCombat3D(
           enemy.telegraphFlashActive = false;
           enemy.telegraphProgress = 0;
           enemy.microDelayTimer = 0;
-          const launchSpeed = isFinisher || player.attackIsCounter ? 22.0 : 17.5;
+          const launchSpeed =
+            (isFinisher || player.attackIsCounter ? 22.0 : 17.5) * (isAmber ? 1.15 : 1.0);
           enemy.vx = kx * launchSpeed;
           enemy.vz = kz * launchSpeed;
         } else {
@@ -397,15 +416,15 @@ export function stepCombat3D(
           if (isArmoredPreAttack && !player.attackIsCounter) {
             // ARMORED WINDOW / ANTI-STUNLOCK POISE: do NOT cancel attack; brief micro-delay hesitation only
             enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-            enemy.x += kx * 0.07;
-            enemy.z += kz * 0.07;
+            enemy.x += kx * 0.07 * charKbMult;
+            enemy.z += kz * 0.07 * charKbMult;
           } else if (isArmoredPreAttack && player.attackIsCounter) {
             // DODGE COUNTER during armored swing/windup: strong recoil pushback + 1.3x micro-delay (attack continues!)
             enemy.microDelayTimer = ARMORED_MICRO_DELAY * counterMult;
-            enemy.x += kx * 0.65;
-            enemy.z += kz * 0.65;
-            enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.8;
-            enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.8;
+            enemy.x += kx * 0.65 * charKbMult;
+            enemy.z += kz * 0.65 * charKbMult;
+            enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.8 * charKbMult;
+            enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.8 * charKbMult;
           } else {
             // NORMAL VULNERABLE STATE: count staggers; after 3 hits force armored counter-attack!
             consecutiveStaggers += 1;
@@ -417,13 +436,14 @@ export function stepCombat3D(
               const dZ = dEP > 0.001 ? toPZ / dEP : -kz;
               forceArmoredWindup(enemy, dX, dZ);
               enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-              enemy.vx = kx * 2.2;
-              enemy.vz = kz * 2.2;
+              enemy.vx = kx * 2.2 * charKbMult;
+              enemy.vz = kz * 2.2 * charKbMult;
             } else {
               const staggerDur =
                 STAGGER_DURATION * counterMult * (isFinisher ? 1.35 : 1.0);
               const knockback =
                 PLAYER_SLASH_KNOCKBACK *
+                charKbMult *
                 (player.attackIsCounter ? 2.15 : 1.0) *
                 (isFinisher ? 1.75 : 1.0);
               enemy.phase = 'stagger';
@@ -433,8 +453,8 @@ export function stepCombat3D(
               enemy.telegraphProgress = 0;
               enemy.microDelayTimer = 0;
               if (player.attackIsCounter) {
-                enemy.x += kx * 0.45;
-                enemy.z += kz * 0.45;
+                enemy.x += kx * 0.45 * charKbMult;
+                enemy.z += kz * 0.45 * charKbMult;
               }
               enemy.vx = kx * knockback;
               enemy.vz = kz * knockback;
@@ -453,7 +473,11 @@ export function stepCombat3D(
     player.skillHitKind !== 'none'
   ) {
     const kind = player.skillHitKind;
-    const skillReach = kind === 'shockwave' ? 5.2 : 3.8;
+    const isAmber = player.activeChar === 1;
+    const charDmgMult = isAmber ? 1.25 : 1.0;
+    const charKbMult = isAmber ? 1.3 : 1.0;
+    const skillReach =
+      kind === 'shockwave' ? (isAmber ? 6.2 : 5.2) : isAmber ? 4.2 : 3.8;
     if (distPE <= skillReach) {
       enemy.lastHitBySkillSeq = player.skillHitSeq;
       const fx = Math.sin(player.slashYaw);
@@ -464,25 +488,25 @@ export function stepCombat3D(
       const isEnh = player.skillType === 'enhanced';
 
       let dmg = 14;
-      let hitWeight: HitWeight = 2;
-      let hitstop = 0.055;
+      let hitWeight: HitWeight = isAmber ? 3 : 2;
+      let hitstop = isAmber ? 0.072 : 0.055;
 
       if (kind === 'launch') {
-        dmg = isEnh ? 16 : 14;
-        hitWeight = 2;
-        hitstop = 0.055;
+        dmg = (isEnh ? 16 : 14) * charDmgMult;
+        hitWeight = isAmber ? 3 : 2;
+        hitstop = isAmber ? 0.068 : 0.055;
       } else if (kind === 'diag_send') {
-        dmg = 24;
+        dmg = 24 * charDmgMult;
         hitWeight = 3;
         hitstop = 0.09;
       } else if (kind === 'air_hit1' || kind === 'air_hit2') {
-        dmg = 14;
-        hitWeight = 2;
-        hitstop = 0.052;
+        dmg = 14 * charDmgMult;
+        hitWeight = isAmber ? 3 : 2;
+        hitstop = isAmber ? 0.068 : 0.052;
       } else if (kind === 'shockwave') {
-        dmg = 26;
+        dmg = (isAmber && isEnh ? 34 : 26) * charDmgMult;
         hitWeight = 3;
-        hitstop = 0.09;
+        hitstop = isAmber ? 0.098 : 0.09;
       }
 
       enemy.hp = Math.max(0, enemy.hp - dmg);
@@ -501,14 +525,14 @@ export function stepCombat3D(
         enemy.telegraphProgress = 0;
         enemy.microDelayTimer = 0;
         enemy.airSuspendTimer = 0;
-        enemy.vx = kx * 22.0;
-        enemy.vz = kz * 22.0;
+        enemy.vx = kx * 22.0 * (isAmber ? 1.15 : 1.0);
+        enemy.vz = kz * 22.0 * (isAmber ? 1.15 : 1.0);
         enemy.vy = Math.max(enemy.vy, 4.5);
       } else if (armoredWindupActive) {
         // Armored poise cycle active: deal damage + micro-delay hesitation without canceling attack!
         enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-        enemy.x += kx * 0.1;
-        enemy.z += kz * 0.1;
+        enemy.x += kx * 0.1 * charKbMult;
+        enemy.z += kz * 0.1 * charKbMult;
       } else {
         enemy.telegraphFlashActive = false;
         enemy.telegraphProgress = 0;
@@ -520,15 +544,15 @@ export function stepCombat3D(
           enemy.airSuspendTimer = 0;
           enemy.y = Math.max(enemy.y, enemyGroundY + 0.2);
           enemy.vy = isEnh ? 12.8 : 11.2;
-          enemy.vx = kx * 2.0;
-          enemy.vz = kz * 2.0;
+          enemy.vx = kx * 2.0 * charKbMult;
+          enemy.vz = kz * 2.0 * charKbMult;
         } else if (kind === 'diag_send') {
           enemy.phase = 'airborne';
           enemy.phaseDuration = 0;
           enemy.phaseTimer = 0;
           enemy.airSuspendTimer = 0;
-          enemy.vx = fx * 17.5;
-          enemy.vz = fz * 17.5;
+          enemy.vx = fx * 17.5 * charKbMult;
+          enemy.vz = fz * 17.5 * charKbMult;
           enemy.vy = -9.5;
         } else if (kind === 'air_hit1' || kind === 'air_hit2') {
           enemy.phase = 'airborne';
@@ -549,9 +573,9 @@ export function stepCombat3D(
           enemy.phaseTimer = 0;
           enemy.airSuspendTimer = 0;
           enemy.y = Math.max(enemy.y, enemyGroundY + 0.14);
-          enemy.vx = kx * 18.5;
-          enemy.vz = kz * 18.5;
-          enemy.vy = 7.2;
+          enemy.vx = kx * 18.5 * charKbMult;
+          enemy.vz = kz * 18.5 * charKbMult;
+          enemy.vy = isAmber ? 8.8 : 7.2;
         }
       }
 
@@ -563,6 +587,54 @@ export function stepCombat3D(
       feedback.hitDirX = kx;
       feedback.hitDirZ = kz;
       feedback.hitWeight = hitWeight;
+    }
+  }
+
+  // --- 3c. Defensive Assist Parry on Space Swap during Enemy Telegraph / Attack ---
+  if (player.swapSeq !== lastProcessedSwapSeq) {
+    lastProcessedSwapSeq = player.swapSeq;
+    const enemyAttacking =
+      (enemy.phase === 'windup' && enemy.telegraphFlashActive) ||
+      enemy.phase === 'attack';
+    if (
+      enemy.phase !== 'respawn' &&
+      enemy.phase !== 'dying' &&
+      enemyAttacking &&
+      distPE <= 4.5
+    ) {
+      const invDist = distPE > 0.001 ? 1 / distPE : 0;
+      const kx = invDist > 0 ? dxPE * invDist : Math.sin(player.yaw);
+      const kz = invDist > 0 ? dzPE * invDist : Math.cos(player.yaw);
+
+      // Interrupt enemy completely into heavy 0.65s stagger + pushback
+      armoredWindupActive = false;
+      consecutiveStaggers = 0;
+      poiseAttackTimer = 3.0;
+      enemy.phase = 'stagger';
+      enemy.phaseDuration = 0.65;
+      enemy.phaseTimer = 0.65;
+      enemy.telegraphFlashActive = false;
+      enemy.telegraphProgress = 0;
+      enemy.microDelayTimer = 0;
+      enemy.hitFlashTimer = 0.22;
+      enemy.vx = kx * 16.5;
+      enemy.vz = kz * 16.5;
+
+      // Reward incoming character with +25 energy & 0.45s i-frames
+      player.energy = Math.min(player.maxEnergy, player.energy + 25);
+      player.charEnergies[player.activeChar] = player.energy;
+      player.invulnTimer = Math.max(player.invulnTimer, 0.45);
+
+      // Fire Assist Parry feedback (0.095s hitstop, gold-cyan sparks/shock ring, clang SFX!)
+      feedback.parrySeq += 1;
+      feedback.hitSeq += 1;
+      feedback.hitWeight = 4;
+      feedback.hitstopTimer = 0.095;
+      feedback.hitstopDuration = 0.095;
+      feedback.hitX = player.x * 0.4 + enemy.x * 0.6;
+      feedback.hitZ = player.z * 0.4 + enemy.z * 0.6;
+      feedback.hitDirX = kx;
+      feedback.hitDirZ = kz;
     }
   }
 
@@ -646,6 +718,7 @@ export function stepCombat3D(
 
     player.dodgeCounterTimer = duration + 0.14;
     player.energy = Math.min(player.maxEnergy, player.energy + 18);
+    player.charEnergies[player.activeChar] = player.energy;
     time.lastDodgeQuality = quality;
     time.targetScale = targetScale;
     time.worldTimeScale = targetScale;

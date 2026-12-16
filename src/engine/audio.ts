@@ -1,4 +1,4 @@
-import type { HitWeight } from '../types';
+import type { CharacterId, HitWeight } from '../types';
 
 interface WebkitWindow extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -312,6 +312,43 @@ export class NeonAudioEngine {
     this.triggerTone(ctx, t + 0.008, 0.44, 'sine', 1318.5, 1280, 0.18, 0.005);
     this.triggerTone(ctx, t + 0.018, 0.4, 'triangle', 1975.5, 1920, 0.13, 0.005);
     this.triggerTone(ctx, t + 0.03, 0.36, 'sine', 2637.0, 2560, 0.1, 0.005);
+  }
+
+  playSwap(charId: CharacterId): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    if (charId === 0) {
+      // CYAN: crisp high-tech zip + bright crystalline cyan dual-ping
+      this.triggerNoiseSweep(ctx, t, 0.11, 'bandpass', 1200, 4200, 2.2, 0.34, 0.004);
+      this.triggerTone(ctx, t, 0.16, 'sine', 1174.7, 1174.7, 0.2, 0.003);
+      this.triggerTone(ctx, t + 0.025, 0.18, 'triangle', 1760.0, 1760.0, 0.16, 0.003);
+    } else {
+      // AMBER: bold tag-in zip + deep resonant amber-gold chime + chest thump
+      this.triggerNoiseSweep(ctx, t, 0.13, 'bandpass', 720, 2500, 1.8, 0.36, 0.005);
+      this.triggerTone(ctx, t, 0.095, 'sine', 142, 62, 0.34, 0.002);
+      this.triggerTone(ctx, t, 0.22, 'triangle', 440.0, 440.0, 0.22, 0.003);
+      this.triggerTone(ctx, t + 0.02, 0.22, 'sine', 659.25, 659.25, 0.18, 0.003);
+      this.triggerTone(ctx, t + 0.04, 0.2, 'sine', 880.0, 880.0, 0.14, 0.003);
+    }
+  }
+
+  playParryClang(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Heavy tight sub-bass parry impact punch
+    this.triggerTone(ctx, t, 0.21, 'sine', 135, 44, 0.78, 0.002);
+    // Razor metallic contact transient + bright spark noise
+    this.triggerTone(ctx, t, 0.026, 'triangle', 4200, 680, 0.44, 0.0015);
+    this.triggerNoiseSweep(ctx, t, 0.13, 'bandpass', 4600, 1400, 1.8, 0.5, 0.0015);
+    // Unmistakable ringing metallic neon CLANG harmonics
+    this.triggerTone(ctx, t, 0.38, 'triangle', 1480, 1455, 0.3, 0.002);
+    this.triggerTone(ctx, t + 0.005, 0.42, 'sine', 2349, 2320, 0.24, 0.002);
+    this.triggerFilteredTone(ctx, t, 0.34, 'sawtooth', 1975.5, 1950, 'bandpass', 3120, 5.0, 0.22, 0.002);
+    this.triggerTone(ctx, t + 0.01, 0.28, 'sine', 3729, 3690, 0.14, 0.002);
   }
 
   dispose(): void {

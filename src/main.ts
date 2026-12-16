@@ -13,10 +13,10 @@ import {
   stepPlayer3D,
 } from './entities/player';
 import { NeonRenderer3D } from './renderer';
-import type { AttackTarget3D, Enemy3DState } from './types';
+import type { AttackTarget3D, CharacterId, Enemy3DState } from './types';
 import { ARENA_BOUNDS } from './world/space';
 
-// Toggle monster spawning (enabled for 7-zone combat & poise-cycle playtesting)
+// Toggle monster spawning (enabled for 7-zone combat, 2-character swapping & Assist Parry)
 const ENABLE_ENEMIES = true;
 
 function bootstrap(): void {
@@ -25,16 +25,19 @@ function bootstrap(): void {
     throw new Error('Missing #game-canvas element');
   }
 
-  // Optional minimal prototype energy HUD elements (updated strictly on change)
+  // Optional minimal prototype energy & 2-character party HUD (updated strictly on change)
   const energyHudEl = document.getElementById('energy-hud');
   const energyLabelEl = document.getElementById('energy-label');
   const energyValueEl = document.getElementById('energy-value');
   const energyFillEl = document.getElementById('energy-fill');
+  const charPill0El = document.getElementById('char-pill-0');
+  const charPill1El = document.getElementById('char-pill-1');
 
   let lastHudEnergy = -1;
   let lastHudMode = -1; // 0 = enhanced ready, 1 = basic ready, 2 = cooldown
   let lastHudCdTenths = -1;
   let lastHudLockOn = false;
+  let lastHudChar: CharacterId | -1 = -1;
 
   const renderer = new NeonRenderer3D(canvasEl);
   const audio = new NeonAudioEngine();
@@ -59,12 +62,14 @@ function bootstrap(): void {
       : Math.ceil(Math.max(0, player.skillCooldown) * 10);
     const mode = isEnhancedReady ? 0 : cdTenths > 0 ? 2 : 1;
     const lockOn = renderer.isLockOnEnabled();
+    const activeChar = player.activeChar;
 
     if (
       roundedEnergy === lastHudEnergy &&
       mode === lastHudMode &&
       cdTenths === lastHudCdTenths &&
-      lockOn === lastHudLockOn
+      lockOn === lastHudLockOn &&
+      activeChar === lastHudChar
     ) {
       return;
     }
@@ -97,14 +102,27 @@ function bootstrap(): void {
       lastHudLockOn = lockOn;
       energyHudEl.classList.toggle('is-locked', lockOn);
     }
+
+    if (activeChar !== lastHudChar) {
+      lastHudChar = activeChar;
+      energyHudEl.classList.toggle('is-amber', activeChar === 1);
+      if (charPill0El) {
+        charPill0El.classList.toggle('is-active', activeChar === 0);
+      }
+      if (charPill1El) {
+        charPill1El.classList.toggle('is-active', activeChar === 1);
+      }
+    }
   };
 
   // Sequence trackers for zero-allocation Web Audio SFX triggers
   let lastDashSeq = player.dashSeq;
+  let lastSwapSeq = player.swapSeq;
   let lastAttackSeq = player.attackSeq;
   let lastSkillHitSeq = player.skillHitSeq;
   let lastShockwaveSeq = player.shockwaveSeq;
   let lastHitSeq = feedback.hitSeq;
+  let lastParrySeq = feedback.parrySeq;
   let lastTelegraphSeq = feedback.telegraphSeq;
   let lastDodgeSeq = time.dodgeTriggerSeq;
   let lastDeathStartSeq = feedback.deathStartSeq;
@@ -172,10 +190,14 @@ function bootstrap(): void {
       renderer.stepCamera(player, enemy, input.snapshot, dt, time);
       input.consumeTransient();
 
-      // Update prototype energy bar & lock badge DOM only when values change
+      // Update prototype energy bar, party strip & lock badge DOM only when values change
       syncEnergyHud();
 
       // Trigger procedural neon SFX on sequence transitions
+      if (player.swapSeq !== lastSwapSeq) {
+        lastSwapSeq = player.swapSeq;
+        audio.playSwap(player.activeChar);
+      }
       if (player.dashSeq !== lastDashSeq) {
         lastDashSeq = player.dashSeq;
         audio.playDash();
@@ -200,9 +222,18 @@ function bootstrap(): void {
         lastShockwaveSeq = player.shockwaveSeq;
         audio.playShockwave();
       }
+
+      let parriedThisStep = false;
+      if (feedback.parrySeq !== lastParrySeq) {
+        lastParrySeq = feedback.parrySeq;
+        parriedThisStep = true;
+        audio.playParryClang();
+      }
       if (feedback.hitSeq !== lastHitSeq) {
         lastHitSeq = feedback.hitSeq;
-        audio.playHit(feedback.hitWeight);
+        if (!parriedThisStep) {
+          audio.playHit(feedback.hitWeight);
+        }
       }
       if (feedback.telegraphSeq !== lastTelegraphSeq) {
         lastTelegraphSeq = feedback.telegraphSeq;
@@ -244,7 +275,7 @@ function bootstrap(): void {
     },
   });
 
-  // Initial energy bar sync & fullscreen sizing before first frame
+  // Initial energy bar & party HUD sync + fullscreen sizing before first frame
   syncEnergyHud();
   renderer.resize(
     window.innerWidth,
@@ -286,7 +317,7 @@ function bootstrap(): void {
     renderer.dispose();
   });
 
-  // Render initial 3D frame on demand, then sleep cleanly when idle (no monsters)
+  // Start fixed-step loop (auto-pauses on visibilitychange when hidden)
   loop.wake(true);
 }
 

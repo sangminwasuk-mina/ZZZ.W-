@@ -11,6 +11,7 @@ export interface InputSnapshot {
   attackPressed: boolean; // Mouse Left Click or K
   dashPressed: boolean;   // Mouse Right Click or L
   skillPressed: boolean;  // E (Basic / Enhanced Skill)
+  swapPressed: boolean;   // Space (Swap active character / Assist Parry)
   lockTogglePressed: boolean; // O (Test Lock-On camera toggle)
   /** Accumulated mouse look deltas since last fixed step (Pointer Lock) */
   lookDeltaX: number;
@@ -60,6 +61,8 @@ export interface MapResolveOut {
   clampedZ: boolean;
 }
 
+export type CharacterId = 0 | 1;
+
 export type SkillType = 'none' | 'basic' | 'enhanced';
 
 export type SkillPhase =
@@ -95,6 +98,16 @@ export interface Player3DState {
   prevYaw: number;
 
   readonly cubeSize: number;
+
+  // 2-Character Tag / Swapping state (0 = Cyan Blade, 1 = Amber Breaker)
+  activeChar: CharacterId;
+  swapCooldown: number;
+  swapFlashTimer: number;
+  swapSeq: number;
+  /** Independent energy per character [char0, char1] */
+  charEnergies: [number, number];
+  /** Independent basic E cooldown per character [char0, char1] */
+  charSkillCooldowns: [number, number];
 
   // Dash & post-dash sprint state
   dashTimer: number;
@@ -249,6 +262,8 @@ export interface HitFeedbackState {
   deathStartSeq: number;
   deathBurstSeq: number;
   playerHitSeq: number;
+  /** Increments when Space swap triggers a Defensive Assist Parry against enemy telegraph/attack */
+  parrySeq: number;
 }
 
 export interface LoopStats {

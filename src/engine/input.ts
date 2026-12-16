@@ -8,6 +8,7 @@ const BIT_KEY_K = 1 << 4;
 const BIT_KEY_L = 1 << 5;
 const BIT_KEY_E = 1 << 6;
 const BIT_KEY_O = 1 << 7;
+const BIT_KEY_SPACE = 1 << 8;
 
 const MASK_MOVE = BIT_KEY_W | BIT_KEY_S | BIT_KEY_A | BIT_KEY_D;
 const MAX_LOOK_DELTA = 250;
@@ -30,6 +31,8 @@ function codeToBit(code: string): number {
       return BIT_KEY_E;
     case 'KeyO':
       return BIT_KEY_O;
+    case 'Space':
+      return BIT_KEY_SPACE;
     default:
       return 0;
   }
@@ -37,8 +40,8 @@ function codeToBit(code: string): number {
 
 /**
  * Zero-allocation 3D keyboard + mouse input manager with Pointer Lock mouse look,
- * edge-triggered attack (Left Click / K), dash (Right Click / L), skill (E),
- * lock-on toggle (O), and wake-on-input.
+ * wheel zoom, edge-triggered attack (Left Click / K), dash (Right Click / L),
+ * skill (E), character swap / parry (Space), lock-on toggle (O), and wake-on-input.
  */
 export class InputManager {
   readonly snapshot: InputSnapshot = {
@@ -49,6 +52,7 @@ export class InputManager {
     attackPressed: false,
     dashPressed: false,
     skillPressed: false,
+    swapPressed: false,
     lockTogglePressed: false,
     lookDeltaX: 0,
     lookDeltaY: 0,
@@ -85,6 +89,7 @@ export class InputManager {
       this.snapshot.attackPressed ||
       this.snapshot.dashPressed ||
       this.snapshot.skillPressed ||
+      this.snapshot.swapPressed ||
       this.snapshot.lockTogglePressed ||
       this.snapshot.lookDeltaX !== 0 ||
       this.snapshot.lookDeltaY !== 0 ||
@@ -96,6 +101,7 @@ export class InputManager {
     this.snapshot.attackPressed = false;
     this.snapshot.dashPressed = false;
     this.snapshot.skillPressed = false;
+    this.snapshot.swapPressed = false;
     this.snapshot.lockTogglePressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;
@@ -128,6 +134,7 @@ export class InputManager {
     this.snapshot.attackPressed = false;
     this.snapshot.dashPressed = false;
     this.snapshot.skillPressed = false;
+    this.snapshot.swapPressed = false;
     this.snapshot.lockTogglePressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;
@@ -146,6 +153,10 @@ export class InputManager {
     const bit = codeToBit(e.code);
     if (bit === 0) {
       return;
+    }
+
+    if (bit === BIT_KEY_SPACE) {
+      e.preventDefault();
     }
 
     const wasHeld = (this.heldMask & bit) !== 0;
@@ -173,6 +184,8 @@ export class InputManager {
       this.snapshot.skillPressed = true;
     } else if (bit === BIT_KEY_O) {
       this.snapshot.lockTogglePressed = true;
+    } else if (bit === BIT_KEY_SPACE) {
+      this.snapshot.swapPressed = true;
     }
     this.onWake();
   };
@@ -272,6 +285,7 @@ export class InputManager {
       this.snapshot.attackPressed ||
       this.snapshot.dashPressed ||
       this.snapshot.skillPressed ||
+      this.snapshot.swapPressed ||
       this.snapshot.lockTogglePressed ||
       this.snapshot.lookDeltaX !== 0 ||
       this.snapshot.lookDeltaY !== 0 ||
@@ -284,6 +298,7 @@ export class InputManager {
     this.snapshot.attackPressed = false;
     this.snapshot.dashPressed = false;
     this.snapshot.skillPressed = false;
+    this.snapshot.swapPressed = false;
     this.snapshot.lockTogglePressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;

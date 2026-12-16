@@ -25,8 +25,8 @@ import {
 
 const NORMAL_BG_HEX = 0x050714;
 const SLOW_BG_HEX = 0x041022;
-const BASE_FOG_DENSITY = 0.0052;
-const SLOW_FOG_EXTRA_DENSITY = 0.0025;
+const BASE_FOG_DENSITY = 0.0042;
+const SLOW_FOG_EXTRA_DENSITY = 0.0022;
 
 // Cap pixel ratio at 1.0 for maximum GPU fill-rate performance across Windows DPI scaling
 const MAX_PIXEL_RATIO = 1.0;
@@ -146,7 +146,7 @@ export class NeonRenderer3D {
     this.fog = new THREE.FogExp2(NORMAL_BG_HEX, BASE_FOG_DENSITY);
     this.scene.fog = this.fog;
 
-    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 420);
+    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 520);
 
     // Allocate 7-zone instanced map, player, and enemy hierarchies ONCE
     this.mapVisuals = createNeonMapVisuals();
