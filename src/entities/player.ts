@@ -3,8 +3,20 @@ import type {
   ArenaBounds3D,
   AttackTarget3D,
   InputSnapshot,
+  MapResolveOut,
   Player3DState,
 } from '../types';
+import { PLAYER_SPAWN, resolveMapPosition, sampleFloorY } from '../world/space';
+
+/** Pre-allocated map collision resolution output (zero per-frame allocations). */
+const mapOut: MapResolveOut = {
+  x: 0,
+  z: 0,
+  floorY: 0,
+  groupId: 0,
+  clampedX: false,
+  clampedZ: false,
+};
 
 /** Pure geometric eyeless 3D neon cube edge length (world units). */
 export const PLAYER_CUBE_SIZE = 1.0;
@@ -59,27 +71,29 @@ function wrapAngle(rad: number): number {
 }
 
 /**
- * Spawns the eyeless 3D neon cube at chamber center (0, 0), facing -Z into the screen.
- * Yaw convention: dirX = Math.sin(yaw), dirZ = Math.cos(yaw), so yaw = Math.PI faces -Z (W).
+ * Spawns the eyeless 3D neon cube at Zone 0 Start Pad facing East (+X) down the exit corridor.
+ * Yaw convention: dirX = Math.sin(yaw), dirZ = Math.cos(yaw).
  */
 export function createPlayer3DState(): Player3DState {
   return {
-    x: 0,
-    y: 0,
-    z: 0,
-    prevX: 0,
-    prevY: 0,
-    prevZ: 0,
+    x: PLAYER_SPAWN.x,
+    y: PLAYER_SPAWN.y,
+    z: PLAYER_SPAWN.z,
+    prevX: PLAYER_SPAWN.x,
+    prevY: PLAYER_SPAWN.y,
+    prevZ: PLAYER_SPAWN.z,
+    groundY: PLAYER_SPAWN.y,
+    zoneGroupId: PLAYER_SPAWN.zoneGroupId,
     vx: 0,
     vy: 0,
     vz: 0,
-    yaw: Math.PI,
-    prevYaw: Math.PI,
+    yaw: PLAYER_SPAWN.yaw,
+    prevYaw: PLAYER_SPAWN.yaw,
     cubeSize: PLAYER_CUBE_SIZE,
     dashTimer: 0,
     dashCooldown: 0,
-    dashDirX: 0,
-    dashDirZ: -1,
+    dashDirX: Math.sin(PLAYER_SPAWN.yaw),
+    dashDirZ: Math.cos(PLAYER_SPAWN.yaw),
     dashSeq: 0,
     isSprinting: false,
     attackTimer: 0,
@@ -89,9 +103,9 @@ export function createPlayer3DState(): Player3DState {
     comboStep: 0,
     comboResetTimer: 0,
     attackBufferTimer: 0,
-    slashYaw: Math.PI,
-    slashOriginX: 0,
-    slashOriginZ: 0,
+    slashYaw: PLAYER_SPAWN.yaw,
+    slashOriginX: PLAYER_SPAWN.x,
+    slashOriginZ: PLAYER_SPAWN.z,
     attackIsCounter: false,
     hasAttackTarget: false,
     attackTargetX: 0,
@@ -107,8 +121,8 @@ export function createPlayer3DState(): Player3DState {
     skillDuration: 0,
     skillHitSeq: 0,
     skillHitKind: 'none',
-    shockwaveX: 0,
-    shockwaveZ: 0,
+    shockwaveX: PLAYER_SPAWN.x,
+    shockwaveZ: PLAYER_SPAWN.z,
     shockwaveTimer: 0,
     shockwaveSeq: 0,
     invulnTimer: 0,
@@ -124,7 +138,7 @@ export function createPlayer3DState(): Player3DState {
 export function stepPlayer3D(
   p: Player3DState,
   input: InputSnapshot,
-  bounds: ArenaBounds3D,
+  _bounds: ArenaBounds3D,
   dt: number,
   target?: AttackTarget3D | null,
   cameraYaw = Math.PI,
@@ -231,7 +245,7 @@ export function stepPlayer3D(
         p.vz *= damp;
       }
 
-      p.y = Math.max(0, p.y + p.vy * dt);
+      p.y = Math.max(p.groundY, p.y + p.vy * dt);
       p.vy = Math.max(0, p.vy - 10 * dt);
 
       if (p.skillTimer <= 0) {
@@ -265,7 +279,7 @@ export function stepPlayer3D(
     } else if (p.skillPhase === 'jump') {
       p.skillTimer = Math.max(0, p.skillTimer - dt);
       p.vy -= 24 * dt;
-      p.y = Math.max(0, p.y + p.vy * dt);
+      p.y = Math.max(p.groundY, p.y + p.vy * dt);
 
       if (target && target.active) {
         const dT = Math.hypot(target.x - p.x, target.z - p.z);
@@ -358,8 +372,8 @@ export function stepPlayer3D(
       p.vy = -25.0;
       p.y += p.vy * dt;
 
-      if (p.y <= 0 || p.skillTimer <= 0) {
-        p.y = 0;
+      if (p.y <= p.groundY || p.skillTimer <= 0) {
+        p.y = p.groundY;
         p.vy = 0;
         p.skillPhase = 'shockwave';
         p.skillDuration = 0.24;
@@ -378,11 +392,11 @@ export function stepPlayer3D(
       p.vx *= damp;
       p.vz *= damp;
 
-      if (p.y > 0 || p.vy !== 0) {
+      if (p.y > p.groundY || p.vy !== 0) {
         p.vy -= 34 * dt;
         p.y += p.vy * dt;
-        if (p.y <= 0) {
-          p.y = 0;
+        if (p.y <= p.groundY) {
+          p.y = p.groundY;
           p.vy = 0;
         }
       }
@@ -395,37 +409,26 @@ export function stepPlayer3D(
       }
     }
 
-    // Integrate & clamp XZ strictly inside arena bounds
-    p.x += p.vx * dt;
-    p.z += p.vz * dt;
-    const halfCube = p.cubeSize * 0.5;
-    const limitX = bounds.halfX - halfCube;
-    const limitZ = bounds.halfZ - halfCube;
-    if (p.x <= -limitX) {
-      p.x = -limitX;
-      if (p.vx < 0) p.vx = 0;
-    } else if (p.x >= limitX) {
-      p.x = limitX;
-      if (p.vx > 0) p.vx = 0;
-    }
-    if (p.z <= -limitZ) {
-      p.z = -limitZ;
-      if (p.vz < 0) p.vz = 0;
-    } else if (p.z >= limitZ) {
-      p.z = limitZ;
-      if (p.vz > 0) p.vz = 0;
+    // Resolve XZ against 7-zone walkable map & clamp Y >= groundY
+    resolveMapPosition(
+      p.prevX,
+      p.prevZ,
+      p.x + p.vx * dt,
+      p.z + p.vz * dt,
+      p.cubeSize * 0.5,
+      mapOut,
+    );
+    p.x = mapOut.x;
+    p.z = mapOut.z;
+    p.groundY = mapOut.floorY;
+    p.zoneGroupId = mapOut.groupId;
+    if (mapOut.clampedX) p.vx = 0;
+    if (mapOut.clampedZ) p.vz = 0;
+    if (p.y < p.groundY) {
+      p.y = p.groundY;
+      if (p.vy < 0) p.vy = 0;
     }
     return;
-  }
-
-  // Gravity when airborne outside an active skill (e.g. post-diag_send or mid-air interrupt)
-  if (p.y > 0 || p.vy !== 0) {
-    p.vy -= 36 * dt;
-    p.y += p.vy * dt;
-    if (p.y <= 0) {
-      p.y = 0;
-      p.vy = 0;
-    }
   }
 
   // Attack input buffer for smooth 4-hit combo chaining
@@ -645,29 +648,33 @@ export function stepPlayer3D(
     }
   }
 
-  // Integrate XZ position
-  p.x += p.vx * dt;
-  p.z += p.vz * dt;
+  // Resolve XZ position against 7-zone multi-elevation walkable map (zero allocations)
+  resolveMapPosition(
+    p.prevX,
+    p.prevZ,
+    p.x + p.vx * dt,
+    p.z + p.vz * dt,
+    p.cubeSize * 0.5,
+    mapOut,
+  );
+  p.x = mapOut.x;
+  p.z = mapOut.z;
+  p.groundY = mapOut.floorY;
+  p.zoneGroupId = mapOut.groupId;
+  if (mapOut.clampedX) p.vx = 0;
+  if (mapOut.clampedZ) p.vz = 0;
 
-  // Strictly clamp inside chamber bounds
-  const halfCube = p.cubeSize * 0.5;
-  const limitX = bounds.halfX - halfCube;
-  const limitZ = bounds.halfZ - halfCube;
-
-  if (p.x <= -limitX) {
-    p.x = -limitX;
-    if (p.vx < 0) p.vx = 0;
-  } else if (p.x >= limitX) {
-    p.x = limitX;
-    if (p.vx > 0) p.vx = 0;
-  }
-
-  if (p.z <= -limitZ) {
-    p.z = -limitZ;
-    if (p.vz < 0) p.vz = 0;
-  } else if (p.z >= limitZ) {
-    p.z = limitZ;
-    if (p.vz > 0) p.vz = 0;
+  // Smooth elevation & slope grounding vs airborne gravity
+  if (p.y <= p.groundY + 0.35 && p.vy <= 0) {
+    p.y = p.groundY;
+    p.vy = 0;
+  } else {
+    p.vy -= 36 * dt;
+    p.y += p.vy * dt;
+    if (p.y <= p.groundY) {
+      p.y = p.groundY;
+      p.vy = 0;
+    }
   }
 
   // Ensure crisp settle when idle
@@ -686,8 +693,8 @@ export function isPlayer3DSettled(p: Player3DState): boolean {
     p.vy === 0 &&
     p.vz === 0 &&
     p.x === p.prevX &&
-    p.y === 0 &&
-    p.prevY === 0 &&
+    p.y === p.groundY &&
+    p.prevY === p.y &&
     p.z === p.prevZ &&
     p.yaw === p.prevYaw &&
     p.dashTimer <= 0 &&
@@ -1022,13 +1029,14 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     const iz = p.prevZ + (p.z - p.prevZ) * alpha;
     const iYaw = p.prevYaw + wrapAngle(p.yaw - p.prevYaw) * alpha;
 
-    // Position cube at 3D height (iy + halfCube) & keep ground glow disc on floor
+    // Position cube at 3D height (iy + halfCube) & keep ground glow disc flush on floor/ramp
     cubeMesh.position.set(ix, iy + halfCube, iz);
     cubeMesh.rotation.set(0, iYaw, 0);
-    glowDisc.position.set(ix, 0.018, iz);
-    const heightScale = Math.max(0.45, 1 - iy * 0.14);
+    const heightAboveFloor = Math.max(0, iy - p.groundY);
+    glowDisc.position.set(ix, p.groundY + 0.02, iz);
+    const heightScale = Math.max(0.45, 1 - heightAboveFloor * 0.14);
     glowDisc.scale.setScalar(heightScale);
-    glowDiscMat.opacity = Math.max(0.2, 0.82 - iy * 0.18);
+    glowDiscMat.opacity = Math.max(0.2, 0.82 - heightAboveFloor * 0.18);
 
     // Brief red/white hit flash when struck by enemy
     if (p.hitFlashTimer > 0) {
@@ -1066,7 +1074,7 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       dashRing.scale.set(ringScale, ringScale, 1);
       dashRing.position.set(
         ix - p.dashDirX * dashProgress * 0.45,
-        0.032,
+        p.groundY + 0.032,
         iz - p.dashDirZ * dashProgress * 0.45,
       );
       dashRingMat.opacity = (1 - dashProgress) * 0.82;
@@ -1090,7 +1098,12 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       const fade = Math.pow(Math.max(0, 1 - swNorm), 1.4);
 
       shockwaveGroup.visible = true;
-      shockwaveGroup.position.set(p.shockwaveX, 0, p.shockwaveZ);
+      const swFloorY = sampleFloorY(p.shockwaveX, p.shockwaveZ);
+      shockwaveGroup.position.set(
+        p.shockwaveX,
+        (swFloorY > -1.5 ? swFloorY : p.groundY) + 0.03,
+        p.shockwaveZ,
+      );
 
       const outerScale = 0.65 + easeOut * 5.6;
       swOuterRing.scale.set(outerScale, outerScale, 1);

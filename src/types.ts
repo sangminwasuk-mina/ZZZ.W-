@@ -21,11 +21,43 @@ export interface InputSnapshot {
 }
 
 export interface ArenaBounds3D {
-  /** Half-width along X (-halfX .. +halfX) */
+  /** Legacy fallback / outer world half-extents */
   readonly halfX: number;
-  /** Half-depth along Z (-halfZ .. +halfZ) */
   readonly halfZ: number;
   readonly wallHeight: number;
+}
+
+export type SlopeAxis = 'none' | 'x' | 'z';
+
+/**
+ * Pure serializable walkable zone / ramp segment (P2P-friendly, zero Three.js refs).
+ */
+export interface WalkZone3D {
+  readonly id: string;
+  /** Zone group index (0..6) used for on-demand visibility culling */
+  readonly groupId: number;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  /** Floor Y at min edge of slopeAxis (or flat floor Y if slopeAxis === 'none') */
+  readonly yStart: number;
+  /** Floor Y at max edge of slopeAxis */
+  readonly yEnd: number;
+  readonly slopeAxis: SlopeAxis;
+  /** Optional circular arena override (for Boss Dome) */
+  readonly circleCx?: number;
+  readonly circleCz?: number;
+  readonly circleRadius?: number;
+}
+
+export interface MapResolveOut {
+  x: number;
+  z: number;
+  floorY: number;
+  groupId: number;
+  clampedX: boolean;
+  clampedZ: boolean;
 }
 
 export type SkillType = 'none' | 'basic' | 'enhanced';
@@ -41,13 +73,17 @@ export type SkillPhase =
   | 'shockwave';
 
 export interface Player3DState {
-  // Position in 3D (Y >= 0 height above floor, cube center at Y + cubeSize / 2)
+  // Position in 3D (world Y >= groundY; cube center at Y + cubeSize / 2)
   x: number;
   y: number;
   z: number;
   prevX: number;
   prevY: number;
   prevZ: number;
+  /** Current terrain/ramp floor height beneath the player */
+  groundY: number;
+  /** Current map zone group index (0..6) for on-demand zone culling */
+  zoneGroupId: number;
 
   // Velocity in 3D
   vx: number;

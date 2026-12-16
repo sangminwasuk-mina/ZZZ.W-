@@ -13085,6 +13085,246 @@
       this.unpackAlignment = 1;
     }
   };
+  var InstancedBufferAttribute = class extends BufferAttribute {
+    /**
+     * Constructs a new instanced buffer attribute.
+     *
+     * @param {TypedArray} array - The array holding the attribute data.
+     * @param {number} itemSize - The item size.
+     * @param {boolean} [normalized=false] - Whether the data are normalized or not.
+     * @param {number} [meshPerAttribute=1] - How often a value of this buffer attribute should be repeated.
+     */
+    constructor(array, itemSize, normalized, meshPerAttribute = 1) {
+      super(array, itemSize, normalized);
+      this.isInstancedBufferAttribute = true;
+      this.meshPerAttribute = meshPerAttribute;
+    }
+    copy(source) {
+      super.copy(source);
+      this.meshPerAttribute = source.meshPerAttribute;
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.meshPerAttribute = this.meshPerAttribute;
+      data.isInstancedBufferAttribute = true;
+      return data;
+    }
+  };
+  var _instanceLocalMatrix = /* @__PURE__ */ new Matrix4();
+  var _instanceWorldMatrix = /* @__PURE__ */ new Matrix4();
+  var _instanceIntersects = [];
+  var _box3 = /* @__PURE__ */ new Box3();
+  var _identity = /* @__PURE__ */ new Matrix4();
+  var _mesh$1 = /* @__PURE__ */ new Mesh();
+  var _sphere$4 = /* @__PURE__ */ new Sphere();
+  var InstancedMesh = class extends Mesh {
+    /**
+     * Constructs a new instanced mesh.
+     *
+     * @param {BufferGeometry} [geometry] - The mesh geometry.
+     * @param {Material|Array<Material>} [material] - The mesh material.
+     * @param {number} count - The number of instances.
+     */
+    constructor(geometry, material, count) {
+      super(geometry, material);
+      this.isInstancedMesh = true;
+      this.instanceMatrix = new InstancedBufferAttribute(new Float32Array(count * 16), 16);
+      this.instanceColor = null;
+      this.morphTexture = null;
+      this.count = count;
+      this.boundingBox = null;
+      this.boundingSphere = null;
+      for (let i = 0; i < count; i++) {
+        this.setMatrixAt(i, _identity);
+      }
+    }
+    /**
+     * Computes the bounding box of the instanced mesh, and updates {@link InstancedMesh#boundingBox}.
+     * The bounding box is not automatically computed by the engine; this method must be called by your app.
+     * You may need to recompute the bounding box if an instance is transformed via {@link InstancedMesh#setMatrixAt}.
+     */
+    computeBoundingBox() {
+      const geometry = this.geometry;
+      const count = this.count;
+      if (this.boundingBox === null) {
+        this.boundingBox = new Box3();
+      }
+      if (geometry.boundingBox === null) {
+        geometry.computeBoundingBox();
+      }
+      this.boundingBox.makeEmpty();
+      for (let i = 0; i < count; i++) {
+        this.getMatrixAt(i, _instanceLocalMatrix);
+        _box3.copy(geometry.boundingBox).applyMatrix4(_instanceLocalMatrix);
+        this.boundingBox.union(_box3);
+      }
+    }
+    /**
+     * Computes the bounding sphere of the instanced mesh, and updates {@link InstancedMesh#boundingSphere}
+     * The engine automatically computes the bounding sphere when it is needed, e.g., for ray casting or view frustum culling.
+     * You may need to recompute the bounding sphere if an instance is transformed via {@link InstancedMesh#setMatrixAt}.
+     */
+    computeBoundingSphere() {
+      const geometry = this.geometry;
+      const count = this.count;
+      if (this.boundingSphere === null) {
+        this.boundingSphere = new Sphere();
+      }
+      if (geometry.boundingSphere === null) {
+        geometry.computeBoundingSphere();
+      }
+      this.boundingSphere.makeEmpty();
+      for (let i = 0; i < count; i++) {
+        this.getMatrixAt(i, _instanceLocalMatrix);
+        _sphere$4.copy(geometry.boundingSphere).applyMatrix4(_instanceLocalMatrix);
+        this.boundingSphere.union(_sphere$4);
+      }
+    }
+    copy(source, recursive) {
+      super.copy(source, recursive);
+      this.instanceMatrix.copy(source.instanceMatrix);
+      this.morphTexture = source.morphTexture !== null ? source.morphTexture.clone() : null;
+      this.instanceColor = source.instanceColor !== null ? source.instanceColor.clone() : null;
+      this.count = source.count;
+      this.boundingBox = source.boundingBox !== null ? source.boundingBox.clone() : null;
+      this.boundingSphere = source.boundingSphere !== null ? source.boundingSphere.clone() : null;
+      return this;
+    }
+    /**
+     * Gets the color of the defined instance.
+     *
+     * @param {number} index - The instance index.
+     * @param {Color} color - The target object that is used to store the method's result.
+     * @return {Color} A reference to the target color.
+     */
+    getColorAt(index, color) {
+      if (this.instanceColor === null) {
+        return color.setRGB(1, 1, 1);
+      } else {
+        return color.fromArray(this.instanceColor.array, index * 3);
+      }
+    }
+    /**
+     * Gets the local transformation matrix of the defined instance.
+     *
+     * @param {number} index - The instance index.
+     * @param {Matrix4} matrix - The target object that is used to store the method's result.
+     * @return {Matrix4} A reference to the target matrix.
+     */
+    getMatrixAt(index, matrix) {
+      return matrix.fromArray(this.instanceMatrix.array, index * 16);
+    }
+    /**
+     * Gets the morph target weights of the defined instance.
+     *
+     * @param {number} index - The instance index.
+     * @param {Mesh} object - The target object that is used to store the method's result.
+     */
+    getMorphAt(index, object) {
+      const objectInfluences = object.morphTargetInfluences;
+      const array = this.morphTexture.source.data.data;
+      const len = objectInfluences.length + 1;
+      const dataIndex = index * len + 1;
+      for (let i = 0; i < objectInfluences.length; i++) {
+        objectInfluences[i] = array[dataIndex + i];
+      }
+    }
+    raycast(raycaster, intersects) {
+      const matrixWorld = this.matrixWorld;
+      const raycastTimes = this.count;
+      _mesh$1.geometry = this.geometry;
+      _mesh$1.material = this.material;
+      if (_mesh$1.material === void 0) return;
+      if (this.boundingSphere === null) this.computeBoundingSphere();
+      _sphere$4.copy(this.boundingSphere);
+      _sphere$4.applyMatrix4(matrixWorld);
+      if (raycaster.ray.intersectsSphere(_sphere$4) === false) return;
+      for (let instanceId = 0; instanceId < raycastTimes; instanceId++) {
+        this.getMatrixAt(instanceId, _instanceLocalMatrix);
+        _instanceWorldMatrix.multiplyMatrices(matrixWorld, _instanceLocalMatrix);
+        _mesh$1.matrixWorld = _instanceWorldMatrix;
+        _mesh$1.raycast(raycaster, _instanceIntersects);
+        for (let i = 0, l = _instanceIntersects.length; i < l; i++) {
+          const intersect = _instanceIntersects[i];
+          intersect.instanceId = instanceId;
+          intersect.object = this;
+          intersects.push(intersect);
+        }
+        _instanceIntersects.length = 0;
+      }
+    }
+    /**
+     * Sets the given color to the defined instance. Make sure you set the `needsUpdate` flag of
+     * {@link InstancedMesh#instanceColor} to `true` after updating all the colors.
+     *
+     * @param {number} index - The instance index.
+     * @param {Color} color - The instance color.
+     * @return {InstancedMesh} A reference to this instanced mesh.
+     */
+    setColorAt(index, color) {
+      if (this.instanceColor === null) {
+        this.instanceColor = new InstancedBufferAttribute(new Float32Array(this.instanceMatrix.count * 3).fill(1), 3);
+      }
+      color.toArray(this.instanceColor.array, index * 3);
+      return this;
+    }
+    /**
+     * Sets the given local transformation matrix to the defined instance. Make sure you set the `needsUpdate` flag of
+     * {@link InstancedMesh#instanceMatrix} to `true` after updating all the matrices.
+     *
+     * @param {number} index - The instance index.
+     * @param {Matrix4} matrix - The local transformation.
+     * @return {InstancedMesh} A reference to this instanced mesh.
+     */
+    setMatrixAt(index, matrix) {
+      matrix.toArray(this.instanceMatrix.array, index * 16);
+      return this;
+    }
+    /**
+     * Sets the morph target weights to the defined instance. Make sure you set the `needsUpdate` flag of
+     * {@link InstancedMesh#morphTexture} to `true` after updating all the influences.
+     *
+     * @param {number} index - The instance index.
+     * @param {Mesh} object -  A mesh which `morphTargetInfluences` property containing the morph target weights
+     * of a single instance.
+     * @return {InstancedMesh} A reference to this instanced mesh.
+     */
+    setMorphAt(index, object) {
+      const objectInfluences = object.morphTargetInfluences;
+      const len = objectInfluences.length + 1;
+      if (this.morphTexture === null) {
+        this.morphTexture = new DataTexture(new Float32Array(len * this.count), len, this.count, RedFormat, FloatType);
+      }
+      const array = this.morphTexture.source.data.data;
+      let morphInfluencesSum = 0;
+      for (let i = 0; i < objectInfluences.length; i++) {
+        morphInfluencesSum += objectInfluences[i];
+      }
+      const morphBaseInfluence = this.geometry.morphTargetsRelative ? 1 : 1 - morphInfluencesSum;
+      const dataIndex = len * index;
+      array[dataIndex] = morphBaseInfluence;
+      array.set(objectInfluences, dataIndex + 1);
+      return this;
+    }
+    updateMorphTargets() {
+    }
+    /**
+     * Frees the GPU-related resources allocated by this instance. Call this
+     * method whenever this instance is no longer used in your app.
+     */
+    dispose() {
+      super.dispose();
+      this.instanceMatrix.dispose();
+      if (this.instanceColor !== null) {
+        this.instanceColor.dispose();
+      }
+      if (this.morphTexture !== null) {
+        this.morphTexture.dispose();
+        this.morphTexture = null;
+      }
+    }
+  };
   var _sphere$3 = /* @__PURE__ */ new Sphere();
   var _defaultSpriteCenter = /* @__PURE__ */ new Vector2(0.5, 0.5);
   var _vector$6 = /* @__PURE__ */ new Vector3();
@@ -16696,63 +16936,6 @@
       if (this.view !== null) data.object.view = Object.assign({}, this.view);
       data.object.filmGauge = this.filmGauge;
       data.object.filmOffset = this.filmOffset;
-      return data;
-    }
-  };
-  var PointLightShadow = class extends LightShadow {
-    /**
-     * Constructs a new point light shadow.
-     */
-    constructor() {
-      super(new PerspectiveCamera(90, 1, 0.5, 500));
-      this.isPointLightShadow = true;
-    }
-  };
-  var PointLight = class extends Light {
-    /**
-     * Constructs a new point light.
-     *
-     * @param {(number|Color|string)} [color=0xffffff] - The light's color.
-     * @param {number} [intensity=1] - The light's strength/intensity measured in candela (cd).
-     * @param {number} [distance=0] - Maximum range of the light. `0` means no limit.
-     * @param {number} [decay=2] - The amount the light dims along the distance of the light.
-     */
-    constructor(color, intensity, distance = 0, decay = 2) {
-      super(color, intensity);
-      this.isPointLight = true;
-      this.type = "PointLight";
-      this.distance = distance;
-      this.decay = decay;
-      this.shadow = new PointLightShadow();
-    }
-    /**
-     * The light's power. Power is the luminous power of the light measured in lumens (lm).
-     * Changing the power will also change the light's intensity.
-     *
-     * @type {number}
-     */
-    get power() {
-      return this.intensity * 4 * Math.PI;
-    }
-    set power(power) {
-      this.intensity = power / (4 * Math.PI);
-    }
-    dispose() {
-      super.dispose();
-      this.shadow.dispose();
-    }
-    copy(source, recursive) {
-      super.copy(source, recursive);
-      this.distance = source.distance;
-      this.decay = source.decay;
-      this.shadow = source.shadow.clone();
-      return this;
-    }
-    toJSON(meta) {
-      const data = super.toJSON(meta);
-      data.object.distance = this.distance;
-      data.object.decay = this.decay;
-      data.object.shadow = this.shadow.toJSON();
       return data;
     }
   };
@@ -30666,7 +30849,1035 @@ void main() {
     };
   }
 
+  // src/world/space.ts
+  var ARENA_BOUNDS = {
+    halfX: 56,
+    halfZ: 34,
+    wallHeight: 8
+  };
+  var PLAYER_SPAWN = {
+    x: -28,
+    y: 4,
+    z: -22,
+    yaw: Math.PI * 0.5,
+    zoneGroupId: 0
+  };
+  var ZONE_NEIGHBORS = [
+    [0, 1, 6],
+    [0, 1, 2],
+    [1, 2, 3, 4],
+    [2, 3],
+    [2, 4, 5, 6],
+    [4, 5],
+    [4, 6, 0]
+  ];
+  var WALK_ZONES = [
+    // --- Zone 0: Start Room (Y = 4.0) + ㄱ-corridor East & South Ramp (4 -> 2) ---
+    {
+      id: "z0_start",
+      groupId: 0,
+      minX: -34,
+      maxX: -22,
+      minZ: -28,
+      maxZ: -16,
+      yStart: 4,
+      yEnd: 4,
+      slopeAxis: "none"
+    },
+    {
+      id: "z0_corr_e",
+      groupId: 0,
+      minX: -22.5,
+      maxX: -12,
+      minZ: -24,
+      maxZ: -20,
+      yStart: 4,
+      yEnd: 4,
+      slopeAxis: "none"
+    },
+    {
+      id: "z0_ramp_s",
+      groupId: 0,
+      minX: -16,
+      maxX: -12,
+      minZ: -20.5,
+      maxZ: -7.5,
+      yStart: 4,
+      yEnd: 2,
+      slopeAxis: "z"
+    },
+    // --- Zone 1: Room 1 (Y = 2.0) + ㄴ-corridor East & North Ramp (5 -> 2 along +Z) ---
+    {
+      id: "z1_room",
+      groupId: 1,
+      minX: -20,
+      maxX: -8,
+      minZ: -8,
+      maxZ: 8,
+      yStart: 2,
+      yEnd: 2,
+      slopeAxis: "none"
+    },
+    {
+      id: "z1_corr_e",
+      groupId: 1,
+      minX: -8.5,
+      maxX: 4,
+      minZ: 0,
+      maxZ: 4,
+      yStart: 2,
+      yEnd: 2,
+      slopeAxis: "none"
+    },
+    {
+      id: "z1_ramp_n",
+      groupId: 1,
+      minX: 0,
+      maxX: 4,
+      minZ: -13.5,
+      maxZ: 0.5,
+      yStart: 5,
+      yEnd: 2,
+      slopeAxis: "z"
+    },
+    // --- Zone 2: Top Inverted-U Overpass (Y = 5.0) ---
+    {
+      id: "z2_left",
+      groupId: 2,
+      minX: -2,
+      maxX: 6,
+      minZ: -28,
+      maxZ: -13,
+      yStart: 5,
+      yEnd: 5,
+      slopeAxis: "none"
+    },
+    {
+      id: "z2_top",
+      groupId: 2,
+      minX: -2,
+      maxX: 32,
+      minZ: -28,
+      maxZ: -20,
+      yStart: 5,
+      yEnd: 5,
+      slopeAxis: "none"
+    },
+    {
+      id: "z2_right",
+      groupId: 2,
+      minX: 24,
+      maxX: 32,
+      minZ: -28,
+      maxZ: -8,
+      yStart: 5,
+      yEnd: 5,
+      slopeAxis: "none"
+    },
+    // --- Zone 3: NE Sub Room A (Y = 6.0) ---
+    {
+      id: "z3_ramp_e",
+      groupId: 3,
+      minX: 26,
+      maxX: 46,
+      minZ: -9,
+      maxZ: -5,
+      yStart: 5,
+      yEnd: 6,
+      slopeAxis: "x"
+    },
+    {
+      id: "z3_corr_n",
+      groupId: 3,
+      minX: 42,
+      maxX: 46,
+      minZ: -14.5,
+      maxZ: -8,
+      yStart: 6,
+      yEnd: 6,
+      slopeAxis: "none"
+    },
+    {
+      id: "z3_room",
+      groupId: 3,
+      minX: 38,
+      maxX: 52,
+      minZ: -25,
+      maxZ: -14,
+      yStart: 6,
+      yEnd: 6,
+      slopeAxis: "none"
+    },
+    // --- Zone 4: Central South Plaza (Y = 1.0) + Zig-Zag Ramps (5 -> 3 -> 1) ---
+    {
+      id: "z4_ramp_s1",
+      groupId: 4,
+      minX: 24,
+      maxX: 28,
+      minZ: -8.5,
+      maxZ: 0.5,
+      yStart: 5,
+      yEnd: 3,
+      slopeAxis: "z"
+    },
+    {
+      id: "z4_bridge_w",
+      groupId: 4,
+      minX: 12,
+      maxX: 28,
+      minZ: 0,
+      maxZ: 4,
+      yStart: 3,
+      yEnd: 3,
+      slopeAxis: "none"
+    },
+    {
+      id: "z4_ramp_s2",
+      groupId: 4,
+      minX: 12,
+      maxX: 16,
+      minZ: 3.5,
+      maxZ: 16.5,
+      yStart: 3,
+      yEnd: 1,
+      slopeAxis: "z"
+    },
+    {
+      id: "z4_plaza",
+      groupId: 4,
+      minX: 4,
+      maxX: 22,
+      minZ: 16,
+      maxZ: 28,
+      yStart: 1,
+      yEnd: 1,
+      slopeAxis: "none"
+    },
+    // --- Zone 5: SE Sub Room B (Y = 1.0) ---
+    {
+      id: "z5_corr_e",
+      groupId: 5,
+      minX: 21.5,
+      maxX: 35.5,
+      minZ: 20,
+      maxZ: 24,
+      yStart: 1,
+      yEnd: 1,
+      slopeAxis: "none"
+    },
+    {
+      id: "z5_room",
+      groupId: 5,
+      minX: 35,
+      maxX: 49,
+      minZ: 15,
+      maxZ: 29,
+      yStart: 1,
+      yEnd: 1,
+      slopeAxis: "none"
+    },
+    // --- Zone 6: Boss Dome (Y = 0.0) + Long West Ramp (0 -> 1 along +X) ---
+    {
+      id: "z6_ramp_w",
+      groupId: 6,
+      minX: -22,
+      maxX: 4.5,
+      minZ: 20,
+      maxZ: 24,
+      yStart: 0,
+      yEnd: 1,
+      slopeAxis: "x"
+    },
+    {
+      id: "z6_boss_dome",
+      groupId: 6,
+      minX: -46,
+      maxX: -18,
+      minZ: 2,
+      maxZ: 30,
+      yStart: 0,
+      yEnd: 0,
+      slopeAxis: "none",
+      circleCx: -32,
+      circleCz: 16,
+      circleRadius: 14
+    }
+  ];
+  function isPointInsideZone(x, z, zDef) {
+    if (zDef.circleRadius !== void 0 && zDef.circleCx !== void 0 && zDef.circleCz !== void 0) {
+      const dx = x - zDef.circleCx;
+      const dz = z - zDef.circleCz;
+      return dx * dx + dz * dz <= zDef.circleRadius * zDef.circleRadius;
+    }
+    return x >= zDef.minX && x <= zDef.maxX && z >= zDef.minZ && z <= zDef.maxZ;
+  }
+  function evalZoneFloorY(x, z, zDef) {
+    if (zDef.slopeAxis === "none") return zDef.yStart;
+    if (zDef.slopeAxis === "x") {
+      const span2 = zDef.maxX - zDef.minX;
+      const t2 = span2 > 1e-5 ? Math.max(0, Math.min(1, (x - zDef.minX) / span2)) : 0;
+      return zDef.yStart + (zDef.yEnd - zDef.yStart) * t2;
+    }
+    const span = zDef.maxZ - zDef.minZ;
+    const t = span > 1e-5 ? Math.max(0, Math.min(1, (z - zDef.minZ) / span)) : 0;
+    return zDef.yStart + (zDef.yEnd - zDef.yStart) * t;
+  }
+  function findHighestZoneAt(x, z) {
+    let bestIdx = -1;
+    let bestY = -Infinity;
+    for (let i = 0; i < WALK_ZONES.length; i++) {
+      const zDef = WALK_ZONES[i];
+      if (isPointInsideZone(x, z, zDef)) {
+        const fy = evalZoneFloorY(x, z, zDef);
+        if (fy > bestY) {
+          bestY = fy;
+          bestIdx = i;
+        }
+      }
+    }
+    return bestIdx;
+  }
+  function sampleFloorY(x, z) {
+    const idx = findHighestZoneAt(x, z);
+    if (idx >= 0) {
+      return evalZoneFloorY(x, z, WALK_ZONES[idx]);
+    }
+    return -2;
+  }
+  function resolveMapPosition(prevX, prevZ, nextX, nextZ, _radius, out) {
+    let idx = findHighestZoneAt(nextX, nextZ);
+    if (idx >= 0) {
+      const zDef = WALK_ZONES[idx];
+      out.x = nextX;
+      out.z = nextZ;
+      out.floorY = evalZoneFloorY(nextX, nextZ, zDef);
+      out.groupId = zDef.groupId;
+      out.clampedX = false;
+      out.clampedZ = false;
+      return;
+    }
+    idx = findHighestZoneAt(nextX, prevZ);
+    if (idx >= 0) {
+      const zDef = WALK_ZONES[idx];
+      out.x = nextX;
+      out.z = prevZ;
+      out.floorY = evalZoneFloorY(nextX, prevZ, zDef);
+      out.groupId = zDef.groupId;
+      out.clampedX = false;
+      out.clampedZ = true;
+      return;
+    }
+    idx = findHighestZoneAt(prevX, nextZ);
+    if (idx >= 0) {
+      const zDef = WALK_ZONES[idx];
+      out.x = prevX;
+      out.z = nextZ;
+      out.floorY = evalZoneFloorY(prevX, nextZ, zDef);
+      out.groupId = zDef.groupId;
+      out.clampedX = true;
+      out.clampedZ = false;
+      return;
+    }
+    for (let i = 0; i < WALK_ZONES.length; i++) {
+      const zDef = WALK_ZONES[i];
+      if (zDef.circleRadius !== void 0 && zDef.circleCx !== void 0 && zDef.circleCz !== void 0 && isPointInsideZone(prevX, prevZ, zDef)) {
+        const dx = nextX - zDef.circleCx;
+        const dz = nextZ - zDef.circleCz;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 1e-4) {
+          const cx = zDef.circleCx + dx / dist * (zDef.circleRadius - 0.01);
+          const cz = zDef.circleCz + dz / dist * (zDef.circleRadius - 0.01);
+          out.x = cx;
+          out.z = cz;
+          out.floorY = zDef.yStart;
+          out.groupId = zDef.groupId;
+          out.clampedX = true;
+          out.clampedZ = true;
+          return;
+        }
+      }
+    }
+    idx = findHighestZoneAt(prevX, prevZ);
+    if (idx >= 0) {
+      const zDef = WALK_ZONES[idx];
+      out.x = prevX;
+      out.z = prevZ;
+      out.floorY = evalZoneFloorY(prevX, prevZ, zDef);
+      out.groupId = zDef.groupId;
+      out.clampedX = true;
+      out.clampedZ = true;
+      return;
+    }
+    let nearestX = PLAYER_SPAWN.x;
+    let nearestZ = PLAYER_SPAWN.z;
+    let nearestDistSq = Infinity;
+    let nearestIdx = 0;
+    for (let i = 0; i < WALK_ZONES.length; i++) {
+      const zDef = WALK_ZONES[i];
+      let cx;
+      let cz;
+      if (zDef.circleRadius !== void 0 && zDef.circleCx !== void 0 && zDef.circleCz !== void 0) {
+        const dx = nextX - zDef.circleCx;
+        const dz = nextZ - zDef.circleCz;
+        const dist = Math.hypot(dx, dz);
+        if (dist > zDef.circleRadius && dist > 1e-4) {
+          cx = zDef.circleCx + dx / dist * (zDef.circleRadius - 0.01);
+          cz = zDef.circleCz + dz / dist * (zDef.circleRadius - 0.01);
+        } else {
+          cx = nextX;
+          cz = nextZ;
+        }
+      } else {
+        cx = Math.max(zDef.minX, Math.min(zDef.maxX, nextX));
+        cz = Math.max(zDef.minZ, Math.min(zDef.maxZ, nextZ));
+      }
+      const ddx = nextX - cx;
+      const ddz = nextZ - cz;
+      const dSq = ddx * ddx + ddz * ddz;
+      if (dSq < nearestDistSq) {
+        nearestDistSq = dSq;
+        nearestX = cx;
+        nearestZ = cz;
+        nearestIdx = i;
+      }
+    }
+    const bestZone = WALK_ZONES[nearestIdx];
+    out.x = nearestX;
+    out.z = nearestZ;
+    out.floorY = evalZoneFloorY(nearestX, nearestZ, bestZone);
+    out.groupId = bestZone.groupId;
+    out.clampedX = true;
+    out.clampedZ = true;
+  }
+  function createSharedFloorTextures() {
+    const size = 256;
+    const colorCanvas = document.createElement("canvas");
+    colorCanvas.width = size;
+    colorCanvas.height = size;
+    const cCtx = colorCanvas.getContext("2d");
+    if (cCtx) {
+      cCtx.fillStyle = "#080c1b";
+      cCtx.fillRect(0, 0, size, size);
+      const grad = cCtx.createLinearGradient(0, 0, size, size);
+      grad.addColorStop(0, "rgba(22, 38, 72, 0.25)");
+      grad.addColorStop(1, "rgba(26, 20, 60, 0.22)");
+      cCtx.fillStyle = grad;
+      cCtx.fillRect(4, 4, size - 8, size - 8);
+      cCtx.strokeStyle = "rgba(42, 195, 240, 0.16)";
+      cCtx.lineWidth = 1.5;
+      cCtx.beginPath();
+      cCtx.moveTo(size * 0.5, 0);
+      cCtx.lineTo(size * 0.5, size);
+      cCtx.moveTo(0, size * 0.5);
+      cCtx.lineTo(size, size * 0.5);
+      cCtx.stroke();
+      cCtx.strokeStyle = "rgba(56, 228, 255, 0.42)";
+      cCtx.lineWidth = 3;
+      cCtx.strokeRect(1.5, 1.5, size - 3, size - 3);
+    }
+    const emCanvas = document.createElement("canvas");
+    emCanvas.width = size;
+    emCanvas.height = size;
+    const eCtx = emCanvas.getContext("2d");
+    if (eCtx) {
+      eCtx.fillStyle = "#000000";
+      eCtx.fillRect(0, 0, size, size);
+      eCtx.strokeStyle = "rgba(20, 224, 255, 0.44)";
+      eCtx.lineWidth = 2.5;
+      eCtx.strokeRect(1.25, 1.25, size - 2.5, size - 2.5);
+      eCtx.fillStyle = "rgba(165, 248, 255, 0.8)";
+      eCtx.fillRect(0, 0, 5, 5);
+      eCtx.fillRect(size - 5, 0, 5, 5);
+      eCtx.fillRect(0, size - 5, 5, 5);
+      eCtx.fillRect(size - 5, size - 5, 5, 5);
+    }
+    const colorMap = new CanvasTexture(colorCanvas);
+    colorMap.wrapS = RepeatWrapping;
+    colorMap.wrapT = RepeatWrapping;
+    colorMap.colorSpace = SRGBColorSpace;
+    colorMap.anisotropy = 4;
+    const emissiveMap = new CanvasTexture(emCanvas);
+    emissiveMap.wrapS = RepeatWrapping;
+    emissiveMap.wrapT = RepeatWrapping;
+    emissiveMap.colorSpace = SRGBColorSpace;
+    emissiveMap.anisotropy = 4;
+    return { colorMap, emissiveMap };
+  }
+  function collectExposedRailSegments(zDef, railsOut, postsOut) {
+    const segLen = 2;
+    const edgePad = 0.45;
+    const railHeight = 0.72;
+    if (zDef.circleRadius !== void 0 && zDef.circleCx !== void 0 && zDef.circleCz !== void 0) {
+      const segs = 36;
+      const r = zDef.circleRadius + edgePad;
+      const arcChord = 2 * Math.PI * r / segs;
+      for (let i = 0; i < segs; i++) {
+        const a = i / segs * Math.PI * 2;
+        const testX = zDef.circleCx + Math.cos(a) * (zDef.circleRadius + 0.9);
+        const testZ = zDef.circleCz + Math.sin(a) * (zDef.circleRadius + 0.9);
+        if (findHighestZoneAt(testX, testZ) >= 0) continue;
+        const px = zDef.circleCx + Math.cos(a) * r;
+        const pz = zDef.circleCz + Math.sin(a) * r;
+        railsOut.push({
+          px,
+          py: zDef.yStart + railHeight,
+          pz,
+          rx: 0,
+          ry: -a,
+          rz: 0,
+          sx: 0.08,
+          sy: 0.08,
+          sz: arcChord * 1.02
+        });
+        if (i % 2 === 0) {
+          postsOut.push({
+            px,
+            py: zDef.yStart + railHeight * 0.5,
+            pz,
+            rx: 0,
+            ry: -a,
+            rz: 0,
+            sx: 0.22,
+            sy: railHeight + 0.2,
+            sz: 0.22
+          });
+        }
+      }
+      return;
+    }
+    const w = zDef.maxX - zDef.minX;
+    const d = zDef.maxZ - zDef.minZ;
+    const xCount = Math.max(1, Math.round(w / segLen));
+    const dx = w / xCount;
+    for (let side = 0; side < 2; side++) {
+      const isMinZ = side === 0;
+      const edgeZ = isMinZ ? zDef.minZ : zDef.maxZ;
+      const outDir = isMinZ ? -1 : 1;
+      for (let i = 0; i < xCount; i++) {
+        const x0 = zDef.minX + i * dx;
+        const x1 = x0 + dx;
+        const mx = (x0 + x1) * 0.5;
+        if (findHighestZoneAt(mx, edgeZ + outDir * 0.85) >= 0) continue;
+        const y0 = evalZoneFloorY(x0, edgeZ, zDef);
+        const y1 = evalZoneFloorY(x1, edgeZ, zDef);
+        const my = (y0 + y1) * 0.5;
+        const slopeAngle = Math.atan2(y1 - y0, dx);
+        const runLen = Math.hypot(dx, y1 - y0);
+        railsOut.push({
+          px: mx,
+          py: my + railHeight,
+          pz: edgeZ + outDir * edgePad,
+          rx: 0,
+          ry: 0,
+          rz: slopeAngle,
+          sx: runLen + 0.06,
+          sy: 0.08,
+          sz: 0.08
+        });
+        if (i % 2 === 0 || i === xCount - 1) {
+          postsOut.push({
+            px: mx,
+            py: my + railHeight * 0.5,
+            pz: edgeZ + outDir * edgePad,
+            rx: 0,
+            ry: 0,
+            rz: 0,
+            sx: 0.18,
+            sy: railHeight + 0.18,
+            sz: 0.18
+          });
+        }
+      }
+    }
+    const zCount = Math.max(1, Math.round(d / segLen));
+    const dz = d / zCount;
+    for (let side = 0; side < 2; side++) {
+      const isMinX = side === 0;
+      const edgeX = isMinX ? zDef.minX : zDef.maxX;
+      const outDir = isMinX ? -1 : 1;
+      for (let i = 0; i < zCount; i++) {
+        const z0 = zDef.minZ + i * dz;
+        const z1 = z0 + dz;
+        const mz = (z0 + z1) * 0.5;
+        if (findHighestZoneAt(edgeX + outDir * 0.85, mz) >= 0) continue;
+        const y0 = evalZoneFloorY(edgeX, z0, zDef);
+        const y1 = evalZoneFloorY(edgeX, z1, zDef);
+        const my = (y0 + y1) * 0.5;
+        const slopeAngle = -Math.atan2(y1 - y0, dz);
+        const runLen = Math.hypot(dz, y1 - y0);
+        railsOut.push({
+          px: edgeX + outDir * edgePad,
+          py: my + railHeight,
+          pz: mz,
+          rx: slopeAngle,
+          ry: 0,
+          rz: 0,
+          sx: 0.08,
+          sy: 0.08,
+          sz: runLen + 0.06
+        });
+        if (i % 2 === 0 || i === zCount - 1) {
+          postsOut.push({
+            px: edgeX + outDir * edgePad,
+            py: my + railHeight * 0.5,
+            pz: mz,
+            rx: 0,
+            ry: 0,
+            rz: 0,
+            sx: 0.18,
+            sy: railHeight + 0.18,
+            sz: 0.18
+          });
+        }
+      }
+    }
+  }
+  function createNeonMapVisuals() {
+    const root = new Group();
+    root.name = "NeonRift7ZoneMap";
+    const disposableGeos = [];
+    const disposableMats = [];
+    const disposableTexs = [];
+    const trackGeo = (g) => {
+      disposableGeos.push(g);
+      return g;
+    };
+    const trackMat = (m) => {
+      disposableMats.push(m);
+      return m;
+    };
+    const hemiLight = new HemisphereLight(6129896, 722976, 1.25);
+    hemiLight.position.set(0, 30, 0);
+    root.add(hemiLight);
+    const dirLight = new DirectionalLight(14480639, 1.35);
+    dirLight.position.set(22, 36, 18);
+    root.add(dirLight);
+    const { colorMap, emissiveMap } = createSharedFloorTextures();
+    disposableTexs.push(colorMap, emissiveMap);
+    const sharedFloorMat = trackMat(
+      new MeshStandardMaterial({
+        map: colorMap,
+        emissive: new Color(55551),
+        emissiveMap,
+        emissiveIntensity: 0.65,
+        roughness: 0.3,
+        metalness: 0.58
+      })
+    );
+    const sharedPostMat = trackMat(
+      new MeshStandardMaterial({
+        color: 856875,
+        roughness: 0.45,
+        metalness: 0.72
+      })
+    );
+    const zoneRailColors = [
+      2290687,
+      // Zone 0: Start (cyan)
+      3718648,
+      // Zone 1: Room 1 (sky cyan)
+      11032055,
+      // Zone 2: Top Overpass (violet)
+      16007167,
+      // Zone 3: NE Sub Room A (magenta)
+      2290687,
+      // Zone 4: Central South Plaza (cyan)
+      3735452,
+      // Zone 5: SE Sub Room B (neon mint-cyan)
+      16722565
+      // Zone 6: Boss Dome (crimson-magenta)
+    ];
+    const unitBoxGeo = trackGeo(new BoxGeometry(1, 1, 1));
+    const dummy = new Object3D();
+    const zoneGroups = [];
+    for (let g = 0; g < 7; g++) {
+      const zg = new Group();
+      zg.name = `ZoneGroup_${g}`;
+      zoneGroups.push(zg);
+      root.add(zg);
+    }
+    for (let g = 0; g < 7; g++) {
+      const zg = zoneGroups[g];
+      const railInstances = [];
+      const postInstances = [];
+      const positions = [];
+      const normals = [];
+      const uvs = [];
+      const indices = [];
+      let vertOffset = 0;
+      const pushQuad = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, uSpan, vSpan) => {
+        positions.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+        normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+        uvs.push(0, 0, uSpan, 0, uSpan, vSpan, 0, vSpan);
+        indices.push(
+          vertOffset,
+          vertOffset + 1,
+          vertOffset + 2,
+          vertOffset,
+          vertOffset + 2,
+          vertOffset + 3
+        );
+        vertOffset += 4;
+      };
+      for (let i = 0; i < WALK_ZONES.length; i++) {
+        const zDef = WALK_ZONES[i];
+        if (zDef.groupId !== g) continue;
+        collectExposedRailSegments(zDef, railInstances, postInstances);
+        if (zDef.circleRadius !== void 0 && zDef.circleCx !== void 0 && zDef.circleCz !== void 0) {
+          const domeGeo = trackGeo(
+            new CylinderGeometry(
+              zDef.circleRadius + 0.5,
+              zDef.circleRadius + 0.9,
+              0.8,
+              48
+            )
+          );
+          const posAttr = domeGeo.getAttribute("position");
+          const uvAttr = domeGeo.getAttribute("uv");
+          for (let vi = 0; vi < posAttr.count; vi++) {
+            uvAttr.setXY(vi, posAttr.getX(vi) * 0.25, posAttr.getZ(vi) * 0.25);
+          }
+          const domeMesh = new Mesh(domeGeo, sharedFloorMat);
+          domeMesh.position.set(zDef.circleCx, zDef.yStart - 0.4, zDef.circleCz);
+          zg.add(domeMesh);
+          const bossRingGeo = trackGeo(
+            new RingGeometry(zDef.circleRadius - 0.35, zDef.circleRadius + 0.2, 64)
+          );
+          const bossRingMat = trackMat(
+            new MeshBasicMaterial({
+              color: 16722565,
+              side: DoubleSide
+            })
+          );
+          const bossRing = new Mesh(bossRingGeo, bossRingMat);
+          bossRing.rotation.x = -Math.PI * 0.5;
+          bossRing.position.set(zDef.circleCx, zDef.yStart + 0.03, zDef.circleCz);
+          zg.add(bossRing);
+          const innerRingGeo = trackGeo(new RingGeometry(6.6, 6.85, 48));
+          const innerRingMat = trackMat(
+            new MeshBasicMaterial({
+              color: 2290687,
+              transparent: true,
+              opacity: 0.55,
+              blending: AdditiveBlending,
+              depthWrite: false,
+              side: DoubleSide
+            })
+          );
+          const innerRing = new Mesh(innerRingGeo, innerRingMat);
+          innerRing.rotation.x = -Math.PI * 0.5;
+          innerRing.position.set(zDef.circleCx, zDef.yStart + 0.025, zDef.circleCz);
+          zg.add(innerRing);
+          continue;
+        }
+        const pad = 0.45;
+        const x0 = zDef.minX - pad;
+        const x1 = zDef.maxX + pad;
+        const z0 = zDef.minZ - pad;
+        const z1 = zDef.maxZ + pad;
+        const y00 = evalZoneFloorY(zDef.minX, zDef.minZ, zDef);
+        const y10 = evalZoneFloorY(zDef.maxX, zDef.minZ, zDef);
+        const y11 = evalZoneFloorY(zDef.maxX, zDef.maxZ, zDef);
+        const y01 = evalZoneFloorY(zDef.minX, zDef.maxZ, zDef);
+        const ux = x1 - x0;
+        const uy = y10 - y00;
+        const vz = z1 - z0;
+        const vy = y01 - y00;
+        let nx = -uy * vz;
+        let ny = ux * vz;
+        let nz = -ux * vy;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen;
+        ny /= nLen;
+        nz /= nLen;
+        const uSpan = (x1 - x0) * 0.25;
+        const vSpan = (z1 - z0) * 0.25;
+        const bias = g * 2e-3;
+        const thick = 0.55;
+        pushQuad(
+          x0,
+          y01 + bias,
+          z1,
+          x1,
+          y11 + bias,
+          z1,
+          x1,
+          y10 + bias,
+          z0,
+          x0,
+          y00 + bias,
+          z0,
+          nx,
+          ny,
+          nz,
+          uSpan,
+          vSpan
+        );
+        pushQuad(
+          x0,
+          y01 - thick,
+          z1,
+          x1,
+          y11 - thick,
+          z1,
+          x1,
+          y11 + bias,
+          z1,
+          x0,
+          y01 + bias,
+          z1,
+          0,
+          0,
+          1,
+          uSpan,
+          0.2
+        );
+        pushQuad(
+          x1,
+          y10 - thick,
+          z0,
+          x0,
+          y00 - thick,
+          z0,
+          x0,
+          y00 + bias,
+          z0,
+          x1,
+          y10 + bias,
+          z0,
+          0,
+          0,
+          -1,
+          uSpan,
+          0.2
+        );
+        pushQuad(
+          x0,
+          y00 - thick,
+          z0,
+          x0,
+          y01 - thick,
+          z1,
+          x0,
+          y01 + bias,
+          z1,
+          x0,
+          y00 + bias,
+          z0,
+          -1,
+          0,
+          0,
+          vSpan,
+          0.2
+        );
+        pushQuad(
+          x1,
+          y11 - thick,
+          z1,
+          x1,
+          y10 - thick,
+          z0,
+          x1,
+          y10 + bias,
+          z0,
+          x1,
+          y11 + bias,
+          z1,
+          1,
+          0,
+          0,
+          vSpan,
+          0.2
+        );
+        const avgY = (y00 + y11) * 0.5;
+        if (avgY >= 1.5 && zDef.slopeAxis === "none") {
+          const pillarH = avgY + 6.5;
+          const cx = (zDef.minX + zDef.maxX) * 0.5;
+          const cz = (zDef.minZ + zDef.maxZ) * 0.5;
+          postInstances.push({
+            px: cx,
+            py: avgY - 0.55 - pillarH * 0.5,
+            pz: cz,
+            rx: 0,
+            ry: 0,
+            rz: 0,
+            sx: Math.min(2.2, (zDef.maxX - zDef.minX) * 0.24),
+            sy: pillarH,
+            sz: Math.min(2.2, (zDef.maxZ - zDef.minZ) * 0.24)
+          });
+        }
+      }
+      if (positions.length > 0) {
+        const mergedGeo = trackGeo(new BufferGeometry());
+        mergedGeo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+        mergedGeo.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+        mergedGeo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+        mergedGeo.setIndex(indices);
+        const floorMesh = new Mesh(mergedGeo, sharedFloorMat);
+        zg.add(floorMesh);
+      }
+      if (railInstances.length > 0) {
+        const railMat = trackMat(new MeshBasicMaterial({ color: zoneRailColors[g] }));
+        const railInst = new InstancedMesh(unitBoxGeo, railMat, railInstances.length);
+        for (let i = 0; i < railInstances.length; i++) {
+          const r = railInstances[i];
+          dummy.position.set(r.px, r.py, r.pz);
+          dummy.rotation.set(r.rx, r.ry, r.rz);
+          dummy.scale.set(r.sx, r.sy, r.sz);
+          dummy.updateMatrix();
+          railInst.setMatrixAt(i, dummy.matrix);
+        }
+        railInst.instanceMatrix.needsUpdate = true;
+        zg.add(railInst);
+      }
+      if (postInstances.length > 0) {
+        const postInst = new InstancedMesh(unitBoxGeo, sharedPostMat, postInstances.length);
+        for (let i = 0; i < postInstances.length; i++) {
+          const p = postInstances[i];
+          dummy.position.set(p.px, p.py, p.pz);
+          dummy.rotation.set(p.rx, p.ry, p.rz);
+          dummy.scale.set(p.sx, p.sy, p.sz);
+          dummy.updateMatrix();
+          postInst.setMatrixAt(i, dummy.matrix);
+        }
+        postInst.instanceMatrix.needsUpdate = true;
+        zg.add(postInst);
+      }
+    }
+    const spawnRingGeo = trackGeo(new RingGeometry(2.4, 2.75, 48));
+    const spawnRingMat = trackMat(
+      new MeshBasicMaterial({
+        color: 2290687,
+        side: DoubleSide
+      })
+    );
+    const spawnRing = new Mesh(spawnRingGeo, spawnRingMat);
+    spawnRing.rotation.x = -Math.PI * 0.5;
+    spawnRing.position.set(PLAYER_SPAWN.x, PLAYER_SPAWN.y + 0.025, PLAYER_SPAWN.z);
+    zoneGroups[0].add(spawnRing);
+    const skyGroup = new Group();
+    skyGroup.name = "SharedSkyHorizon";
+    root.add(skyGroup);
+    const bossSkyRing1Geo = trackGeo(new TorusGeometry(15.5, 0.28, 10, 72));
+    const bossSkyRing1Mat = trackMat(new MeshBasicMaterial({ color: 15223029 }));
+    const bossSkyRing1 = new Mesh(bossSkyRing1Geo, bossSkyRing1Mat);
+    bossSkyRing1.position.set(-32, 18.5, 16);
+    bossSkyRing1.rotation.set(Math.PI * 0.5 + 0.24, 0.16, -0.18);
+    skyGroup.add(bossSkyRing1);
+    const bossSkyRing2Geo = trackGeo(new TorusGeometry(10.5, 0.2, 8, 64));
+    const bossSkyRing2Mat = trackMat(new MeshBasicMaterial({ color: 2290687 }));
+    const bossSkyRing2 = new Mesh(bossSkyRing2Geo, bossSkyRing2Mat);
+    bossSkyRing2.position.set(-32, 20.2, 16);
+    bossSkyRing2.rotation.set(Math.PI * 0.5 - 0.3, -0.22, 0.24);
+    skyGroup.add(bossSkyRing2);
+    const monolithCount = 16;
+    const monolithMat = trackMat(
+      new MeshStandardMaterial({
+        color: 461339,
+        roughness: 0.78,
+        metalness: 0.25
+      })
+    );
+    const monolithInst = new InstancedMesh(unitBoxGeo, monolithMat, monolithCount);
+    for (let i = 0; i < monolithCount; i++) {
+      const a = i / monolithCount * Math.PI * 2 + 0.18;
+      const radX = 68 + i * 29 % 24;
+      const radZ = 48 + i * 37 % 22;
+      const h = 24 + i * 43 % 28;
+      const w = 6 + i * 17 % 6;
+      dummy.position.set(Math.cos(a) * radX, h * 0.5 - 8, Math.sin(a) * radZ);
+      dummy.rotation.set((i % 3 - 1) * 0.04, a, ((i + 1) % 3 - 1) * 0.04);
+      dummy.scale.set(w, h, w * 0.9);
+      dummy.updateMatrix();
+      monolithInst.setMatrixAt(i, dummy.matrix);
+    }
+    monolithInst.instanceMatrix.needsUpdate = true;
+    skyGroup.add(monolithInst);
+    const shardCount = 20;
+    const shardGeo = trackGeo(new OctahedronGeometry(1, 0));
+    const shardMat = trackMat(
+      new MeshBasicMaterial({
+        color: 3729663,
+        transparent: true,
+        opacity: 0.78
+      })
+    );
+    const shardInst = new InstancedMesh(shardGeo, shardMat, shardCount);
+    const colorCyan = new Color(2290687);
+    const colorMag = new Color(15223029);
+    const colorViolet = new Color(11032055);
+    for (let i = 0; i < shardCount; i++) {
+      const a = i / shardCount * Math.PI * 2 + 0.31;
+      const radX = 52 + i * 41 % 26;
+      const radZ = 36 + i * 23 % 22;
+      const y = 10 + i * 31 % 18;
+      const s = 0.7 + i * 19 % 10 * 0.12;
+      dummy.position.set(Math.cos(a) * radX, y, Math.sin(a) * radZ);
+      dummy.rotation.set(i * 0.5, i * 0.9, i * 0.3);
+      dummy.scale.set(s * 0.5, s * 1.9, s * 0.5);
+      dummy.updateMatrix();
+      shardInst.setMatrixAt(i, dummy.matrix);
+      shardInst.setColorAt(i, i % 3 === 0 ? colorCyan : i % 3 === 1 ? colorMag : colorViolet);
+    }
+    shardInst.instanceMatrix.needsUpdate = true;
+    if (shardInst.instanceColor) shardInst.instanceColor.needsUpdate = true;
+    skyGroup.add(shardInst);
+    const abyssGeo = trackGeo(new PlaneGeometry(280, 220));
+    const abyssMat = trackMat(
+      new MeshBasicMaterial({
+        color: 263698,
+        depthWrite: false
+      })
+    );
+    const abyssMesh = new Mesh(abyssGeo, abyssMat);
+    abyssMesh.rotation.x = -Math.PI * 0.5;
+    abyssMesh.position.y = -6.5;
+    skyGroup.add(abyssMesh);
+    let lastActiveZoneId = -1;
+    function updateVisibleZones(activeZoneId) {
+      const clamped = Math.max(0, Math.min(zoneGroups.length - 1, activeZoneId));
+      if (clamped === lastActiveZoneId) return;
+      lastActiveZoneId = clamped;
+      const visibleSet = ZONE_NEIGHBORS[clamped];
+      for (let g = 0; g < zoneGroups.length; g++) {
+        let show = false;
+        for (let j = 0; j < visibleSet.length; j++) {
+          if (visibleSet[j] === g) {
+            show = true;
+            break;
+          }
+        }
+        zoneGroups[g].visible = show;
+      }
+    }
+    updateVisibleZones(PLAYER_SPAWN.zoneGroupId);
+    function dispose() {
+      for (let i = 0; i < disposableGeos.length; i++) {
+        disposableGeos[i].dispose();
+      }
+      for (let i = 0; i < disposableMats.length; i++) {
+        disposableMats[i].dispose();
+      }
+      for (let i = 0; i < disposableTexs.length; i++) {
+        disposableTexs[i].dispose();
+      }
+    }
+    return {
+      root,
+      updateVisibleZones,
+      dispose
+    };
+  }
+
   // src/entities/player.ts
+  var mapOut = {
+    x: 0,
+    z: 0,
+    floorY: 0,
+    groupId: 0,
+    clampedX: false,
+    clampedZ: false
+  };
   var PLAYER_CUBE_SIZE = 1;
   var MOVE_SPEED = 7.5;
   var SPRINT_SPEED = 12.6;
@@ -30699,22 +31910,24 @@ void main() {
   }
   function createPlayer3DState() {
     return {
-      x: 0,
-      y: 0,
-      z: 0,
-      prevX: 0,
-      prevY: 0,
-      prevZ: 0,
+      x: PLAYER_SPAWN.x,
+      y: PLAYER_SPAWN.y,
+      z: PLAYER_SPAWN.z,
+      prevX: PLAYER_SPAWN.x,
+      prevY: PLAYER_SPAWN.y,
+      prevZ: PLAYER_SPAWN.z,
+      groundY: PLAYER_SPAWN.y,
+      zoneGroupId: PLAYER_SPAWN.zoneGroupId,
       vx: 0,
       vy: 0,
       vz: 0,
-      yaw: Math.PI,
-      prevYaw: Math.PI,
+      yaw: PLAYER_SPAWN.yaw,
+      prevYaw: PLAYER_SPAWN.yaw,
       cubeSize: PLAYER_CUBE_SIZE,
       dashTimer: 0,
       dashCooldown: 0,
-      dashDirX: 0,
-      dashDirZ: -1,
+      dashDirX: Math.sin(PLAYER_SPAWN.yaw),
+      dashDirZ: Math.cos(PLAYER_SPAWN.yaw),
       dashSeq: 0,
       isSprinting: false,
       attackTimer: 0,
@@ -30724,9 +31937,9 @@ void main() {
       comboStep: 0,
       comboResetTimer: 0,
       attackBufferTimer: 0,
-      slashYaw: Math.PI,
-      slashOriginX: 0,
-      slashOriginZ: 0,
+      slashYaw: PLAYER_SPAWN.yaw,
+      slashOriginX: PLAYER_SPAWN.x,
+      slashOriginZ: PLAYER_SPAWN.z,
       attackIsCounter: false,
       hasAttackTarget: false,
       attackTargetX: 0,
@@ -30742,8 +31955,8 @@ void main() {
       skillDuration: 0,
       skillHitSeq: 0,
       skillHitKind: "none",
-      shockwaveX: 0,
-      shockwaveZ: 0,
+      shockwaveX: PLAYER_SPAWN.x,
+      shockwaveZ: PLAYER_SPAWN.z,
       shockwaveTimer: 0,
       shockwaveSeq: 0,
       invulnTimer: 0,
@@ -30751,7 +31964,7 @@ void main() {
       dodgeCounterTimer: 0
     };
   }
-  function stepPlayer3D(p, input, bounds, dt, target, cameraYaw = Math.PI) {
+  function stepPlayer3D(p, input, _bounds, dt, target, cameraYaw = Math.PI) {
     p.prevX = p.x;
     p.prevY = p.y;
     p.prevZ = p.z;
@@ -30842,7 +32055,7 @@ void main() {
           p.vx *= damp;
           p.vz *= damp;
         }
-        p.y = Math.max(0, p.y + p.vy * dt);
+        p.y = Math.max(p.groundY, p.y + p.vy * dt);
         p.vy = Math.max(0, p.vy - 10 * dt);
         if (p.skillTimer <= 0) {
           const isEnh = p.skillType === "enhanced";
@@ -30874,7 +32087,7 @@ void main() {
       } else if (p.skillPhase === "jump") {
         p.skillTimer = Math.max(0, p.skillTimer - dt);
         p.vy -= 24 * dt;
-        p.y = Math.max(0, p.y + p.vy * dt);
+        p.y = Math.max(p.groundY, p.y + p.vy * dt);
         if (target && target.active) {
           const dT = Math.hypot(target.x - p.x, target.z - p.z);
           if (dT <= 1.35) {
@@ -30961,8 +32174,8 @@ void main() {
         p.vz = 0;
         p.vy = -25;
         p.y += p.vy * dt;
-        if (p.y <= 0 || p.skillTimer <= 0) {
-          p.y = 0;
+        if (p.y <= p.groundY || p.skillTimer <= 0) {
+          p.y = p.groundY;
           p.vy = 0;
           p.skillPhase = "shockwave";
           p.skillDuration = 0.24;
@@ -30980,11 +32193,11 @@ void main() {
         const damp = Math.max(0, 1 - 10 * dt);
         p.vx *= damp;
         p.vz *= damp;
-        if (p.y > 0 || p.vy !== 0) {
+        if (p.y > p.groundY || p.vy !== 0) {
           p.vy -= 34 * dt;
           p.y += p.vy * dt;
-          if (p.y <= 0) {
-            p.y = 0;
+          if (p.y <= p.groundY) {
+            p.y = p.groundY;
             p.vy = 0;
           }
         }
@@ -30995,34 +32208,25 @@ void main() {
           p.hasAttackTarget = false;
         }
       }
-      p.x += p.vx * dt;
-      p.z += p.vz * dt;
-      const halfCube2 = p.cubeSize * 0.5;
-      const limitX2 = bounds.halfX - halfCube2;
-      const limitZ2 = bounds.halfZ - halfCube2;
-      if (p.x <= -limitX2) {
-        p.x = -limitX2;
-        if (p.vx < 0) p.vx = 0;
-      } else if (p.x >= limitX2) {
-        p.x = limitX2;
-        if (p.vx > 0) p.vx = 0;
-      }
-      if (p.z <= -limitZ2) {
-        p.z = -limitZ2;
-        if (p.vz < 0) p.vz = 0;
-      } else if (p.z >= limitZ2) {
-        p.z = limitZ2;
-        if (p.vz > 0) p.vz = 0;
+      resolveMapPosition(
+        p.prevX,
+        p.prevZ,
+        p.x + p.vx * dt,
+        p.z + p.vz * dt,
+        p.cubeSize * 0.5,
+        mapOut
+      );
+      p.x = mapOut.x;
+      p.z = mapOut.z;
+      p.groundY = mapOut.floorY;
+      p.zoneGroupId = mapOut.groupId;
+      if (mapOut.clampedX) p.vx = 0;
+      if (mapOut.clampedZ) p.vz = 0;
+      if (p.y < p.groundY) {
+        p.y = p.groundY;
+        if (p.vy < 0) p.vy = 0;
       }
       return;
-    }
-    if (p.y > 0 || p.vy !== 0) {
-      p.vy -= 36 * dt;
-      p.y += p.vy * dt;
-      if (p.y <= 0) {
-        p.y = 0;
-        p.vy = 0;
-      }
     }
     if (input.attackPressed) {
       p.attackBufferTimer = ATTACK_BUFFER_TIME;
@@ -31215,24 +32419,30 @@ void main() {
         p.vz *= ratio;
       }
     }
-    p.x += p.vx * dt;
-    p.z += p.vz * dt;
-    const halfCube = p.cubeSize * 0.5;
-    const limitX = bounds.halfX - halfCube;
-    const limitZ = bounds.halfZ - halfCube;
-    if (p.x <= -limitX) {
-      p.x = -limitX;
-      if (p.vx < 0) p.vx = 0;
-    } else if (p.x >= limitX) {
-      p.x = limitX;
-      if (p.vx > 0) p.vx = 0;
-    }
-    if (p.z <= -limitZ) {
-      p.z = -limitZ;
-      if (p.vz < 0) p.vz = 0;
-    } else if (p.z >= limitZ) {
-      p.z = limitZ;
-      if (p.vz > 0) p.vz = 0;
+    resolveMapPosition(
+      p.prevX,
+      p.prevZ,
+      p.x + p.vx * dt,
+      p.z + p.vz * dt,
+      p.cubeSize * 0.5,
+      mapOut
+    );
+    p.x = mapOut.x;
+    p.z = mapOut.z;
+    p.groundY = mapOut.floorY;
+    p.zoneGroupId = mapOut.groupId;
+    if (mapOut.clampedX) p.vx = 0;
+    if (mapOut.clampedZ) p.vz = 0;
+    if (p.y <= p.groundY + 0.35 && p.vy <= 0) {
+      p.y = p.groundY;
+      p.vy = 0;
+    } else {
+      p.vy -= 36 * dt;
+      p.y += p.vy * dt;
+      if (p.y <= p.groundY) {
+        p.y = p.groundY;
+        p.vy = 0;
+      }
     }
     if (!hasMoveInput && p.dashTimer <= 0 && Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
       p.vx = 0;
@@ -31240,7 +32450,7 @@ void main() {
     }
   }
   function isPlayer3DSettled(p) {
-    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === 0 && p.prevY === 0 && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
+    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === p.groundY && p.prevY === p.y && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
   }
   function createCrescentArcGeometry(innerRadius, outerRadius, arcAngle, segments) {
     const vertexCount = (segments + 1) * 2;
@@ -31494,10 +32704,11 @@ void main() {
       const iYaw = p.prevYaw + wrapAngle2(p.yaw - p.prevYaw) * alpha;
       cubeMesh.position.set(ix, iy + halfCube, iz);
       cubeMesh.rotation.set(0, iYaw, 0);
-      glowDisc.position.set(ix, 0.018, iz);
-      const heightScale = Math.max(0.45, 1 - iy * 0.14);
+      const heightAboveFloor = Math.max(0, iy - p.groundY);
+      glowDisc.position.set(ix, p.groundY + 0.02, iz);
+      const heightScale = Math.max(0.45, 1 - heightAboveFloor * 0.14);
       glowDisc.scale.setScalar(heightScale);
-      glowDiscMat.opacity = Math.max(0.2, 0.82 - iy * 0.18);
+      glowDiscMat.opacity = Math.max(0.2, 0.82 - heightAboveFloor * 0.18);
       if (p.hitFlashTimer > 0) {
         const flashT = Math.min(1, p.hitFlashTimer / 0.2);
         cubeMat.emissive.copy(hitEmissiveColor);
@@ -31530,7 +32741,7 @@ void main() {
         dashRing.scale.set(ringScale, ringScale, 1);
         dashRing.position.set(
           ix - p.dashDirX * dashProgress * 0.45,
-          0.032,
+          p.groundY + 0.032,
           iz - p.dashDirZ * dashProgress * 0.45
         );
         dashRingMat.opacity = (1 - dashProgress) * 0.82;
@@ -31551,7 +32762,12 @@ void main() {
         const easeOut = 1 - Math.pow(1 - swNorm, 3);
         const fade = Math.pow(Math.max(0, 1 - swNorm), 1.4);
         shockwaveGroup.visible = true;
-        shockwaveGroup.position.set(p.shockwaveX, 0, p.shockwaveZ);
+        const swFloorY = sampleFloorY(p.shockwaveX, p.shockwaveZ);
+        shockwaveGroup.position.set(
+          p.shockwaveX,
+          (swFloorY > -1.5 ? swFloorY : p.groundY) + 0.03,
+          p.shockwaveZ
+        );
         const outerScale = 0.65 + easeOut * 5.6;
         swOuterRing.scale.set(outerScale, outerScale, 1);
         swOuterRingMat.opacity = 0.94 * fade;
@@ -31739,785 +32955,12 @@ void main() {
     };
   }
 
-  // src/world/space.ts
-  var ARENA_BOUNDS = {
-    halfX: 24,
-    halfZ: 18,
-    wallHeight: 6.5
-  };
-  var RUIN_TOWERS = [
-    // North (-Z) skyline
-    { x: -42, z: -34, w: 6.2, h: 24, d: 5.8, tiltX: 0.04, tiltZ: -0.05, rotY: 0.14, accent: "cyan" },
-    { x: -30, z: -40, w: 7.4, h: 32, d: 6.6, tiltX: -0.03, tiltZ: 0.02, rotY: -0.08, accent: "none" },
-    { x: -18, z: -36, w: 5.8, h: 28, d: 5.4, tiltX: 0.06, tiltZ: 0.04, rotY: 0.22, accent: "magenta" },
-    { x: -5, z: -44, w: 8.6, h: 38, d: 7.2, tiltX: -0.02, tiltZ: -0.03, rotY: 0.05, accent: "cyan" },
-    { x: 10, z: -38, w: 6.4, h: 29, d: 6, tiltX: 0.05, tiltZ: -0.04, rotY: -0.18, accent: "violet" },
-    { x: 23, z: -42, w: 7.8, h: 35, d: 6.8, tiltX: -0.04, tiltZ: 0.05, rotY: 0.12, accent: "magenta" },
-    { x: 38, z: -34, w: 6, h: 23, d: 5.6, tiltX: 0.03, tiltZ: 0.06, rotY: -0.25, accent: "cyan" },
-    // South (+Z) skyline
-    { x: -40, z: 34, w: 6.4, h: 22, d: 6, tiltX: -0.05, tiltZ: -0.03, rotY: -0.2, accent: "magenta" },
-    { x: -24, z: 40, w: 7.2, h: 30, d: 6.4, tiltX: 0.04, tiltZ: 0.04, rotY: 0.16, accent: "none" },
-    { x: -8, z: 38, w: 6, h: 26, d: 5.8, tiltX: -0.06, tiltZ: -0.02, rotY: -0.1, accent: "cyan" },
-    { x: 9, z: 43, w: 8, h: 34, d: 7, tiltX: 0.03, tiltZ: -0.05, rotY: 0.24, accent: "violet" },
-    { x: 25, z: 38, w: 6.6, h: 27, d: 6.2, tiltX: -0.04, tiltZ: 0.03, rotY: -0.15, accent: "magenta" },
-    { x: 42, z: 32, w: 5.8, h: 21, d: 5.4, tiltX: 0.05, tiltZ: 0.05, rotY: 0.3, accent: "cyan" },
-    // West (-X) skyline
-    { x: -44, z: -18, w: 6.8, h: 27, d: 6.4, tiltX: -0.03, tiltZ: 0.06, rotY: 0.18, accent: "violet" },
-    { x: -48, z: -2, w: 8.2, h: 36, d: 7.4, tiltX: 0.02, tiltZ: -0.04, rotY: -0.06, accent: "cyan" },
-    { x: -42, z: 15, w: 6.2, h: 25, d: 6, tiltX: 0.05, tiltZ: 0.05, rotY: 0.28, accent: "magenta" },
-    // East (+X) skyline
-    { x: 44, z: -16, w: 6.6, h: 29, d: 6.2, tiltX: 0.04, tiltZ: -0.05, rotY: -0.22, accent: "magenta" },
-    { x: 48, z: 2, w: 8.4, h: 35, d: 7.2, tiltX: -0.03, tiltZ: 0.04, rotY: 0.11, accent: "cyan" },
-    { x: 42, z: 18, w: 6, h: 24, d: 5.8, tiltX: -0.05, tiltZ: -0.04, rotY: -0.16, accent: "violet" }
-  ];
-  var FRACTURED_HIGHWAYS = [
-    { x: -33, y: 7.5, z: -26, len: 18, w: 5.2, rotY: 0.42, tiltX: 0.12, tiltZ: -0.08 },
-    { x: 34, y: 9.2, z: -25, len: 16, w: 5, rotY: -0.52, tiltX: -0.1, tiltZ: 0.11 },
-    { x: -34, y: 6.8, z: 25, len: 17, w: 5.2, rotY: -0.38, tiltX: -0.14, tiltZ: -0.06 },
-    { x: 35, y: 8.4, z: 26, len: 19, w: 5.4, rotY: 0.48, tiltX: 0.09, tiltZ: 0.12 }
-  ];
-  var NEON_BILLBOARDS = [
-    { x: -29, y: 12.5, z: -22, w: 8.5, h: 4.2, rotY: 0.62, tiltZ: -0.16, primaryHex: 2290687, secondaryHex: 14239471 },
-    { x: 28, y: 14, z: -23, w: 9.2, h: 4.5, rotY: -0.58, tiltZ: 0.14, primaryHex: 16007167, secondaryHex: 3718648 },
-    { x: -31, y: 11.2, z: 21, w: 8, h: 4, rotY: 2.45, tiltZ: 0.18, primaryHex: 11032055, secondaryHex: 2290687 },
-    { x: 30, y: 13.2, z: 22, w: 8.8, h: 4.2, rotY: -2.42, tiltZ: -0.15, primaryHex: 2290687, secondaryHex: 16722565 },
-    { x: 0, y: 15.8, z: -31, w: 11.5, h: 4.8, rotY: 0.04, tiltZ: -0.09, primaryHex: 3733759, secondaryHex: 15223029 },
-    { x: 0, y: 14.8, z: 31, w: 10.5, h: 4.4, rotY: Math.PI - 0.05, tiltZ: 0.11, primaryHex: 15223029, secondaryHex: 2290687 }
-  ];
-  function createPlazaFloorTextures(repeatX, repeatZ) {
-    const size = 512;
-    const colorCanvas = document.createElement("canvas");
-    colorCanvas.width = size;
-    colorCanvas.height = size;
-    const cCtx = colorCanvas.getContext("2d");
-    if (cCtx) {
-      cCtx.fillStyle = "#070b18";
-      cCtx.fillRect(0, 0, size, size);
-      const slabGrad = cCtx.createLinearGradient(0, 0, size, size);
-      slabGrad.addColorStop(0, "rgba(22, 36, 68, 0.24)");
-      slabGrad.addColorStop(0.5, "rgba(9, 14, 32, 0.08)");
-      slabGrad.addColorStop(1, "rgba(26, 22, 62, 0.22)");
-      cCtx.fillStyle = slabGrad;
-      cCtx.fillRect(6, 6, size - 12, size - 12);
-      cCtx.strokeStyle = "rgba(42, 160, 225, 0.09)";
-      cCtx.lineWidth = 1.5;
-      for (let i = 1; i < 4; i++) {
-        if (i === 2) continue;
-        const p = size * i / 4;
-        cCtx.beginPath();
-        cCtx.moveTo(p, 0);
-        cCtx.lineTo(p, size);
-        cCtx.moveTo(0, p);
-        cCtx.lineTo(size, p);
-        cCtx.stroke();
-      }
-      cCtx.strokeStyle = "rgba(40, 200, 245, 0.18)";
-      cCtx.lineWidth = 2;
-      cCtx.beginPath();
-      cCtx.moveTo(size * 0.5, 0);
-      cCtx.lineTo(size * 0.5, size);
-      cCtx.moveTo(0, size * 0.5);
-      cCtx.lineTo(size, size * 0.5);
-      cCtx.stroke();
-      cCtx.strokeStyle = "rgba(56, 226, 255, 0.42)";
-      cCtx.lineWidth = 4;
-      cCtx.strokeRect(2, 2, size - 4, size - 4);
-    }
-    const emCanvas = document.createElement("canvas");
-    emCanvas.width = size;
-    emCanvas.height = size;
-    const eCtx = emCanvas.getContext("2d");
-    if (eCtx) {
-      eCtx.fillStyle = "#000000";
-      eCtx.fillRect(0, 0, size, size);
-      eCtx.strokeStyle = "rgba(0, 180, 235, 0.14)";
-      eCtx.lineWidth = 2;
-      eCtx.beginPath();
-      eCtx.moveTo(size * 0.5, 0);
-      eCtx.lineTo(size * 0.5, size);
-      eCtx.moveTo(0, size * 0.5);
-      eCtx.lineTo(size, size * 0.5);
-      eCtx.stroke();
-      eCtx.strokeStyle = "rgba(24, 228, 255, 0.46)";
-      eCtx.lineWidth = 3;
-      eCtx.strokeRect(1.5, 1.5, size - 3, size - 3);
-      eCtx.fillStyle = "rgba(170, 248, 255, 0.85)";
-      eCtx.fillRect(0, 0, 8, 8);
-      eCtx.fillRect(size - 8, 0, 8, 8);
-      eCtx.fillRect(0, size - 8, 8, 8);
-      eCtx.fillRect(size - 8, size - 8, 8, 8);
-      eCtx.fillStyle = "rgba(190, 120, 255, 0.36)";
-      eCtx.fillRect(size * 0.5 - 3, size * 0.5 - 3, 6, 6);
-    }
-    const colorMap = new CanvasTexture(colorCanvas);
-    colorMap.wrapS = RepeatWrapping;
-    colorMap.wrapT = RepeatWrapping;
-    colorMap.repeat.set(repeatX, repeatZ);
-    colorMap.colorSpace = SRGBColorSpace;
-    colorMap.anisotropy = 8;
-    const emissiveMap = new CanvasTexture(emCanvas);
-    emissiveMap.wrapS = RepeatWrapping;
-    emissiveMap.wrapT = RepeatWrapping;
-    emissiveMap.repeat.set(repeatX, repeatZ);
-    emissiveMap.colorSpace = SRGBColorSpace;
-    emissiveMap.anisotropy = 8;
-    return { colorMap, emissiveMap };
-  }
-  function createCornerChevronTexture() {
-    const size = 256;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.clearRect(0, 0, size, size);
-      const strokes = [
-        [18, "rgba(34, 243, 255, 0.68)", 8],
-        [54, "rgba(217, 70, 239, 0.52)", 6],
-        [88, "rgba(56, 220, 255, 0.28)", 4]
-      ];
-      for (let i = 0; i < strokes.length; i++) {
-        const [inset, color, lw] = strokes[i];
-        ctx.strokeStyle = color;
-        ctx.lineWidth = lw;
-        ctx.beginPath();
-        ctx.moveTo(inset, size - inset - 28);
-        ctx.lineTo(inset, inset);
-        ctx.lineTo(size - inset - 28, inset);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = "rgba(34, 243, 255, 0.34)";
-      ctx.lineWidth = 4;
-      for (let i = 0; i < 4; i++) {
-        const d = 118 + i * 24;
-        ctx.beginPath();
-        ctx.moveTo(d, 22);
-        ctx.lineTo(d + 18, 40);
-        ctx.moveTo(22, d);
-        ctx.lineTo(40, d + 18);
-        ctx.stroke();
-      }
-    }
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    return tex;
-  }
-  function createEdgeGlowTexture(r, g, b) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 4;
-    canvas.height = 128;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      const grad = ctx.createLinearGradient(0, 0, 0, 128);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.58)`);
-      grad.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, 0.20)`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 4, 128);
-    }
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    return tex;
-  }
-  function createSkyRiftGlowTexture() {
-    const size = 256;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      const c = size * 0.5;
-      const grad = ctx.createRadialGradient(c, c, 8, c, c, c);
-      grad.addColorStop(0, "rgba(180, 245, 255, 0.34)");
-      grad.addColorStop(0.26, "rgba(56, 225, 255, 0.22)");
-      grad.addColorStop(0.55, "rgba(192, 68, 245, 0.16)");
-      grad.addColorStop(0.82, "rgba(92, 32, 180, 0.06)");
-      grad.addColorStop(1, "rgba(10, 12, 30, 0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, size, size);
-    }
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    return tex;
-  }
-  function createVoidFloorTexture() {
-    const size = 512;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.fillStyle = "#040611";
-      ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = "rgba(56, 170, 235, 0.18)";
-      ctx.lineWidth = 2;
-      const step = size / 8;
-      for (let i = 0; i <= 8; i++) {
-        const p = i * step;
-        ctx.beginPath();
-        ctx.moveTo(p, 0);
-        ctx.lineTo(p, size);
-        ctx.moveTo(0, p);
-        ctx.lineTo(size, p);
-        ctx.stroke();
-      }
-    }
-    const tex = new CanvasTexture(canvas);
-    tex.wrapS = RepeatWrapping;
-    tex.wrapT = RepeatWrapping;
-    tex.repeat.set(16, 16);
-    tex.colorSpace = SRGBColorSpace;
-    tex.anisotropy = 4;
-    return tex;
-  }
-  function createNeonSpaceGroup(bounds) {
-    const group = new Group();
-    group.name = "NeonRiftSectorWorld";
-    const width = bounds.halfX * 2;
-    const depth = bounds.halfZ * 2;
-    const wallH = bounds.wallHeight;
-    const cyanNeonMat = new MeshBasicMaterial({ color: 2290687 });
-    const cyanCoreMat = new MeshBasicMaterial({ color: 15466495 });
-    const magentaNeonMat = new MeshBasicMaterial({ color: 15223029 });
-    const violetNeonMat = new MeshBasicMaterial({ color: 11032055 });
-    const hotPinkCoreMat = new MeshBasicMaterial({ color: 16770303 });
-    const casingMat = new MeshStandardMaterial({
-      color: 856616,
-      roughness: 0.38,
-      metalness: 0.78
-    });
-    const ruinConcreteMat = new MeshStandardMaterial({
-      color: 527390,
-      roughness: 0.74,
-      metalness: 0.32
-    });
-    const highwayDeckMat = new MeshStandardMaterial({
-      color: 790822,
-      roughness: 0.62,
-      metalness: 0.48
-    });
-    const glassMat = new MeshStandardMaterial({
-      color: 727094,
-      emissive: 594219,
-      emissiveIntensity: 0.42,
-      transparent: true,
-      opacity: 0.16,
-      roughness: 0.14,
-      metalness: 0.35,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const hemiLight = new HemisphereLight(5208792, 657180, 1.05);
-    hemiLight.position.set(0, 26, 0);
-    group.add(hemiLight);
-    const keyLight = new DirectionalLight(14218239, 1.3);
-    keyLight.position.set(16, 28, 18);
-    group.add(keyLight);
-    const overheadRiftLight = new PointLight(58879, 6.5, 58, 1.35);
-    overheadRiftLight.position.set(0, 12.5, 0);
-    group.add(overheadRiftLight);
-    const perimeterLights = [
-      [-bounds.halfX + 1.5, 4.4, 0, 58879],
-      [bounds.halfX - 1.5, 4.4, 0, 58879],
-      [0, 4.4, -bounds.halfZ + 1.5, 14239471],
-      [0, 4.4, bounds.halfZ - 1.5, 11032055]
-    ];
-    for (let i = 0; i < perimeterLights.length; i++) {
-      const [lx, ly, lz, color] = perimeterLights[i];
-      const light = new PointLight(color, 4.6, 38, 1.45);
-      light.position.set(lx, ly, lz);
-      group.add(light);
-    }
-    const { colorMap, emissiveMap } = createPlazaFloorTextures(12, 9);
-    const floorMesh = new Mesh(
-      new PlaneGeometry(width, depth),
-      new MeshStandardMaterial({
-        map: colorMap,
-        emissive: new Color(55551),
-        emissiveMap,
-        emissiveIntensity: 0.68,
-        roughness: 0.28,
-        metalness: 0.6
-      })
-    );
-    floorMesh.rotation.x = -Math.PI * 0.5;
-    floorMesh.position.y = 0;
-    group.add(floorMesh);
-    const plinthMesh = new Mesh(
-      new BoxGeometry(width + 2.4, 1.35, depth + 2.4),
-      casingMat
-    );
-    plinthMesh.position.y = -0.69;
-    group.add(plinthMesh);
-    const underRailXGeo = new BoxGeometry(width + 2.5, 0.08, 0.08);
-    const underRailZGeo = new BoxGeometry(0.08, 0.08, depth + 2.5);
-    for (let s = -1; s <= 1; s += 2) {
-      const ux = new Mesh(underRailXGeo, violetNeonMat);
-      ux.position.set(0, -1.2, s * (bounds.halfZ + 1.22));
-      group.add(ux);
-      const uz = new Mesh(underRailZGeo, cyanNeonMat);
-      uz.position.set(s * (bounds.halfX + 1.22), -1.2, 0);
-      group.add(uz);
-    }
-    const centerRingCyanMat = new MeshBasicMaterial({
-      color: 2290687,
-      transparent: true,
-      opacity: 0.34,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const centerRingMagMat = new MeshBasicMaterial({
-      color: 14239471,
-      transparent: true,
-      opacity: 0.26,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const medRing1 = new Mesh(new RingGeometry(5.15, 5.32, 64), centerRingCyanMat);
-    medRing1.rotation.x = -Math.PI * 0.5;
-    medRing1.position.y = 0.012;
-    group.add(medRing1);
-    const medRing2 = new Mesh(new RingGeometry(6.85, 6.96, 64), centerRingMagMat);
-    medRing2.rotation.x = -Math.PI * 0.5;
-    medRing2.position.y = 0.012;
-    group.add(medRing2);
-    const laneXGeo = new PlaneGeometry(bounds.halfX - 7.6, 0.14);
-    const laneZGeo = new PlaneGeometry(0.14, bounds.halfZ - 7.6);
-    const laneOffsets = [-1.9, 1.9];
-    for (let i = 0; i < laneOffsets.length; i++) {
-      const off = laneOffsets[i];
-      for (let dir = -1; dir <= 1; dir += 2) {
-        const lx = new Mesh(laneXGeo, centerRingCyanMat);
-        lx.rotation.x = -Math.PI * 0.5;
-        lx.position.set(dir * (7.2 + (bounds.halfX - 7.6) * 0.5), 0.013, off);
-        group.add(lx);
-        const lz = new Mesh(laneZGeo, centerRingMagMat);
-        lz.rotation.x = -Math.PI * 0.5;
-        lz.position.set(off, 0.013, dir * (7.2 + (bounds.halfZ - 7.6) * 0.5));
-        group.add(lz);
-      }
-    }
-    const chevronTex = createCornerChevronTexture();
-    const chevronMat = new MeshBasicMaterial({
-      map: chevronTex,
-      transparent: true,
-      opacity: 0.72,
-      blending: AdditiveBlending,
-      depthWrite: false
-    });
-    const chevronGeo = new PlaneGeometry(5.6, 5.6);
-    const cornerChevrons = [
-      [-bounds.halfX + 3.4, -bounds.halfZ + 3.4, 0],
-      [bounds.halfX - 3.4, -bounds.halfZ + 3.4, -Math.PI * 0.5],
-      [bounds.halfX - 3.4, bounds.halfZ - 3.4, Math.PI],
-      [-bounds.halfX + 3.4, bounds.halfZ - 3.4, Math.PI * 0.5]
-    ];
-    for (let i = 0; i < cornerChevrons.length; i++) {
-      const [cx, cz, rotZ] = cornerChevrons[i];
-      const chev = new Mesh(chevronGeo, chevronMat);
-      chev.rotation.x = -Math.PI * 0.5;
-      chev.rotation.z = rotZ;
-      chev.position.set(cx, 0.014, cz);
-      group.add(chev);
-    }
-    const trimThickness = 0.11;
-    const trimHeight = 0.085;
-    const horizTrimGeo = new BoxGeometry(width + trimThickness * 2, trimHeight, trimThickness);
-    const horizCoreGeo = new BoxGeometry(width + trimThickness, trimHeight * 0.45, trimThickness * 0.45);
-    const sideTrimGeo = new BoxGeometry(trimThickness, trimHeight, depth);
-    const sideCoreGeo = new BoxGeometry(trimThickness * 0.45, trimHeight * 0.45, depth);
-    for (let s = -1; s <= 1; s += 2) {
-      const barZ = new Mesh(horizTrimGeo, cyanNeonMat);
-      barZ.position.set(0, trimHeight * 0.5, s * bounds.halfZ);
-      group.add(barZ);
-      const coreZ = new Mesh(horizCoreGeo, cyanCoreMat);
-      coreZ.position.set(0, trimHeight * 0.72, s * bounds.halfZ);
-      group.add(coreZ);
-      const barX = new Mesh(sideTrimGeo, cyanNeonMat);
-      barX.position.set(s * bounds.halfX, trimHeight * 0.5, 0);
-      group.add(barX);
-      const coreX = new Mesh(sideCoreGeo, cyanCoreMat);
-      coreX.position.set(s * bounds.halfX, trimHeight * 0.72, 0);
-      group.add(coreX);
-    }
-    const cyanGlowTex = createEdgeGlowTexture(0, 232, 255);
-    const floorBleedMat = new MeshBasicMaterial({
-      map: cyanGlowTex,
-      transparent: true,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const bleedDepth = 2;
-    const horizBleedGeo = new PlaneGeometry(width, bleedDepth);
-    const sideBleedGeo = new PlaneGeometry(depth, bleedDepth);
-    const backBleed = new Mesh(horizBleedGeo, floorBleedMat);
-    backBleed.rotation.x = -Math.PI * 0.5;
-    backBleed.position.set(0, 0.014, -bounds.halfZ + bleedDepth * 0.5);
-    group.add(backBleed);
-    const frontBleed = new Mesh(horizBleedGeo, floorBleedMat);
-    frontBleed.rotation.x = -Math.PI * 0.5;
-    frontBleed.rotation.z = Math.PI;
-    frontBleed.position.set(0, 0.014, bounds.halfZ - bleedDepth * 0.5);
-    group.add(frontBleed);
-    const leftBleed = new Mesh(sideBleedGeo, floorBleedMat);
-    leftBleed.rotation.x = -Math.PI * 0.5;
-    leftBleed.rotation.z = -Math.PI * 0.5;
-    leftBleed.position.set(-bounds.halfX + bleedDepth * 0.5, 0.014, 0);
-    group.add(leftBleed);
-    const rightBleed = new Mesh(sideBleedGeo, floorBleedMat);
-    rightBleed.rotation.x = -Math.PI * 0.5;
-    rightBleed.rotation.z = Math.PI * 0.5;
-    rightBleed.position.set(bounds.halfX - bleedDepth * 0.5, 0.014, 0);
-    group.add(rightBleed);
-    const cornerPillarH = wallH + 1.4;
-    const cornerBodyGeo = new BoxGeometry(0.74, cornerPillarH, 0.74);
-    const cornerStripGeo = new BoxGeometry(0.14, cornerPillarH - 0.3, 0.14);
-    const cornerCoreGeo = new BoxGeometry(0.055, cornerPillarH - 0.35, 0.055);
-    const cornerCollarGeo = new BoxGeometry(0.96, 0.24, 0.96);
-    const corners = [
-      [-bounds.halfX - 0.32, -bounds.halfZ - 0.32],
-      [bounds.halfX + 0.32, -bounds.halfZ - 0.32],
-      [-bounds.halfX - 0.32, bounds.halfZ + 0.32],
-      [bounds.halfX + 0.32, bounds.halfZ + 0.32]
-    ];
-    for (let i = 0; i < corners.length; i++) {
-      const [cx, cz] = corners[i];
-      const col = new Mesh(cornerBodyGeo, casingMat);
-      col.position.set(cx, cornerPillarH * 0.5, cz);
-      group.add(col);
-      const collar = new Mesh(cornerCollarGeo, cyanNeonMat);
-      collar.position.set(cx, 0.16, cz);
-      group.add(collar);
-      const sx = cx > 0 ? -0.34 : 0.34;
-      const sz = cz > 0 ? -0.34 : 0.34;
-      const strip = new Mesh(cornerStripGeo, magentaNeonMat);
-      strip.position.set(cx + sx, cornerPillarH * 0.5, cz + sz);
-      group.add(strip);
-      const core = new Mesh(cornerCoreGeo, hotPinkCoreMat);
-      core.position.set(cx + sx * 1.04, cornerPillarH * 0.5, cz + sz * 1.04);
-      group.add(core);
-    }
-    const pylonBodyGeo = new BoxGeometry(0.38, wallH + 0.35, 0.38);
-    const pylonStripGeo = new BoxGeometry(0.08, wallH, 0.08);
-    const zSidePylonXs = [-16, -8, -4, 4, 8, 16];
-    for (let s = -1; s <= 1; s += 2) {
-      const pz = s * (bounds.halfZ + 0.24);
-      const innerZ = s * (bounds.halfZ + 0.04);
-      for (let i = 0; i < zSidePylonXs.length; i++) {
-        const px = zSidePylonXs[i];
-        const isGate = Math.abs(px) === 4;
-        const body = new Mesh(pylonBodyGeo, casingMat);
-        body.scale.y = isGate ? 1.14 : 1;
-        body.position.set(px, (wallH + 0.35) * body.scale.y * 0.5, pz);
-        group.add(body);
-        const strip = new Mesh(pylonStripGeo, isGate ? cyanNeonMat : violetNeonMat);
-        strip.scale.y = isGate ? 1.14 : 1;
-        strip.position.set(px, wallH * strip.scale.y * 0.5, innerZ);
-        group.add(strip);
-      }
-    }
-    const xSidePylonZs = [-10, -3.8, 3.8, 10];
-    for (let s = -1; s <= 1; s += 2) {
-      const px = s * (bounds.halfX + 0.24);
-      const innerX = s * (bounds.halfX + 0.04);
-      for (let i = 0; i < xSidePylonZs.length; i++) {
-        const pz = xSidePylonZs[i];
-        const isGate = Math.abs(pz) < 5;
-        const body = new Mesh(pylonBodyGeo, casingMat);
-        body.scale.y = isGate ? 1.14 : 1;
-        body.position.set(px, (wallH + 0.35) * body.scale.y * 0.5, pz);
-        group.add(body);
-        const strip = new Mesh(pylonStripGeo, isGate ? magentaNeonMat : violetNeonMat);
-        strip.scale.y = isGate ? 1.14 : 1;
-        strip.position.set(innerX, wallH * strip.scale.y * 0.5, pz);
-        group.add(strip);
-      }
-    }
-    const zGlassGeo = new PlaneGeometry(width, wallH);
-    const xGlassGeo = new PlaneGeometry(depth, wallH);
-    const zBeamGeo = new BoxGeometry(width + 0.8, 0.3, 0.38);
-    const xBeamGeo = new BoxGeometry(0.38, 0.3, depth + 0.8);
-    const zRailGeo = new BoxGeometry(width, 0.055, 0.055);
-    const xRailGeo = new BoxGeometry(0.055, 0.055, depth);
-    const railHeights = [
-      [1.65, cyanNeonMat],
-      [3.8, violetNeonMat],
-      [wallH, magentaNeonMat]
-    ];
-    for (let s = -1; s <= 1; s += 2) {
-      const glassZ = new Mesh(zGlassGeo, glassMat);
-      glassZ.position.set(0, wallH * 0.5, s * (bounds.halfZ + 0.03));
-      group.add(glassZ);
-      const beamZ = new Mesh(zBeamGeo, casingMat);
-      beamZ.position.set(0, wallH + 0.16, s * (bounds.halfZ + 0.2));
-      group.add(beamZ);
-      const glassX = new Mesh(xGlassGeo, glassMat);
-      glassX.rotation.y = Math.PI * 0.5;
-      glassX.position.set(s * (bounds.halfX + 0.03), wallH * 0.5, 0);
-      group.add(glassX);
-      const beamX = new Mesh(xBeamGeo, casingMat);
-      beamX.position.set(s * (bounds.halfX + 0.2), wallH + 0.16, 0);
-      group.add(beamX);
-      for (let r = 0; r < railHeights.length; r++) {
-        const [ry, mat] = railHeights[r];
-        const railZ = new Mesh(zRailGeo, mat);
-        railZ.position.set(0, ry, s * (bounds.halfZ + 0.05));
-        group.add(railZ);
-        const railX = new Mesh(xRailGeo, mat);
-        railX.position.set(s * (bounds.halfX + 0.05), ry, 0);
-        group.add(railX);
-      }
-    }
-    const unitBoxGeo = new BoxGeometry(1, 1, 1);
-    const accentStripGeo = new BoxGeometry(0.14, 1, 0.14);
-    for (let i = 0; i < RUIN_TOWERS.length; i++) {
-      const t = RUIN_TOWERS[i];
-      const towerGroup = new Group();
-      towerGroup.position.set(t.x, -4, t.z);
-      towerGroup.rotation.set(t.tiltX, t.rotY, t.tiltZ);
-      const mainBody = new Mesh(unitBoxGeo, ruinConcreteMat);
-      mainBody.scale.set(t.w, t.h, t.d);
-      mainBody.position.y = t.h * 0.5;
-      towerGroup.add(mainBody);
-      const topCap = new Mesh(unitBoxGeo, casingMat);
-      topCap.scale.set(t.w * 0.62, t.h * 0.18, t.d * 0.68);
-      topCap.position.set(t.w * 0.14, t.h + t.h * 0.06, -t.d * 0.1);
-      topCap.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.12;
-      towerGroup.add(topCap);
-      if (t.accent !== "none") {
-        const stripMat = t.accent === "cyan" ? cyanNeonMat : t.accent === "magenta" ? magentaNeonMat : violetNeonMat;
-        const toCenterLen = Math.hypot(t.x, t.z) || 1;
-        const inX = -t.x / toCenterLen;
-        const inZ = -t.z / toCenterLen;
-        const strip = new Mesh(accentStripGeo, stripMat);
-        strip.scale.set(1, t.h * 0.66, 1);
-        strip.position.set(inX * (t.w * 0.52), t.h * 0.55, inZ * (t.d * 0.52));
-        towerGroup.add(strip);
-      }
-      group.add(towerGroup);
-    }
-    const pierGeo = new BoxGeometry(1.4, 14, 1.4);
-    for (let i = 0; i < FRACTURED_HIGHWAYS.length; i++) {
-      const h = FRACTURED_HIGHWAYS[i];
-      const hwGroup = new Group();
-      hwGroup.position.set(h.x, h.y, h.z);
-      hwGroup.rotation.set(h.tiltX, h.rotY, h.tiltZ);
-      const deck = new Mesh(new BoxGeometry(h.len, 0.65, h.w), highwayDeckMat);
-      hwGroup.add(deck);
-      const edgeGeo = new BoxGeometry(h.len * 0.94, 0.1, 0.12);
-      const edge1 = new Mesh(edgeGeo, i % 2 === 0 ? cyanNeonMat : magentaNeonMat);
-      edge1.position.set(0, 0.4, h.w * 0.48);
-      hwGroup.add(edge1);
-      const edge2 = new Mesh(edgeGeo, violetNeonMat);
-      edge2.position.set(0, 0.4, -h.w * 0.48);
-      hwGroup.add(edge2);
-      const pier1 = new Mesh(pierGeo, ruinConcreteMat);
-      pier1.position.set(-h.len * 0.28, -7.2, 0);
-      hwGroup.add(pier1);
-      const pier2 = new Mesh(pierGeo, ruinConcreteMat);
-      pier2.position.set(h.len * 0.24, -7.2, 0);
-      hwGroup.add(pier2);
-      group.add(hwGroup);
-    }
-    for (let i = 0; i < NEON_BILLBOARDS.length; i++) {
-      const bb = NEON_BILLBOARDS[i];
-      const bbGroup = new Group();
-      bbGroup.position.set(bb.x, bb.y, bb.z);
-      bbGroup.rotation.set(0, bb.rotY, bb.tiltZ);
-      const frameBacking = new Mesh(
-        new BoxGeometry(bb.w, bb.h, 0.24),
-        casingMat
-      );
-      bbGroup.add(frameBacking);
-      const primaryMat = new MeshBasicMaterial({ color: bb.primaryHex });
-      const secondaryMat = new MeshBasicMaterial({
-        color: bb.secondaryHex,
-        transparent: true,
-        opacity: 0.72,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        side: DoubleSide
-      });
-      const topBar = new Mesh(new BoxGeometry(bb.w + 0.18, 0.14, 0.3), primaryMat);
-      topBar.position.y = bb.h * 0.5;
-      bbGroup.add(topBar);
-      const botBar = new Mesh(new BoxGeometry(bb.w + 0.18, 0.14, 0.3), primaryMat);
-      botBar.position.y = -bb.h * 0.5;
-      bbGroup.add(botBar);
-      const leftBar = new Mesh(new BoxGeometry(0.14, bb.h, 0.3), primaryMat);
-      leftBar.position.x = -bb.w * 0.5;
-      bbGroup.add(leftBar);
-      const rightBar = new Mesh(new BoxGeometry(0.14, bb.h, 0.3), primaryMat);
-      rightBar.position.x = bb.w * 0.5;
-      bbGroup.add(rightBar);
-      const facePanel = new Mesh(
-        new PlaneGeometry(bb.w * 0.88, bb.h * 0.74),
-        secondaryMat
-      );
-      facePanel.position.z = 0.16;
-      bbGroup.add(facePanel);
-      const slashBar = new Mesh(
-        new BoxGeometry(bb.w * 0.65, 0.22, 0.1),
-        cyanCoreMat
-      );
-      slashBar.position.set(0, 0.2, 0.22);
-      slashBar.rotation.z = -0.14;
-      bbGroup.add(slashBar);
-      const mast = new Mesh(new BoxGeometry(0.45, 16, 0.45), ruinConcreteMat);
-      mast.position.set(0, -bb.h * 0.5 - 8, -0.15);
-      bbGroup.add(mast);
-      group.add(bbGroup);
-    }
-    const dataCubeGeo = new BoxGeometry(1, 1, 1);
-    const dataCubeEdgesGeo = new EdgesGeometry(dataCubeGeo);
-    const crystalGeo = new OctahedronGeometry(1, 0);
-    const floatBlockMat = new MeshStandardMaterial({
-      color: 725803,
-      emissive: 531e3,
-      emissiveIntensity: 0.7,
-      roughness: 0.25,
-      metalness: 0.72
-    });
-    const cyanEdgeLineMat = new LineBasicMaterial({ color: 3733759 });
-    const magEdgeLineMat = new LineBasicMaterial({ color: 16007167 });
-    const shardCyanMat = new MeshStandardMaterial({
-      color: 2290687,
-      emissive: 54527,
-      emissiveIntensity: 1.25,
-      roughness: 0.15,
-      metalness: 0.5,
-      flatShading: true
-    });
-    const shardMagMat = new MeshStandardMaterial({
-      color: 15223029,
-      emissive: 14239471,
-      emissiveIntensity: 1.25,
-      roughness: 0.15,
-      metalness: 0.5,
-      flatShading: true
-    });
-    const floatingCount = 42;
-    for (let i = 0; i < floatingCount; i++) {
-      const angle = i / floatingCount * Math.PI * 2 + i % 3 * 0.14;
-      const radScale = 1.18 + i * 37 % 100 * 82e-4;
-      const fx = Math.cos(angle) * bounds.halfX * radScale * 1.08;
-      const fz = Math.sin(angle) * bounds.halfZ * radScale * 1.15;
-      const fy = 4.5 + i * 53 % 100 * 0.21;
-      if (i % 3 === 0) {
-        const shard = new Mesh(
-          crystalGeo,
-          i % 2 === 0 ? shardCyanMat : shardMagMat
-        );
-        const s = 0.45 + i * 29 % 100 * 8e-3;
-        shard.scale.set(s * 0.55, s * 1.85, s * 0.55);
-        shard.position.set(fx, fy, fz);
-        shard.rotation.set(i * 0.7 % 3, i * 1.1 % 6, i * 0.5 % 3);
-        group.add(shard);
-      } else {
-        const block = new Mesh(dataCubeGeo, floatBlockMat);
-        const sx = 0.75 + i * 19 % 100 * 0.015;
-        const sy = i % 2 === 0 ? sx : sx * 0.38;
-        const sz = 0.75 + i * 41 % 100 * 0.014;
-        block.scale.set(sx, sy, sz);
-        block.position.set(fx, fy, fz);
-        block.rotation.set(i * 0.43 % 3, i * 0.89 % 6, i * 0.61 % 3);
-        const wire = new LineSegments(
-          dataCubeEdgesGeo,
-          i % 2 === 0 ? cyanEdgeLineMat : magEdgeLineMat
-        );
-        wire.scale.setScalar(1.01);
-        block.add(wire);
-        group.add(block);
-      }
-    }
-    const skyAnomalyGroup = new Group();
-    skyAnomalyGroup.position.set(0, 24.5, 0);
-    group.add(skyAnomalyGroup);
-    const outerRiftRing = new Mesh(
-      new TorusGeometry(18.5, 0.22, 12, 96),
-      magentaNeonMat
-    );
-    outerRiftRing.rotation.set(Math.PI * 0.5 + 0.24, 0.14, -0.18);
-    skyAnomalyGroup.add(outerRiftRing);
-    const outerRiftHalo = new Mesh(
-      new TorusGeometry(18.5, 0.72, 8, 96),
-      new MeshBasicMaterial({
-        color: 14239471,
-        transparent: true,
-        opacity: 0.22,
-        blending: AdditiveBlending,
-        depthWrite: false
-      })
-    );
-    outerRiftHalo.rotation.copy(outerRiftRing.rotation);
-    skyAnomalyGroup.add(outerRiftHalo);
-    const midRiftRing = new Mesh(
-      new TorusGeometry(13.2, 0.19, 12, 84),
-      cyanNeonMat
-    );
-    midRiftRing.rotation.set(Math.PI * 0.5 - 0.3, -0.22, 0.26);
-    midRiftRing.position.y = 1.1;
-    skyAnomalyGroup.add(midRiftRing);
-    const midRiftHalo = new Mesh(
-      new TorusGeometry(13.2, 0.62, 8, 84),
-      new MeshBasicMaterial({
-        color: 2290687,
-        transparent: true,
-        opacity: 0.24,
-        blending: AdditiveBlending,
-        depthWrite: false
-      })
-    );
-    midRiftHalo.rotation.copy(midRiftRing.rotation);
-    midRiftHalo.position.copy(midRiftRing.position);
-    skyAnomalyGroup.add(midRiftHalo);
-    const innerRiftRing = new Mesh(
-      new TorusGeometry(7.8, 0.15, 10, 72),
-      cyanCoreMat
-    );
-    innerRiftRing.rotation.set(Math.PI * 0.5 + 0.42, 0.35, -0.3);
-    innerRiftRing.position.y = 2;
-    skyAnomalyGroup.add(innerRiftRing);
-    const skyRiftTex = createSkyRiftGlowTexture();
-    const skyCanopy = new Mesh(
-      new PlaneGeometry(54, 54),
-      new MeshBasicMaterial({
-        map: skyRiftTex,
-        transparent: true,
-        opacity: 0.85,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        side: DoubleSide
-      })
-    );
-    skyCanopy.rotation.x = Math.PI * 0.5;
-    skyCanopy.position.y = 2.6;
-    skyAnomalyGroup.add(skyCanopy);
-    const voidTex = createVoidFloorTexture();
-    const voidFloor = new Mesh(
-      new PlaneGeometry(260, 260),
-      new MeshBasicMaterial({
-        map: voidTex,
-        color: 3894456,
-        transparent: true,
-        opacity: 0.36,
-        depthWrite: false
-      })
-    );
-    voidFloor.rotation.x = -Math.PI * 0.5;
-    voidFloor.position.y = -4.2;
-    group.add(voidFloor);
-    return group;
-  }
-
   // src/renderer.ts
   var NORMAL_BG_HEX = 329492;
   var SLOW_BG_HEX = 266274;
-  var BASE_FOG_DENSITY = 0.012;
+  var BASE_FOG_DENSITY = 85e-4;
   var SLOW_FOG_EXTRA_DENSITY = 4e-3;
+  var MAX_PIXEL_RATIO = 1.5;
   var BASE_FOV = 54;
   var SLOW_FOV_TIGHTEN = 4;
   var DEFAULT_CAMERA_DIST = 7;
@@ -32527,9 +32970,7 @@ void main() {
   var ZOOM_DAMP_RATE = 12;
   var ZOOM_SETTLE_EPSILON = 5e-3;
   var ORBIT_DIST_SLOW_PULL = 0.55;
-  var MIN_CAM_Y = 0.75;
-  var WALL_MARGIN = 0.55;
-  var MIN_PULLBACK_T = 0.22;
+  var MIN_FLOOR_CLEARANCE = 0.75;
   var DEFAULT_PITCH = 0.26;
   var LOCKON_PITCH = 0.24;
   var MIN_PITCH = 0.1;
@@ -32551,12 +32992,15 @@ void main() {
     while (a <= -Math.PI) a += Math.PI * 2;
     return a;
   }
+  function computePlayerFocusY(player) {
+    return player.groundY + (player.y - player.groundY) * 0.55 + FOCUS_BASE_Y;
+  }
   var NeonRenderer3D = class {
     renderer;
     scene;
     fog;
     camera;
-    worldGroup;
+    mapVisuals;
     playerVisuals;
     enemyVisuals;
     // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active & enemy alive)
@@ -32575,20 +33019,20 @@ void main() {
     slowBgColor = new Color(SLOW_BG_HEX);
     activeBgColor = new Color(NORMAL_BG_HEX);
     // Orbit, zoom & focus state (fixed-step damped + interpolated, zero per-frame allocations)
-    cameraYaw = Math.PI;
-    prevCameraYaw = Math.PI;
+    cameraYaw = PLAYER_SPAWN.yaw;
+    prevCameraYaw = PLAYER_SPAWN.yaw;
     cameraPitch = DEFAULT_PITCH;
     prevCameraPitch = DEFAULT_PITCH;
     targetCameraDist = DEFAULT_CAMERA_DIST;
     cameraDist = DEFAULT_CAMERA_DIST;
     prevCameraDist = DEFAULT_CAMERA_DIST;
     lockOnEnabled = false;
-    focusX = 0;
-    focusY = FOCUS_BASE_Y;
-    focusZ = 0;
-    prevFocusX = 0;
-    prevFocusY = FOCUS_BASE_Y;
-    prevFocusZ = 0;
+    focusX = PLAYER_SPAWN.x;
+    focusY = PLAYER_SPAWN.y + FOCUS_BASE_Y;
+    focusZ = PLAYER_SPAWN.z;
+    prevFocusX = PLAYER_SPAWN.x;
+    prevFocusY = PLAYER_SPAWN.y + FOCUS_BASE_Y;
+    prevFocusZ = PLAYER_SPAWN.z;
     slowBlend = 0;
     prevSlowBlend = 0;
     responsiveBaseFov = BASE_FOV;
@@ -32609,9 +33053,9 @@ void main() {
       this.scene.background = this.activeBgColor;
       this.fog = new FogExp2(NORMAL_BG_HEX, BASE_FOG_DENSITY);
       this.scene.fog = this.fog;
-      this.camera = new PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 220);
-      this.worldGroup = createNeonSpaceGroup(ARENA_BOUNDS);
-      this.scene.add(this.worldGroup);
+      this.camera = new PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 260);
+      this.mapVisuals = createNeonMapVisuals();
+      this.scene.add(this.mapVisuals.root);
       this.playerVisuals = createPlayerVisuals(PLAYER_CUBE_SIZE);
       this.scene.add(this.playerVisuals.root);
       this.enemyVisuals = createEnemyVisuals(ENEMY_CUBE_SIZE);
@@ -32683,7 +33127,7 @@ void main() {
     resize(cssWidth, cssHeight, dpr) {
       const safeW = Math.max(1, cssWidth);
       const safeH = Math.max(1, cssHeight);
-      const safeDpr = Math.min(Math.max(1, dpr > 0 ? dpr : 1), 2);
+      const safeDpr = Math.min(Math.max(1, dpr > 0 ? dpr : 1), MAX_PIXEL_RATIO);
       if (safeW === this.lastCssW && safeH === this.lastCssH && safeDpr === this.lastDpr) {
         return;
       }
@@ -32699,21 +33143,22 @@ void main() {
       this.camera.updateProjectionMatrix();
     }
     snapCameraToPlayer(player) {
-      this.cameraYaw = Math.PI;
-      this.prevCameraYaw = Math.PI;
+      this.cameraYaw = PLAYER_SPAWN.yaw;
+      this.prevCameraYaw = PLAYER_SPAWN.yaw;
       this.cameraPitch = DEFAULT_PITCH;
       this.prevCameraPitch = DEFAULT_PITCH;
       this.targetCameraDist = DEFAULT_CAMERA_DIST;
       this.cameraDist = DEFAULT_CAMERA_DIST;
       this.prevCameraDist = DEFAULT_CAMERA_DIST;
       this.focusX = player.x;
-      this.focusY = player.y * 0.55 + FOCUS_BASE_Y;
+      this.focusY = computePlayerFocusY(player);
       this.focusZ = player.z;
       this.prevFocusX = this.focusX;
       this.prevFocusY = this.focusY;
       this.prevFocusZ = this.focusZ;
       this.slowBlend = 0;
       this.prevSlowBlend = 0;
+      this.mapVisuals.updateVisibleZones(player.zoneGroupId);
     }
     stepCamera(player, enemy, input, dt, time) {
       this.prevCameraYaw = this.cameraYaw;
@@ -32767,11 +33212,11 @@ void main() {
       }
       let targetFocusX = player.x;
       let targetFocusZ = player.z;
-      let targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
+      let targetFocusY = computePlayerFocusY(player);
       if (this.lockOnEnabled && enemyAlive) {
         targetFocusX = player.x + (enemy.x - player.x) * LOCKON_ENEMY_BIAS;
         targetFocusZ = player.z + (enemy.z - player.z) * LOCKON_ENEMY_BIAS;
-        targetFocusY = player.y * 0.55 + enemy.y * 0.25 + FOCUS_BASE_Y;
+        targetFocusY = targetFocusY * (1 - LOCKON_ENEMY_BIAS) + (enemy.y + FOCUS_BASE_Y) * LOCKON_ENEMY_BIAS;
       }
       const xzFactor = 1 - Math.exp(-FOCUS_FOLLOW_XZ_RATE * dt);
       const yFactor = 1 - Math.exp(-FOCUS_FOLLOW_Y_RATE * dt);
@@ -32811,10 +33256,11 @@ void main() {
     isCameraSettled(player) {
       const targetFocusX = player.x;
       const targetFocusZ = player.z;
-      const targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
+      const targetFocusY = computePlayerFocusY(player);
       return this.cameraYaw === this.prevCameraYaw && this.cameraPitch === this.prevCameraPitch && this.cameraDist === this.prevCameraDist && Math.abs(this.cameraDist - this.targetCameraDist) < ZOOM_SETTLE_EPSILON && this.focusX === this.prevFocusX && this.focusY === this.prevFocusY && this.focusZ === this.prevFocusZ && Math.abs(this.focusX - targetFocusX) <= FOCUS_SETTLE_EPSILON && Math.abs(this.focusY - targetFocusY) <= FOCUS_SETTLE_EPSILON && Math.abs(this.focusZ - targetFocusZ) <= FOCUS_SETTLE_EPSILON && this.slowBlend === this.prevSlowBlend && this.slowBlend === 0;
     }
     render(player, enemy, time, alpha, feedback) {
+      this.mapVisuals.updateVisibleZones(player.zoneGroupId);
       this.playerVisuals.updateVisuals(player, alpha);
       if (enemy !== null) {
         this.enemyVisuals.root.visible = true;
@@ -32840,32 +33286,12 @@ void main() {
       const fz = this.prevFocusZ + (this.focusZ - this.prevFocusZ) * alpha;
       const orbitDist = Math.max(2.6, iDist - ORBIT_DIST_SLOW_PULL * slowT);
       const horiz = orbitDist * Math.cos(iPitch);
-      const offX = -Math.sin(iYaw) * horiz;
-      const offZ = -Math.cos(iYaw) * horiz;
-      const offY = orbitDist * Math.sin(iPitch);
-      const limX = ARENA_BOUNDS.halfX - WALL_MARGIN;
-      const limZ = ARENA_BOUNDS.halfZ - WALL_MARGIN;
-      let tHit = 1;
-      if (fx + offX > limX && offX > 1e-5) {
-        const t = (limX - fx) / offX;
-        if (t < tHit) tHit = t;
-      } else if (fx + offX < -limX && offX < -1e-5) {
-        const t = (-limX - fx) / offX;
-        if (t < tHit) tHit = t;
-      }
-      if (fz + offZ > limZ && offZ > 1e-5) {
-        const t = (limZ - fz) / offZ;
-        if (t < tHit) tHit = t;
-      } else if (fz + offZ < -limZ && offZ < -1e-5) {
-        const t = (-limZ - fz) / offZ;
-        if (t < tHit) tHit = t;
-      }
-      if (tHit < MIN_PULLBACK_T) {
-        tHit = MIN_PULLBACK_T;
-      }
-      const camX = Math.max(-limX, Math.min(limX, fx + offX * tHit));
-      const camZ = Math.max(-limZ, Math.min(limZ, fz + offZ * tHit));
-      const camY = Math.max(MIN_CAM_Y, fy + offY * tHit);
+      const camX = fx - Math.sin(iYaw) * horiz;
+      const camZ = fz - Math.cos(iYaw) * horiz;
+      const rawCamY = fy + orbitDist * Math.sin(iPitch);
+      const camFloorY = sampleFloorY(camX, camZ);
+      const minCamY = Math.max(camFloorY, player.groundY) + MIN_FLOOR_CLEARANCE;
+      const camY = Math.max(minCamY, rawCamY);
       this.camera.position.set(camX, camY, camZ);
       this.camera.lookAt(fx, fy, fz);
       const enemyAlive = enemy !== null && enemy.phase !== "respawn" && enemy.phase !== "dying";
@@ -32888,48 +33314,16 @@ void main() {
     dispose() {
       this.playerVisuals.dispose();
       this.enemyVisuals.dispose();
+      this.mapVisuals.dispose();
       this.lockDiamondGeo.dispose();
       this.lockDiamondMat.dispose();
       this.lockOuterRingGeo.dispose();
       this.lockOuterRingMat.dispose();
       this.lockCenterDotGeo.dispose();
       this.lockCenterDotMat.dispose();
-      const disposedGeos = /* @__PURE__ */ new Set();
-      const disposedMats = /* @__PURE__ */ new Set();
-      this.worldGroup.traverse((obj) => {
-        if (obj instanceof Mesh) {
-          if (obj.geometry && !disposedGeos.has(obj.geometry)) {
-            disposedGeos.add(obj.geometry);
-            obj.geometry.dispose();
-          }
-          const mat = obj.material;
-          if (Array.isArray(mat)) {
-            for (let i = 0; i < mat.length; i++) {
-              const m = mat[i];
-              if (!disposedMats.has(m)) {
-                disposedMats.add(m);
-                disposeMaterialTextures(m);
-                m.dispose();
-              }
-            }
-          } else if (mat && !disposedMats.has(mat)) {
-            disposedMats.add(mat);
-            disposeMaterialTextures(mat);
-            mat.dispose();
-          }
-        }
-      });
       this.renderer.dispose();
     }
   };
-  function disposeMaterialTextures(mat) {
-    if (mat instanceof MeshStandardMaterial) {
-      mat.map?.dispose();
-      mat.emissiveMap?.dispose();
-    } else if (mat instanceof MeshBasicMaterial) {
-      mat.map?.dispose();
-    }
-  }
 
   // src/main.ts
   var ENABLE_ENEMIES = false;

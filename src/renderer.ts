@@ -16,12 +16,20 @@ import type {
   Player3DState,
   TimeDilationState,
 } from './types';
-import { ARENA_BOUNDS, createNeonSpaceGroup } from './world/space';
+import {
+  createNeonMapVisuals,
+  type NeonMapVisuals,
+  PLAYER_SPAWN,
+  sampleFloorY,
+} from './world/space';
 
 const NORMAL_BG_HEX = 0x050714;
 const SLOW_BG_HEX = 0x041022;
-const BASE_FOG_DENSITY = 0.012;
+const BASE_FOG_DENSITY = 0.0085;
 const SLOW_FOG_EXTRA_DENSITY = 0.004;
+
+// GPU pixel-fill cap for silky-smooth locked 60fps even on high-DPI displays
+const MAX_PIXEL_RATIO = 1.5;
 
 // ZZZ-style 3rd-person behind-the-player action camera constants (strictly NO shake)
 const BASE_FOV = 54;
@@ -34,9 +42,7 @@ const ZOOM_DAMP_RATE = 12.0;
 const ZOOM_SETTLE_EPSILON = 0.005;
 const ORBIT_DIST_SLOW_PULL = 0.55;
 
-const MIN_CAM_Y = 0.75;
-const WALL_MARGIN = 0.55;
-const MIN_PULLBACK_T = 0.22;
+const MIN_FLOOR_CLEARANCE = 0.75;
 
 const DEFAULT_PITCH = 0.26;
 const LOCKON_PITCH = 0.24;
@@ -64,18 +70,22 @@ function wrapAngle(rad: number): number {
   return a;
 }
 
+function computePlayerFocusY(player: Player3DState): number {
+  return player.groundY + (player.y - player.groundY) * 0.55 + FOCUS_BASE_Y;
+}
+
 /**
  * Fullscreen 3D Three.js renderer for Neon Space.
- * ZZZ-style 3rd-person behind-player orbit camera with Pointer Lock 360° look,
- * smooth mouse-wheel zoom, arena wall collision pullback, optional O-key lock-on reticle,
- * and ZERO camera shake. All geometries/materials/meshes allocated ONCE; zero per-frame allocations.
+ * Renders the 7-Zone Multi-Elevation Neon Rift with O(1) zone visibility culling,
+ * dpr <= 1.5 fill-rate cap, ZZZ-style 3rd-person orbit camera with smooth wheel zoom,
+ * terrain-aware floor clearance, and ZERO camera shake or per-frame allocations.
  */
 export class NeonRenderer3D {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly fog: THREE.FogExp2;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly worldGroup: THREE.Group;
+  private readonly mapVisuals: NeonMapVisuals;
   private readonly playerVisuals: PlayerVisuals3D;
   private readonly enemyVisuals: EnemyVisuals3D;
 
@@ -97,8 +107,8 @@ export class NeonRenderer3D {
   private readonly activeBgColor = new THREE.Color(NORMAL_BG_HEX);
 
   // Orbit, zoom & focus state (fixed-step damped + interpolated, zero per-frame allocations)
-  private cameraYaw = Math.PI;
-  private prevCameraYaw = Math.PI;
+  private cameraYaw: number = PLAYER_SPAWN.yaw;
+  private prevCameraYaw: number = PLAYER_SPAWN.yaw;
   private cameraPitch = DEFAULT_PITCH;
   private prevCameraPitch = DEFAULT_PITCH;
   private targetCameraDist = DEFAULT_CAMERA_DIST;
@@ -106,12 +116,12 @@ export class NeonRenderer3D {
   private prevCameraDist = DEFAULT_CAMERA_DIST;
   private lockOnEnabled = false;
 
-  private focusX = 0;
-  private focusY = FOCUS_BASE_Y;
-  private focusZ = 0;
-  private prevFocusX = 0;
-  private prevFocusY = FOCUS_BASE_Y;
-  private prevFocusZ = 0;
+  private focusX: number = PLAYER_SPAWN.x;
+  private focusY: number = PLAYER_SPAWN.y + FOCUS_BASE_Y;
+  private focusZ: number = PLAYER_SPAWN.z;
+  private prevFocusX: number = PLAYER_SPAWN.x;
+  private prevFocusY: number = PLAYER_SPAWN.y + FOCUS_BASE_Y;
+  private prevFocusZ: number = PLAYER_SPAWN.z;
 
   private slowBlend = 0;
   private prevSlowBlend = 0;
@@ -137,11 +147,11 @@ export class NeonRenderer3D {
     this.fog = new THREE.FogExp2(NORMAL_BG_HEX, BASE_FOG_DENSITY);
     this.scene.fog = this.fog;
 
-    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 220);
+    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 260);
 
-    // Allocate world, player, and enemy (including pulse ring) hierarchies ONCE
-    this.worldGroup = createNeonSpaceGroup(ARENA_BOUNDS);
-    this.scene.add(this.worldGroup);
+    // Allocate 7-zone instanced map, player, and enemy hierarchies ONCE
+    this.mapVisuals = createNeonMapVisuals();
+    this.scene.add(this.mapVisuals.root);
 
     this.playerVisuals = createPlayerVisuals(PLAYER_CUBE_SIZE);
     this.scene.add(this.playerVisuals.root);
@@ -225,7 +235,7 @@ export class NeonRenderer3D {
   resize(cssWidth: number, cssHeight: number, dpr: number): void {
     const safeW = Math.max(1, cssWidth);
     const safeH = Math.max(1, cssHeight);
-    const safeDpr = Math.min(Math.max(1, dpr > 0 ? dpr : 1), 2);
+    const safeDpr = Math.min(Math.max(1, dpr > 0 ? dpr : 1), MAX_PIXEL_RATIO);
 
     if (
       safeW === this.lastCssW &&
@@ -254,8 +264,8 @@ export class NeonRenderer3D {
   }
 
   snapCameraToPlayer(player: Player3DState): void {
-    this.cameraYaw = Math.PI;
-    this.prevCameraYaw = Math.PI;
+    this.cameraYaw = PLAYER_SPAWN.yaw;
+    this.prevCameraYaw = PLAYER_SPAWN.yaw;
     this.cameraPitch = DEFAULT_PITCH;
     this.prevCameraPitch = DEFAULT_PITCH;
     this.targetCameraDist = DEFAULT_CAMERA_DIST;
@@ -263,7 +273,7 @@ export class NeonRenderer3D {
     this.prevCameraDist = DEFAULT_CAMERA_DIST;
 
     this.focusX = player.x;
-    this.focusY = player.y * 0.55 + FOCUS_BASE_Y;
+    this.focusY = computePlayerFocusY(player);
     this.focusZ = player.z;
     this.prevFocusX = this.focusX;
     this.prevFocusY = this.focusY;
@@ -271,6 +281,7 @@ export class NeonRenderer3D {
 
     this.slowBlend = 0;
     this.prevSlowBlend = 0;
+    this.mapVisuals.updateVisibleZones(player.zoneGroupId);
   }
 
   stepCamera(
@@ -343,15 +354,17 @@ export class NeonRenderer3D {
       }
     }
 
-    // 3. Smooth 3rd-person focus point tracking player (shifted slightly toward enemy on Lock-On)
+    // 3. Smooth 3rd-person focus point tracking player across all elevations & ramps
     let targetFocusX = player.x;
     let targetFocusZ = player.z;
-    let targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
+    let targetFocusY = computePlayerFocusY(player);
 
     if (this.lockOnEnabled && enemyAlive) {
       targetFocusX = player.x + (enemy.x - player.x) * LOCKON_ENEMY_BIAS;
       targetFocusZ = player.z + (enemy.z - player.z) * LOCKON_ENEMY_BIAS;
-      targetFocusY = player.y * 0.55 + enemy.y * 0.25 + FOCUS_BASE_Y;
+      targetFocusY =
+        targetFocusY * (1 - LOCKON_ENEMY_BIAS) +
+        (enemy.y + FOCUS_BASE_Y) * LOCKON_ENEMY_BIAS;
     }
 
     const xzFactor = 1 - Math.exp(-FOCUS_FOLLOW_XZ_RATE * dt);
@@ -401,7 +414,7 @@ export class NeonRenderer3D {
   isCameraSettled(player: Player3DState): boolean {
     const targetFocusX = player.x;
     const targetFocusZ = player.z;
-    const targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
+    const targetFocusY = computePlayerFocusY(player);
     return (
       this.cameraYaw === this.prevCameraYaw &&
       this.cameraPitch === this.prevCameraPitch &&
@@ -425,6 +438,9 @@ export class NeonRenderer3D {
     alpha: number,
     feedback?: HitFeedbackState,
   ): void {
+    // O(1) zone visibility culling (no-op unless player enters a new zone)
+    this.mapVisuals.updateVisibleZones(player.zoneGroupId);
+
     this.playerVisuals.updateVisuals(player, alpha);
 
     if (enemy !== null) {
@@ -460,41 +476,16 @@ export class NeonRenderer3D {
     const fy = this.prevFocusY + (this.focusY - this.prevFocusY) * alpha;
     const fz = this.prevFocusZ + (this.focusZ - this.prevFocusZ) * alpha;
 
-    // Compute desired behind-the-player orbit offset
+    // Behind-the-player orbit position with terrain-aware floor clearance
     const orbitDist = Math.max(2.6, iDist - ORBIT_DIST_SLOW_PULL * slowT);
     const horiz = orbitDist * Math.cos(iPitch);
-    const offX = -Math.sin(iYaw) * horiz;
-    const offZ = -Math.cos(iYaw) * horiz;
-    const offY = orbitDist * Math.sin(iPitch);
+    const camX = fx - Math.sin(iYaw) * horiz;
+    const camZ = fz - Math.cos(iYaw) * horiz;
+    const rawCamY = fy + orbitDist * Math.sin(iPitch);
 
-    // Arena wall collision pullback: clip ray from focus to desired camera against chamber walls
-    const limX = ARENA_BOUNDS.halfX - WALL_MARGIN;
-    const limZ = ARENA_BOUNDS.halfZ - WALL_MARGIN;
-    let tHit = 1.0;
-
-    if (fx + offX > limX && offX > 1e-5) {
-      const t = (limX - fx) / offX;
-      if (t < tHit) tHit = t;
-    } else if (fx + offX < -limX && offX < -1e-5) {
-      const t = (-limX - fx) / offX;
-      if (t < tHit) tHit = t;
-    }
-
-    if (fz + offZ > limZ && offZ > 1e-5) {
-      const t = (limZ - fz) / offZ;
-      if (t < tHit) tHit = t;
-    } else if (fz + offZ < -limZ && offZ < -1e-5) {
-      const t = (-limZ - fz) / offZ;
-      if (t < tHit) tHit = t;
-    }
-
-    if (tHit < MIN_PULLBACK_T) {
-      tHit = MIN_PULLBACK_T;
-    }
-
-    const camX = Math.max(-limX, Math.min(limX, fx + offX * tHit));
-    const camZ = Math.max(-limZ, Math.min(limZ, fz + offZ * tHit));
-    const camY = Math.max(MIN_CAM_Y, fy + offY * tHit);
+    const camFloorY = sampleFloorY(camX, camZ);
+    const minCamY = Math.max(camFloorY, player.groundY) + MIN_FLOOR_CLEARANCE;
+    const camY = Math.max(minCamY, rawCamY);
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(fx, fy, fz);
@@ -525,6 +516,7 @@ export class NeonRenderer3D {
   dispose(): void {
     this.playerVisuals.dispose();
     this.enemyVisuals.dispose();
+    this.mapVisuals.dispose();
 
     this.lockDiamondGeo.dispose();
     this.lockDiamondMat.dispose();
@@ -533,42 +525,6 @@ export class NeonRenderer3D {
     this.lockCenterDotGeo.dispose();
     this.lockCenterDotMat.dispose();
 
-    const disposedGeos = new Set<THREE.BufferGeometry>();
-    const disposedMats = new Set<THREE.Material>();
-
-    this.worldGroup.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        if (obj.geometry && !disposedGeos.has(obj.geometry)) {
-          disposedGeos.add(obj.geometry);
-          obj.geometry.dispose();
-        }
-        const mat = obj.material;
-        if (Array.isArray(mat)) {
-          for (let i = 0; i < mat.length; i++) {
-            const m = mat[i];
-            if (!disposedMats.has(m)) {
-              disposedMats.add(m);
-              disposeMaterialTextures(m);
-              m.dispose();
-            }
-          }
-        } else if (mat && !disposedMats.has(mat)) {
-          disposedMats.add(mat);
-          disposeMaterialTextures(mat);
-          mat.dispose();
-        }
-      }
-    });
-
     this.renderer.dispose();
-  }
-}
-
-function disposeMaterialTextures(mat: THREE.Material): void {
-  if (mat instanceof THREE.MeshStandardMaterial) {
-    mat.map?.dispose();
-    mat.emissiveMap?.dispose();
-  } else if (mat instanceof THREE.MeshBasicMaterial) {
-    mat.map?.dispose();
   }
 }
