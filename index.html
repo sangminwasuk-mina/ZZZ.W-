@@ -24,10 +24,95 @@
         width: 100vw;
         height: 100vh;
       }
+      #energy-hud {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        width: 264px;
+        pointer-events: none;
+        z-index: 10;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+      #energy-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 6px;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      #energy-label {
+        color: #7dd3fc;
+        text-shadow: 0 0 8px rgba(56, 232, 255, 0.45);
+        transition: color 140ms ease, text-shadow 140ms ease;
+      }
+      #energy-value {
+        color: rgba(203, 213, 225, 0.85);
+        font-variant-numeric: tabular-nums;
+      }
+      #energy-track {
+        position: relative;
+        width: 100%;
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(7, 11, 26, 0.82);
+        border: 1px solid rgba(56, 224, 255, 0.28);
+        box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.7);
+      }
+      #energy-fill {
+        height: 100%;
+        width: 60%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #0284c7 0%, #22f3ff 100%);
+        box-shadow: 0 0 8px rgba(34, 243, 255, 0.55);
+        transition: width 70ms linear;
+      }
+      #energy-threshold {
+        position: absolute;
+        left: 60%;
+        top: -3px;
+        bottom: -3px;
+        width: 2px;
+        margin-left: -1px;
+        border-radius: 1px;
+        background: rgba(248, 250, 252, 0.72);
+        box-shadow: 0 0 6px rgba(56, 248, 255, 0.75);
+      }
+      #energy-hud.is-enhanced #energy-label {
+        color: #f0f9ff;
+        text-shadow:
+          0 0 10px rgba(34, 243, 255, 0.95),
+          0 0 18px rgba(232, 72, 245, 0.75);
+      }
+      #energy-hud.is-enhanced #energy-track {
+        border-color: rgba(125, 249, 255, 0.72);
+      }
+      #energy-hud.is-enhanced #energy-fill {
+        background: linear-gradient(90deg, #22f3ff 0%, #e879f9 68%, #ffffff 100%);
+        box-shadow:
+          0 0 12px rgba(34, 243, 255, 0.85),
+          0 0 22px rgba(232, 72, 245, 0.55);
+      }
+      #energy-hud.is-cooldown #energy-label {
+        color: rgba(148, 163, 184, 0.82);
+        text-shadow: none;
+      }
     </style>
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+    <div id="energy-hud" class="is-enhanced" aria-hidden="true">
+      <div id="energy-meta">
+        <span id="energy-label">E ENHANCED</span>
+        <span id="energy-value">60 / 100</span>
+      </div>
+      <div id="energy-track">
+        <div id="energy-fill"></div>
+        <div id="energy-threshold"></div>
+      </div>
+    </div>
     <script defer src="./app.js"></script>
   </body>
 </html>

@@ -6,6 +6,7 @@ const BIT_KEY_A = 1 << 2;
 const BIT_KEY_D = 1 << 3;
 const BIT_KEY_K = 1 << 4;
 const BIT_KEY_L = 1 << 5;
+const BIT_KEY_E = 1 << 6;
 
 const MASK_MOVE = BIT_KEY_W | BIT_KEY_S | BIT_KEY_A | BIT_KEY_D;
 
@@ -23,6 +24,8 @@ function codeToBit(code: string): number {
       return BIT_KEY_K;
     case 'KeyL':
       return BIT_KEY_L;
+    case 'KeyE':
+      return BIT_KEY_E;
     default:
       return 0;
   }
@@ -30,7 +33,7 @@ function codeToBit(code: string): number {
 
 /**
  * Zero-allocation 3D keyboard + mouse input manager with edge-triggered
- * attack (Right Click / K) and dash (Left Click / L), plus wake-on-input.
+ * attack (Right Click / K), dash (Left Click / L), skill (E), and wake-on-input.
  */
 export class InputManager {
   readonly snapshot: InputSnapshot = {
@@ -40,6 +43,7 @@ export class InputManager {
     moveRight: false,
     attackPressed: false,
     dashPressed: false,
+    skillPressed: false,
   };
 
   private readonly target: HTMLElement | Window;
@@ -65,13 +69,15 @@ export class InputManager {
       this.snapshot.moveLeft ||
       this.snapshot.moveRight ||
       this.snapshot.attackPressed ||
-      this.snapshot.dashPressed
+      this.snapshot.dashPressed ||
+      this.snapshot.skillPressed
     );
   }
 
   consumeTransient(): void {
     this.snapshot.attackPressed = false;
     this.snapshot.dashPressed = false;
+    this.snapshot.skillPressed = false;
   }
 
   destroy(): void {
@@ -93,6 +99,7 @@ export class InputManager {
     this.snapshot.moveRight = false;
     this.snapshot.attackPressed = false;
     this.snapshot.dashPressed = false;
+    this.snapshot.skillPressed = false;
   }
 
   private syncMoveSnapshot(): void {
@@ -129,6 +136,8 @@ export class InputManager {
       this.snapshot.attackPressed = true;
     } else if (bit === BIT_KEY_L) {
       this.snapshot.dashPressed = true;
+    } else if (bit === BIT_KEY_E) {
+      this.snapshot.skillPressed = true;
     }
     this.onWake();
   };
@@ -166,7 +175,8 @@ export class InputManager {
     const hadInput =
       (this.heldMask & MASK_MOVE) !== 0 ||
       this.snapshot.attackPressed ||
-      this.snapshot.dashPressed;
+      this.snapshot.dashPressed ||
+      this.snapshot.skillPressed;
     this.heldMask = 0;
     this.snapshot.moveForward = false;
     this.snapshot.moveBackward = false;
@@ -174,6 +184,7 @@ export class InputManager {
     this.snapshot.moveRight = false;
     this.snapshot.attackPressed = false;
     this.snapshot.dashPressed = false;
+    this.snapshot.skillPressed = false;
     if (hadInput) {
       this.onWake();
     }

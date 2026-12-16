@@ -243,6 +243,45 @@ export class NeonAudioEngine {
     this.triggerNoiseSweep(ctx, t, 0.095, 'lowpass', 460, 160, 1.0, 0.36, 0.003);
   }
 
+  playSkillLaunch(enhanced: boolean): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    if (enhanced) {
+      // Supercharged upward electric surge + ascending neon harmonic chime
+      this.triggerNoiseSweep(ctx, t, 0.24, 'bandpass', 620, 4200, 1.9, 0.44, 0.008);
+      this.triggerFilteredTone(ctx, t, 0.22, 'sawtooth', 210, 1080, 'bandpass', 1400, 1.8, 0.28, 0.006);
+      this.triggerTone(ctx, t, 0.19, 'triangle', 260, 1180, 0.24, 0.005);
+      // Shimmering ascending chime triad
+      this.triggerTone(ctx, t, 0.26, 'sine', 1046.5, 1046.5, 0.18, 0.004);
+      this.triggerTone(ctx, t + 0.022, 0.28, 'sine', 1568.0, 1568.0, 0.16, 0.004);
+      this.triggerTone(ctx, t + 0.044, 0.3, 'triangle', 2093.0, 2093.0, 0.14, 0.004);
+    } else {
+      // Crisp rising upward electric slash sweep
+      this.triggerNoiseSweep(ctx, t, 0.18, 'bandpass', 720, 3200, 2.0, 0.36, 0.006);
+      this.triggerTone(ctx, t, 0.17, 'triangle', 240, 920, 0.24, 0.005);
+      this.triggerTone(ctx, t + 0.015, 0.12, 'sine', 1100, 1760, 0.14, 0.004);
+    }
+  }
+
+  playShockwave(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Heavy deep neon ground-slam sub boom
+    this.triggerTone(ctx, t, 0.42, 'sine', 165, 32, 0.84, 0.003);
+    // Resonant low-mid impact punch
+    this.triggerFilteredTone(ctx, t, 0.26, 'sawtooth', 260, 48, 'lowpass', 1200, 1.5, 0.36, 0.003);
+    // Expanding shockwave air burst
+    this.triggerNoiseSweep(ctx, t, 0.3, 'bandpass', 2400, 280, 1.1, 0.5, 0.003);
+    // Crystalline neon ring overtones
+    this.triggerTone(ctx, t + 0.008, 0.44, 'sine', 1318.5, 1280, 0.18, 0.005);
+    this.triggerTone(ctx, t + 0.018, 0.4, 'triangle', 1975.5, 1920, 0.13, 0.005);
+    this.triggerTone(ctx, t + 0.03, 0.36, 'sine', 2637.0, 2560, 0.1, 0.005);
+  }
+
   dispose(): void {
     if (this.disposed) {
       return;

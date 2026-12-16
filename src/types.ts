@@ -10,6 +10,7 @@ export interface InputSnapshot {
   moveRight: boolean;    // D
   attackPressed: boolean; // Mouse Right Click or K
   dashPressed: boolean;   // Mouse Left Click or L
+  skillPressed: boolean;  // E (Basic / Enhanced Skill)
 }
 
 export interface ArenaBounds3D {
@@ -20,15 +21,30 @@ export interface ArenaBounds3D {
   readonly wallHeight: number;
 }
 
+export type SkillType = 'none' | 'basic' | 'enhanced';
+
+export type SkillPhase =
+  | 'none'
+  | 'launch'
+  | 'jump'
+  | 'diag_send'
+  | 'air_hit1'
+  | 'air_hit2'
+  | 'plunge'
+  | 'shockwave';
+
 export interface Player3DState {
-  // Position on XZ plane (Y = cubeSize / 2)
+  // Position in 3D (Y >= 0 height above floor, cube center at Y + cubeSize / 2)
   x: number;
+  y: number;
   z: number;
   prevX: number;
+  prevY: number;
   prevZ: number;
 
-  // Velocity on XZ plane
+  // Velocity in 3D
   vx: number;
+  vy: number;
   vz: number;
 
   // Facing angle in radians (dirX = sin(yaw), dirZ = cos(yaw), initial PI = -Z)
@@ -64,6 +80,25 @@ export interface Player3DState {
   attackTargetX: number;
   attackTargetZ: number;
 
+  // E-Skill (Basic & Enhanced Aerial Combo) & Energy state
+  energy: number;
+  readonly maxEnergy: number;
+  readonly enhancedEnergyCost: number;
+  skillCooldown: number;
+  readonly skillCooldownMax: number;
+  skillType: SkillType;
+  skillPhase: SkillPhase;
+  skillTimer: number;
+  skillDuration: number;
+  /** Increments on each discrete damaging skill strike (launch, diag_send, air_hit1, air_hit2, shockwave) */
+  skillHitSeq: number;
+  skillHitKind: 'none' | 'launch' | 'diag_send' | 'air_hit1' | 'air_hit2' | 'shockwave';
+  /** World position of latest Enhanced Skill ground shockwave */
+  shockwaveX: number;
+  shockwaveZ: number;
+  shockwaveTimer: number;
+  shockwaveSeq: number;
+
   // Combat feedback timers (full player real-time)
   invulnTimer: number;
   hitFlashTimer: number;
@@ -83,15 +118,19 @@ export type EnemyPhase =
   | 'attack'
   | 'recover'
   | 'stagger'
+  | 'airborne'
   | 'dying'
   | 'respawn';
 
 export interface Enemy3DState {
   x: number;
+  y: number;
   z: number;
   prevX: number;
+  prevY: number;
   prevZ: number;
   vx: number;
+  vy: number;
   vz: number;
   yaw: number;
   prevYaw: number;
@@ -113,6 +152,9 @@ export interface Enemy3DState {
   /** Hit feedback */
   hitFlashTimer: number;
   lastHitByAttackSeq: number;
+  lastHitBySkillSeq: number;
+  /** Keeps enemy briefly suspended during aerial combo hits */
+  airSuspendTimer: number;
 
   /** Attack execution tracking */
   attackSeq: number;

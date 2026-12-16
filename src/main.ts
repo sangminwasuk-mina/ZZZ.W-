@@ -18,6 +18,16 @@ function bootstrap(): void {
     throw new Error('Missing #game-canvas element');
   }
 
+  // Optional minimal prototype energy HUD elements (updated strictly on change)
+  const energyHudEl = document.getElementById('energy-hud');
+  const energyLabelEl = document.getElementById('energy-label');
+  const energyValueEl = document.getElementById('energy-value');
+  const energyFillEl = document.getElementById('energy-fill');
+
+  let lastHudEnergy = -1;
+  let lastHudMode = -1; // 0 = enhanced ready, 1 = basic ready, 2 = cooldown
+  let lastHudCdTenths = -1;
+
   const renderer = new NeonRenderer3D(canvasEl);
   const audio = new NeonAudioEngine();
   const player = createPlayer3DState();
@@ -27,9 +37,56 @@ function bootstrap(): void {
   const attackTarget: AttackTarget3D = { x: 0, z: 0, active: false };
   renderer.snapCameraToPlayer(player);
 
+  const syncEnergyHud = (): void => {
+    if (!energyHudEl || !energyLabelEl || !energyValueEl || !energyFillEl) {
+      return;
+    }
+
+    const roundedEnergy = Math.round(player.energy);
+    const isEnhancedReady = player.energy >= player.enhancedEnergyCost;
+    const cdTenths = isEnhancedReady
+      ? 0
+      : Math.ceil(Math.max(0, player.skillCooldown) * 10);
+    const mode = isEnhancedReady ? 0 : cdTenths > 0 ? 2 : 1;
+
+    if (
+      roundedEnergy === lastHudEnergy &&
+      mode === lastHudMode &&
+      cdTenths === lastHudCdTenths
+    ) {
+      return;
+    }
+
+    if (roundedEnergy !== lastHudEnergy) {
+      lastHudEnergy = roundedEnergy;
+      const pct = Math.max(
+        0,
+        Math.min(100, (player.energy / player.maxEnergy) * 100),
+      );
+      energyFillEl.style.width = `${pct.toFixed(1)}%`;
+      energyValueEl.textContent = `${roundedEnergy} / ${player.maxEnergy}`;
+    }
+
+    if (mode !== lastHudMode || cdTenths !== lastHudCdTenths) {
+      lastHudMode = mode;
+      lastHudCdTenths = cdTenths;
+      energyHudEl.classList.toggle('is-enhanced', mode === 0);
+      energyHudEl.classList.toggle('is-cooldown', mode === 2);
+      if (mode === 0) {
+        energyLabelEl.textContent = 'E ENHANCED';
+      } else if (mode === 1) {
+        energyLabelEl.textContent = 'E SKILL';
+      } else {
+        energyLabelEl.textContent = `E ${(cdTenths / 10).toFixed(1)}S`;
+      }
+    }
+  };
+
   // Sequence trackers for zero-allocation Web Audio SFX triggers
   let lastDashSeq = player.dashSeq;
   let lastAttackSeq = player.attackSeq;
+  let lastSkillHitSeq = player.skillHitSeq;
+  let lastShockwaveSeq = player.shockwaveSeq;
   let lastHitSeq = feedback.hitSeq;
   let lastTelegraphSeq = feedback.telegraphSeq;
   let lastDodgeSeq = time.dodgeTriggerSeq;
@@ -72,6 +129,9 @@ function bootstrap(): void {
       renderer.stepCamera(player, dt, time);
       input.consumeTransient();
 
+      // Update prototype energy bar DOM only when values change
+      syncEnergyHud();
+
       // Trigger procedural neon SFX on sequence transitions
       if (player.dashSeq !== lastDashSeq) {
         lastDashSeq = player.dashSeq;
@@ -80,6 +140,22 @@ function bootstrap(): void {
       if (player.attackSeq !== lastAttackSeq) {
         lastAttackSeq = player.attackSeq;
         audio.playSlashSwing(player.comboStep, player.attackIsCounter);
+      }
+      if (player.skillHitSeq !== lastSkillHitSeq) {
+        lastSkillHitSeq = player.skillHitSeq;
+        if (player.skillHitKind === 'launch') {
+          audio.playSkillLaunch(player.skillType === 'enhanced');
+        } else if (player.skillHitKind === 'diag_send') {
+          audio.playSlashSwing(4, false);
+        } else if (player.skillHitKind === 'air_hit1') {
+          audio.playSlashSwing(2, true);
+        } else if (player.skillHitKind === 'air_hit2') {
+          audio.playSlashSwing(3, true);
+        }
+      }
+      if (player.shockwaveSeq !== lastShockwaveSeq) {
+        lastShockwaveSeq = player.shockwaveSeq;
+        audio.playShockwave();
       }
       if (feedback.hitSeq !== lastHitSeq) {
         lastHitSeq = feedback.hitSeq;
@@ -117,7 +193,8 @@ function bootstrap(): void {
     },
   });
 
-  // Initial fullscreen sizing before first frame
+  // Initial energy bar sync & fullscreen sizing before first frame
+  syncEnergyHud();
   renderer.resize(
     window.innerWidth,
     window.innerHeight,

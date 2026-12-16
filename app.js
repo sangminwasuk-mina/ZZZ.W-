@@ -181,6 +181,34 @@
       this.triggerFilteredTone(ctx, t, 0.17, "triangle", 132, 44, "lowpass", 320, 1, 0.55, 3e-3);
       this.triggerNoiseSweep(ctx, t, 0.095, "lowpass", 460, 160, 1, 0.36, 3e-3);
     }
+    playSkillLaunch(enhanced) {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      if (enhanced) {
+        this.triggerNoiseSweep(ctx, t, 0.24, "bandpass", 620, 4200, 1.9, 0.44, 8e-3);
+        this.triggerFilteredTone(ctx, t, 0.22, "sawtooth", 210, 1080, "bandpass", 1400, 1.8, 0.28, 6e-3);
+        this.triggerTone(ctx, t, 0.19, "triangle", 260, 1180, 0.24, 5e-3);
+        this.triggerTone(ctx, t, 0.26, "sine", 1046.5, 1046.5, 0.18, 4e-3);
+        this.triggerTone(ctx, t + 0.022, 0.28, "sine", 1568, 1568, 0.16, 4e-3);
+        this.triggerTone(ctx, t + 0.044, 0.3, "triangle", 2093, 2093, 0.14, 4e-3);
+      } else {
+        this.triggerNoiseSweep(ctx, t, 0.18, "bandpass", 720, 3200, 2, 0.36, 6e-3);
+        this.triggerTone(ctx, t, 0.17, "triangle", 240, 920, 0.24, 5e-3);
+        this.triggerTone(ctx, t + 0.015, 0.12, "sine", 1100, 1760, 0.14, 4e-3);
+      }
+    }
+    playShockwave() {
+      const ctx = this.getReadyContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      this.triggerTone(ctx, t, 0.42, "sine", 165, 32, 0.84, 3e-3);
+      this.triggerFilteredTone(ctx, t, 0.26, "sawtooth", 260, 48, "lowpass", 1200, 1.5, 0.36, 3e-3);
+      this.triggerNoiseSweep(ctx, t, 0.3, "bandpass", 2400, 280, 1.1, 0.5, 3e-3);
+      this.triggerTone(ctx, t + 8e-3, 0.44, "sine", 1318.5, 1280, 0.18, 5e-3);
+      this.triggerTone(ctx, t + 0.018, 0.4, "triangle", 1975.5, 1920, 0.13, 5e-3);
+      this.triggerTone(ctx, t + 0.03, 0.36, "sine", 2637, 2560, 0.1, 5e-3);
+    }
     dispose() {
       if (this.disposed) {
         return;
@@ -317,6 +345,7 @@
   var BIT_KEY_D = 1 << 3;
   var BIT_KEY_K = 1 << 4;
   var BIT_KEY_L = 1 << 5;
+  var BIT_KEY_E = 1 << 6;
   var MASK_MOVE = BIT_KEY_W | BIT_KEY_S | BIT_KEY_A | BIT_KEY_D;
   function codeToBit(code) {
     switch (code) {
@@ -332,6 +361,8 @@
         return BIT_KEY_K;
       case "KeyL":
         return BIT_KEY_L;
+      case "KeyE":
+        return BIT_KEY_E;
       default:
         return 0;
     }
@@ -343,7 +374,8 @@
       moveLeft: false,
       moveRight: false,
       attackPressed: false,
-      dashPressed: false
+      dashPressed: false,
+      skillPressed: false
     };
     target;
     onWake;
@@ -359,11 +391,12 @@
       this.target.addEventListener("contextmenu", this.handleContextMenu);
     }
     hasActiveInput() {
-      return this.snapshot.moveForward || this.snapshot.moveBackward || this.snapshot.moveLeft || this.snapshot.moveRight || this.snapshot.attackPressed || this.snapshot.dashPressed;
+      return this.snapshot.moveForward || this.snapshot.moveBackward || this.snapshot.moveLeft || this.snapshot.moveRight || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed;
     }
     consumeTransient() {
       this.snapshot.attackPressed = false;
       this.snapshot.dashPressed = false;
+      this.snapshot.skillPressed = false;
     }
     destroy() {
       if (this.destroyed) {
@@ -382,6 +415,7 @@
       this.snapshot.moveRight = false;
       this.snapshot.attackPressed = false;
       this.snapshot.dashPressed = false;
+      this.snapshot.skillPressed = false;
     }
     syncMoveSnapshot() {
       this.snapshot.moveForward = (this.heldMask & BIT_KEY_W) !== 0;
@@ -412,6 +446,8 @@
         this.snapshot.attackPressed = true;
       } else if (bit === BIT_KEY_L) {
         this.snapshot.dashPressed = true;
+      } else if (bit === BIT_KEY_E) {
+        this.snapshot.skillPressed = true;
       }
       this.onWake();
     };
@@ -441,7 +477,7 @@
       e.preventDefault();
     };
     handleBlur = () => {
-      const hadInput = (this.heldMask & MASK_MOVE) !== 0 || this.snapshot.attackPressed || this.snapshot.dashPressed;
+      const hadInput = (this.heldMask & MASK_MOVE) !== 0 || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed;
       this.heldMask = 0;
       this.snapshot.moveForward = false;
       this.snapshot.moveBackward = false;
@@ -449,6 +485,7 @@
       this.snapshot.moveRight = false;
       this.snapshot.attackPressed = false;
       this.snapshot.dashPressed = false;
+      this.snapshot.skillPressed = false;
       if (hadInput) {
         this.onWake();
       }
@@ -13775,6 +13812,156 @@
      */
     static fromJSON(data) {
       return new _BoxGeometry(data.width, data.height, data.depth, data.widthSegments, data.heightSegments, data.depthSegments);
+    }
+  };
+  var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
+    /**
+     * Constructs a new cylinder geometry.
+     *
+     * @param {number} [radiusTop=1] - Radius of the cylinder at the top.
+     * @param {number} [radiusBottom=1] - Radius of the cylinder at the bottom.
+     * @param {number} [height=1] - Height of the cylinder.
+     * @param {number} [radialSegments=32] - Number of segmented faces around the circumference of the cylinder.
+     * @param {number} [heightSegments=1] - Number of rows of faces along the height of the cylinder.
+     * @param {boolean} [openEnded=false] - Whether the base of the cylinder is open or capped.
+     * @param {number} [thetaStart=0] - Start angle for first segment, in radians.
+     * @param {number} [thetaLength=Math.PI*2] - The central angle, often called theta, of the circular sector, in radians.
+     * The default value results in a complete cylinder.
+     */
+    constructor(radiusTop = 1, radiusBottom = 1, height = 1, radialSegments = 32, heightSegments = 1, openEnded = false, thetaStart = 0, thetaLength = Math.PI * 2) {
+      super();
+      this.type = "CylinderGeometry";
+      this.parameters = {
+        radiusTop,
+        radiusBottom,
+        height,
+        radialSegments,
+        heightSegments,
+        openEnded,
+        thetaStart,
+        thetaLength
+      };
+      const scope = this;
+      radialSegments = Math.floor(radialSegments);
+      heightSegments = Math.floor(heightSegments);
+      const indices = [];
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      let index = 0;
+      const indexArray = [];
+      const halfHeight = height / 2;
+      let groupStart = 0;
+      generateTorso();
+      if (openEnded === false) {
+        if (radiusTop > 0) generateCap(true);
+        if (radiusBottom > 0) generateCap(false);
+      }
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+      function generateTorso() {
+        const normal = new Vector3();
+        const vertex2 = new Vector3();
+        let groupCount = 0;
+        const slope = (radiusBottom - radiusTop) / height;
+        for (let y = 0; y <= heightSegments; y++) {
+          const indexRow = [];
+          const v = y / heightSegments;
+          const radius = v * (radiusBottom - radiusTop) + radiusTop;
+          for (let x = 0; x <= radialSegments; x++) {
+            const u = x / radialSegments;
+            const theta = u * thetaLength + thetaStart;
+            const sinTheta = Math.sin(theta);
+            const cosTheta = Math.cos(theta);
+            vertex2.x = radius * sinTheta;
+            vertex2.y = -v * height + halfHeight;
+            vertex2.z = radius * cosTheta;
+            vertices.push(vertex2.x, vertex2.y, vertex2.z);
+            normal.set(sinTheta, slope, cosTheta).normalize();
+            normals.push(normal.x, normal.y, normal.z);
+            uvs.push(u, 1 - v);
+            indexRow.push(index++);
+          }
+          indexArray.push(indexRow);
+        }
+        for (let x = 0; x < radialSegments; x++) {
+          for (let y = 0; y < heightSegments; y++) {
+            const a = indexArray[y][x];
+            const b = indexArray[y + 1][x];
+            const c = indexArray[y + 1][x + 1];
+            const d = indexArray[y][x + 1];
+            if (radiusTop > 0 || y !== 0) {
+              indices.push(a, b, d);
+              groupCount += 3;
+            }
+            if (radiusBottom > 0 || y !== heightSegments - 1) {
+              indices.push(b, c, d);
+              groupCount += 3;
+            }
+          }
+        }
+        scope.addGroup(groupStart, groupCount, 0);
+        groupStart += groupCount;
+      }
+      function generateCap(top) {
+        const centerIndexStart = index;
+        const uv = new Vector2();
+        const vertex2 = new Vector3();
+        let groupCount = 0;
+        const radius = top === true ? radiusTop : radiusBottom;
+        const sign = top === true ? 1 : -1;
+        for (let x = 1; x <= radialSegments; x++) {
+          vertices.push(0, halfHeight * sign, 0);
+          normals.push(0, sign, 0);
+          uvs.push(0.5, 0.5);
+          index++;
+        }
+        const centerIndexEnd = index;
+        for (let x = 0; x <= radialSegments; x++) {
+          const u = x / radialSegments;
+          const theta = u * thetaLength + thetaStart;
+          const cosTheta = Math.cos(theta);
+          const sinTheta = Math.sin(theta);
+          vertex2.x = radius * sinTheta;
+          vertex2.y = halfHeight * sign;
+          vertex2.z = radius * cosTheta;
+          vertices.push(vertex2.x, vertex2.y, vertex2.z);
+          normals.push(0, sign, 0);
+          uv.x = cosTheta * 0.5 + 0.5;
+          uv.y = sinTheta * 0.5 * sign + 0.5;
+          uvs.push(uv.x, uv.y);
+          index++;
+        }
+        for (let x = 0; x < radialSegments; x++) {
+          const c = centerIndexStart + x;
+          const i = centerIndexEnd + x;
+          if (top === true) {
+            indices.push(i, i + 1, c);
+          } else {
+            indices.push(i + 1, i, c);
+          }
+          groupCount += 3;
+        }
+        scope.addGroup(groupStart, groupCount, top === true ? 1 : 2);
+        groupStart += groupCount;
+      }
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    /**
+     * Factory method for creating an instance of this class from the given
+     * JSON object.
+     *
+     * @param {Object} data - A JSON object representing the serialized geometry.
+     * @return {CylinderGeometry} A new instance.
+     */
+    static fromJSON(data) {
+      return new _CylinderGeometry(data.radiusTop, data.radiusBottom, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
     }
   };
   var PolyhedronGeometry = class _PolyhedronGeometry extends BufferGeometry {
@@ -28734,10 +28921,13 @@ void main() {
     resetTacticalState();
     return {
       x: 0,
+      y: 0,
       z: -4.2,
       prevX: 0,
+      prevY: 0,
       prevZ: -4.2,
       vx: 0,
+      vy: 0,
       vz: 0,
       yaw: 0,
       prevYaw: 0,
@@ -28752,6 +28942,8 @@ void main() {
       microDelayTimer: 0,
       hitFlashTimer: 0,
       lastHitByAttackSeq: 0,
+      lastHitBySkillSeq: 0,
+      airSuspendTimer: 0,
       attackSeq: 0,
       attackHitPlayer: false,
       perfectDodgedThisAttack: false,
@@ -28809,6 +29001,7 @@ void main() {
     }
     const worldDt = dt * time.worldTimeScale;
     enemy.prevX = enemy.x;
+    enemy.prevY = enemy.y;
     enemy.prevZ = enemy.z;
     enemy.prevYaw = enemy.yaw;
     enemy.worldClock += worldDt;
@@ -28822,7 +29015,7 @@ void main() {
     const dxPE = enemy.x - player.x;
     const dzPE = enemy.z - player.z;
     const distPE = Math.hypot(dxPE, dzPE);
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.attackTimer > 0 && enemy.lastHitByAttackSeq !== player.attackSeq) {
+    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.skillPhase === "none" && player.attackTimer > 0 && enemy.lastHitByAttackSeq !== player.attackSeq) {
       const slashReach = player.comboStep === 4 ? PLAYER_SLASH_REACH + 0.35 : PLAYER_SLASH_REACH;
       if (distPE <= slashReach) {
         const fx = Math.sin(player.slashYaw);
@@ -28836,6 +29029,10 @@ void main() {
           const dmg = COMBO_DAMAGE[stepIdx] * counterMult;
           enemy.hp = Math.max(0, enemy.hp - dmg);
           enemy.hitFlashTimer = isFinisher ? 0.18 : 0.14;
+          player.energy = Math.min(
+            player.maxEnergy,
+            player.energy + (player.attackIsCounter ? 22 : 12)
+          );
           const invDist = distPE > 1e-3 ? 1 / distPE : 0;
           const kx = invDist > 0 ? dxPE * invDist : fx;
           const kz = invDist > 0 ? dzPE * invDist : fz;
@@ -28905,6 +29102,110 @@ void main() {
         }
       }
     }
+    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.skillHitSeq !== enemy.lastHitBySkillSeq && player.skillHitKind !== "none") {
+      const kind = player.skillHitKind;
+      const skillReach = kind === "shockwave" ? 5.2 : 3.8;
+      if (distPE <= skillReach) {
+        enemy.lastHitBySkillSeq = player.skillHitSeq;
+        const fx = Math.sin(player.slashYaw);
+        const fz = Math.cos(player.slashYaw);
+        const invDist = distPE > 1e-3 ? 1 / distPE : 0;
+        const kx = invDist > 0 ? dxPE * invDist : fx;
+        const kz = invDist > 0 ? dzPE * invDist : fz;
+        const isEnh = player.skillType === "enhanced";
+        let dmg = 14;
+        let hitWeight = 2;
+        let hitstop = 0.045;
+        if (kind === "launch") {
+          dmg = isEnh ? 16 : 14;
+          hitWeight = 2;
+          hitstop = 0.048;
+        } else if (kind === "diag_send") {
+          dmg = 24;
+          hitWeight = 3;
+          hitstop = 0.075;
+        } else if (kind === "air_hit1" || kind === "air_hit2") {
+          dmg = 14;
+          hitWeight = 2;
+          hitstop = 0.042;
+        } else if (kind === "shockwave") {
+          dmg = 26;
+          hitWeight = 3;
+          hitstop = 0.088;
+        }
+        enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.hitFlashTimer = 0.16;
+        enemy.telegraphFlashActive = false;
+        enemy.telegraphProgress = 0;
+        enemy.microDelayTimer = 0;
+        if (enemy.hp <= 0) {
+          hitWeight = 5;
+          hitstop = 0.095;
+          feedback.deathStartSeq += 1;
+          enemy.phase = "dying";
+          enemy.phaseDuration = DYING_DURATION;
+          enemy.phaseTimer = DYING_DURATION;
+          enemy.airSuspendTimer = 0;
+          enemy.vx = kx * 22;
+          enemy.vz = kz * 22;
+          enemy.vy = Math.max(enemy.vy, 4.5);
+        } else if (kind === "launch") {
+          enemy.phase = "airborne";
+          enemy.phaseDuration = 0;
+          enemy.phaseTimer = 0;
+          enemy.airSuspendTimer = 0;
+          enemy.y = Math.max(enemy.y, 0.2);
+          enemy.vy = isEnh ? 12.8 : 11.2;
+          enemy.vx = kx * 2;
+          enemy.vz = kz * 2;
+        } else if (kind === "diag_send") {
+          enemy.phase = "airborne";
+          enemy.phaseDuration = 0;
+          enemy.phaseTimer = 0;
+          enemy.airSuspendTimer = 0;
+          enemy.vx = fx * 17.5;
+          enemy.vz = fz * 17.5;
+          enemy.vy = -9.5;
+        } else if (kind === "air_hit1" || kind === "air_hit2") {
+          enemy.phase = "airborne";
+          enemy.phaseDuration = 0;
+          enemy.phaseTimer = 0;
+          enemy.airSuspendTimer = 0.24;
+          enemy.vy = 0;
+          enemy.vx = 0;
+          enemy.vz = 0;
+          enemy.y = Math.max(enemy.y, player.y);
+          const desiredX = player.x + fx * 1.55;
+          const desiredZ = player.z + fz * 1.55;
+          enemy.x = enemy.x * 0.4 + desiredX * 0.6;
+          enemy.z = enemy.z * 0.4 + desiredZ * 0.6;
+        } else if (kind === "shockwave") {
+          enemy.phase = "airborne";
+          enemy.phaseDuration = 0;
+          enemy.phaseTimer = 0;
+          enemy.airSuspendTimer = 0;
+          enemy.y = Math.max(enemy.y, 0.14);
+          enemy.vx = kx * 18.5;
+          enemy.vz = kz * 18.5;
+          enemy.vy = 7.2;
+        }
+        feedback.hitstopTimer = hitstop;
+        feedback.hitstopDuration = hitstop;
+        feedback.hitSeq += 1;
+        feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+        feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+        feedback.hitDirX = kx;
+        feedback.hitDirZ = kz;
+        feedback.hitWeight = hitWeight;
+      }
+    }
+    if (player.skillPhase === "plunge" && enemy.phase === "airborne" && distPE < 3.6) {
+      enemy.vx = 0;
+      enemy.vz = 0;
+      enemy.vy = -25;
+      enemy.airSuspendTimer = 0;
+      enemy.y = Math.max(0, Math.min(enemy.y, player.y + 0.15));
+    }
     const inStrictWindupWindow = enemy.phase === "windup" && enemy.telegraphFlashActive && enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
     const inStrictAttackWindow = enemy.phase === "attack" && enemy.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
     if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN && player.dashSeq !== lastProcessedDashSeq && !enemy.perfectDodgedThisAttack && (inStrictWindupWindow || inStrictAttackWindow) && distPE < PERFECT_DODGE_RANGE) {
@@ -28929,6 +29230,7 @@ void main() {
         duration = 0.54;
       }
       player.dodgeCounterTimer = duration + 0.14;
+      player.energy = Math.min(player.maxEnergy, player.energy + 18);
       time.lastDodgeQuality = quality;
       time.targetScale = targetScale;
       time.worldTimeScale = targetScale;
@@ -29073,7 +29375,7 @@ void main() {
         const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
         enemy.vx = enemy.attackDirX * lungeSpeed;
         enemy.vz = enemy.attackDirZ * lungeSpeed;
-        if (!enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < ATTACK_HIT_DIST) {
+        if (!enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < ATTACK_HIT_DIST && Math.abs(player.y - enemy.y) < 1.85) {
           enemy.attackHitPlayer = true;
           const pushX = distEP > 1e-3 ? toPX / distEP : enemy.attackDirX;
           const pushZ = distEP > 1e-3 ? toPZ / distEP : enemy.attackDirZ;
@@ -29081,6 +29383,16 @@ void main() {
           player.vz += pushZ * 9.5;
           player.hitFlashTimer = 0.2;
           player.invulnTimer = 0.45;
+          if (player.skillPhase !== "none") {
+            player.skillPhase = "none";
+            player.skillType = "none";
+            player.skillHitKind = "none";
+            player.skillTimer = 0;
+            player.hasAttackTarget = false;
+            if (player.y > 0) {
+              player.vy = Math.min(player.vy, 0);
+            }
+          }
           feedback.playerHitSeq += 1;
         }
         if (enemy.phaseTimer <= 0) {
@@ -29099,6 +29411,36 @@ void main() {
           enemy.phase = "chase";
           enemy.attackCooldown = ATTACK_COOLDOWN;
         }
+      } else if (enemy.phase === "airborne") {
+        const airDt = player.skillPhase === "plunge" ? dt : worldDt;
+        if (enemy.airSuspendTimer > 0) {
+          enemy.airSuspendTimer = Math.max(0, enemy.airSuspendTimer - dt);
+          enemy.vy = 0;
+          const suspDamp = Math.max(0, 1 - 12 * dt);
+          enemy.vx *= suspDamp;
+          enemy.vz *= suspDamp;
+        } else {
+          const airDrag = Math.max(0, 1 - 1.4 * airDt);
+          enemy.vx *= airDrag;
+          enemy.vz *= airDrag;
+          enemy.vy -= 28 * airDt;
+          enemy.y += enemy.vy * airDt;
+        }
+        if (enemy.y <= 0) {
+          enemy.y = 0;
+          if (enemy.vy < -6 && player.skillPhase !== "plunge") {
+            enemy.vy = -enemy.vy * 0.28;
+            enemy.vx *= 0.65;
+            enemy.vz *= 0.65;
+          } else {
+            enemy.vy = 0;
+            if (player.skillPhase !== "plunge") {
+              enemy.phase = "stagger";
+              enemy.phaseDuration = 0.38;
+              enemy.phaseTimer = 0.38;
+            }
+          }
+        }
       } else if (enemy.phase === "stagger") {
         enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
         const damp = Math.max(0, 1 - 10 * worldDt);
@@ -29116,27 +29458,42 @@ void main() {
         enemy.vz *= skidDamp;
         enemy.x += enemy.vx * dyingDt;
         enemy.z += enemy.vz * dyingDt;
+        if (enemy.y > 0 || enemy.vy !== 0) {
+          enemy.vy -= 28 * dyingDt;
+          enemy.y += enemy.vy * dyingDt;
+          if (enemy.y <= 0) {
+            enemy.y = 0;
+            enemy.vy = enemy.vy < -4 ? -enemy.vy * 0.35 : 0;
+          }
+        }
         if (enemy.phaseTimer <= 0) {
           enemy.phase = "respawn";
           enemy.phaseDuration = RESPAWN_DURATION;
           enemy.phaseTimer = RESPAWN_DURATION;
           enemy.vx = 0;
+          enemy.vy = 0;
           enemy.vz = 0;
+          enemy.y = 0;
           feedback.deathBurstSeq += 1;
         }
       } else if (enemy.phase === "respawn") {
         const respawnDt = Math.max(worldDt, dt * 0.65);
         enemy.phaseTimer = Math.max(0, enemy.phaseTimer - respawnDt);
         enemy.vx = 0;
+        enemy.vy = 0;
         enemy.vz = 0;
+        enemy.y = 0;
         if (enemy.phaseTimer <= 0) {
           const spawnX = player.x >= 0 ? -5.5 : 5.5;
           const spawnZ = player.z >= 0 ? -4 : 4;
           enemy.x = spawnX;
+          enemy.y = 0;
           enemy.z = spawnZ;
           enemy.prevX = spawnX;
+          enemy.prevY = 0;
           enemy.prevZ = spawnZ;
           enemy.vx = 0;
+          enemy.vy = 0;
           enemy.vz = 0;
           enemy.yaw = Math.atan2(player.x - spawnX, player.z - spawnZ);
           enemy.prevYaw = enemy.yaw;
@@ -29147,8 +29504,18 @@ void main() {
           enemy.telegraphFlashActive = false;
           enemy.telegraphProgress = 0;
           enemy.microDelayTimer = 0;
+          enemy.airSuspendTimer = 0;
           enemy.hitFlashTimer = 0;
           enemy.attackCooldown = 0.85;
+          resetTacticalState();
+        }
+      }
+      if (enemy.phase !== "airborne" && enemy.phase !== "dying" && enemy.phase !== "respawn" && (enemy.y > 0 || enemy.vy !== 0)) {
+        enemy.vy -= 28 * worldDt;
+        enemy.y += enemy.vy * worldDt;
+        if (enemy.y <= 0) {
+          enemy.y = 0;
+          enemy.vy = 0;
         }
       }
       if (enemy.phase !== "dying" && enemy.phase !== "respawn") {
@@ -29156,7 +29523,7 @@ void main() {
         enemy.z += enemy.vz * worldDt;
       }
     }
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer <= 0) {
+    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer <= 0 && Math.abs(player.y - enemy.y) < 1.15) {
       const sx = enemy.x - player.x;
       const sz = enemy.z - player.z;
       const sDist = Math.hypot(sx, sz);
@@ -29623,7 +29990,7 @@ void main() {
       new Color(10289407),
       new Color(16718411)
     ];
-    function triggerImpactBurst(fb) {
+    function triggerImpactBurst(fb, hitHeightY) {
       const w = fb.hitWeight;
       const baseYaw = Math.atan2(fb.hitDirX, fb.hitDirZ);
       const sparkCount = w === 1 ? 9 : w === 2 ? 13 : IMPACT_SPARK_COUNT;
@@ -29651,7 +30018,7 @@ void main() {
         slot.age = 0;
         slot.life = lifeBase + (i * 41 + seed) % 100 * 0.01 * 0.11;
         slot.x = fb.hitX;
-        slot.y = 0.65 + ((i * 19 + seed) % 100 * 0.01 - 0.5) * 0.22;
+        slot.y = 0.65 + hitHeightY + ((i * 19 + seed) % 100 * 0.01 - 0.5) * 0.22;
         slot.z = fb.hitZ;
         slot.vx = Math.sin(yaw) * speed;
         slot.vy = upSpeed;
@@ -29684,7 +30051,7 @@ void main() {
       cutFlashTimer = cutFlashDuration;
       cutFlashBaseScale = w === 1 ? 0.92 : w === 2 ? 1.18 : w === 3 ? 1.62 : w === 4 ? 1.52 : 1.92;
       cutFlashAngle = (fb.hitSeq & 1) === 1 ? 0.48 : -0.52;
-      cutFlashGroup.position.set(fb.hitX, 0.65, fb.hitZ);
+      cutFlashGroup.position.set(fb.hitX, 0.65 + hitHeightY, fb.hitZ);
       cutFlashGroup.visible = true;
       if (w === 4) {
         cutPrimaryMat.color.copy(sparkColorGoldWhite);
@@ -29707,9 +30074,13 @@ void main() {
       const nowSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : lastRenderTimeSec;
       const vfxDt = Math.min(0.05, Math.max(0, nowSec - lastRenderTimeSec));
       lastRenderTimeSec = nowSec;
+      const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
+      const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
+      const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
+      const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
       if (feedback && feedback.hitSeq !== lastSparkHitSeq) {
         lastSparkHitSeq = feedback.hitSeq;
-        triggerImpactBurst(feedback);
+        triggerImpactBurst(feedback, iy);
       }
       for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
         const s = impactSparks[i];
@@ -29765,9 +30136,6 @@ void main() {
       } else {
         cutFlashGroup.visible = false;
       }
-      const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
-      const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
-      const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
       if (time.pulseTimer > 0) {
         const pNorm = Math.min(1, Math.max(0, 1 - time.pulseTimer / PULSE_DURATION));
         const easeOut = 1 - Math.pow(1 - pNorm, 3);
@@ -29866,7 +30234,7 @@ void main() {
         const jx = (Math.sin(dyingElapsed * 173) + Math.cos(dyingElapsed * 293) * 0.6) * amp;
         const jy = Math.abs(Math.sin(dyingElapsed * 137)) * (0.14 + 0.24 * dyingT);
         const jz = (Math.cos(dyingElapsed * 197) + Math.sin(dyingElapsed * 251) * 0.6) * amp;
-        cubeMesh.position.set(ix + jx, halfCube + jy, iz + jz);
+        cubeMesh.position.set(ix + jx, iy + halfCube + jy, iz + jz);
         cubeMesh.rotation.set(
           Math.sin(dyingElapsed * 95) * 0.38 * (0.35 + dyingT),
           iYaw + dyingElapsed * 9.5,
@@ -29877,7 +30245,9 @@ void main() {
           1 + Math.cos(dyingElapsed * 190) * 0.42 * (0.3 + dyingT),
           1 + Math.sin(dyingElapsed * 145 + 1.4) * 0.38 * (0.3 + dyingT)
         );
-        glowDisc.position.set(ix, 0.016, iz);
+        glowDisc.position.set(ix, 0.018, iz);
+        glowDisc.scale.setScalar(Math.max(0.45, 1 - iy * 0.14));
+        glowDiscMat.opacity = Math.max(0.2, 0.75 - iy * 0.16);
         const strobeIdx = Math.floor(dyingElapsed * 42) % strobePalette.length;
         cubeMat.color.copy(strobePalette[(strobeIdx + 1) % strobePalette.length]);
         cubeMat.emissive.copy(strobePalette[strobeIdx]);
@@ -29915,13 +30285,21 @@ void main() {
         jitterZ += perpZ * vibWave;
         squashAmp = 0.14 * weightAmp * decay;
       }
-      cubeMesh.position.set(ix + jitterX, halfCube, iz + jitterZ);
+      cubeMesh.position.set(ix + jitterX, iy + halfCube, iz + jitterZ);
       cubeMesh.rotation.set(0, iYaw, 0);
-      glowDisc.position.set(ix, 0.016, iz);
+      glowDisc.position.set(ix, 0.018, iz);
+      glowDisc.scale.setScalar(Math.max(0.45, 1 - iy * 0.14));
+      glowDiscMat.opacity = Math.max(0.2, 0.75 - iy * 0.16);
       let sx = 1;
       let sy = 1;
       let sz = 1;
-      if (enemy.phase === "windup") {
+      if (enemy.phase === "airborne") {
+        cubeMesh.rotation.x = Math.max(-0.55, Math.min(0.55, -enemy.vy * 0.04));
+        cubeMesh.rotation.z = Math.sin(enemy.worldClock * 11) * 0.22;
+        sx = 0.94;
+        sy = 1.08;
+        sz = 0.94;
+      } else if (enemy.phase === "windup") {
         const p = enemy.telegraphFlashActive ? 0.5 + 0.5 * enemy.telegraphProgress : 0.35;
         sx = 1 + 0.08 * p;
         sy = 1 - 0.1 * p;
@@ -29973,7 +30351,7 @@ void main() {
       if (enemy.telegraphFlashActive) {
         const p = enemy.telegraphProgress;
         telegraphGroup.visible = true;
-        telegraphGroup.position.set(ix, cubeSize * 1.08, iz);
+        telegraphGroup.position.set(ix, iy + cubeSize * 1.08, iz);
         const flareScale = p < 0.22 ? 0.35 + p / 0.22 * 0.95 : 1.3 - (p - 0.22) * 0.35;
         const pulse = 1 + Math.sin(p * Math.PI * 3) * 0.12;
         starFace.scale.setScalar(flareScale * pulse);
@@ -29992,7 +30370,7 @@ void main() {
         const inv = 1 - t;
         const easeOut = 1 - inv * inv * inv;
         attackArcGroup.visible = true;
-        attackArcGroup.position.set(ix, halfCube * 1.05, iz);
+        attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
         attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
         const arcScale = 0.8 + easeOut * 0.35;
         attackArcGroup.scale.set(arcScale, 1, arcScale);
@@ -30001,7 +30379,7 @@ void main() {
         attackArcGroup.visible = false;
       }
       const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-      hpGroup.position.set(ix, cubeSize + 0.72, iz);
+      hpGroup.position.set(ix, iy + cubeSize + 0.72, iz);
       hpFillMesh.scale.x = Math.max(1e-3, hpRatio);
       hpFillMesh.visible = hpRatio > 0;
     }
@@ -30081,6 +30459,11 @@ void main() {
   var COMBO_COOLDOWNS = [0.2, 0.2, 0.24, 0.38];
   var COMBO_RESET_WINDOWS = [0.65, 0.65, 0.72, 0];
   var COMBO_LUNGE_SPEEDS = [6.8, 7.2, 9.8, 12.6];
+  var SKILL_START_ENERGY = 60;
+  var SKILL_MAX_ENERGY = 100;
+  var SKILL_ENHANCED_COST = 60;
+  var SKILL_BASIC_COOLDOWN = 3.5;
+  var SHOCKWAVE_VFX_DURATION = 0.48;
   var VELOCITY_SNAP_EPSILON = 0.02;
   var YAW_SNAP_EPSILON = 2e-3;
   function wrapAngle2(rad) {
@@ -30092,10 +30475,13 @@ void main() {
   function createPlayer3DState() {
     return {
       x: 0,
+      y: 0,
       z: 0,
       prevX: 0,
+      prevY: 0,
       prevZ: 0,
       vx: 0,
+      vy: 0,
       vz: 0,
       yaw: Math.PI,
       prevYaw: Math.PI,
@@ -30120,6 +30506,21 @@ void main() {
       hasAttackTarget: false,
       attackTargetX: 0,
       attackTargetZ: 0,
+      energy: SKILL_START_ENERGY,
+      maxEnergy: SKILL_MAX_ENERGY,
+      enhancedEnergyCost: SKILL_ENHANCED_COST,
+      skillCooldown: 0,
+      skillCooldownMax: SKILL_BASIC_COOLDOWN,
+      skillType: "none",
+      skillPhase: "none",
+      skillTimer: 0,
+      skillDuration: 0,
+      skillHitSeq: 0,
+      skillHitKind: "none",
+      shockwaveX: 0,
+      shockwaveZ: 0,
+      shockwaveTimer: 0,
+      shockwaveSeq: 0,
       invulnTimer: 0,
       hitFlashTimer: 0,
       dodgeCounterTimer: 0
@@ -30127,15 +30528,277 @@ void main() {
   }
   function stepPlayer3D(p, input, bounds, dt, target) {
     p.prevX = p.x;
+    p.prevY = p.y;
     p.prevZ = p.z;
     p.prevYaw = p.yaw;
     if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
     if (p.attackCooldown > 0) p.attackCooldown = Math.max(0, p.attackCooldown - dt);
     if (p.attackTimer > 0) p.attackTimer = Math.max(0, p.attackTimer - dt);
-    if (p.attackTimer <= 0) p.hasAttackTarget = false;
+    if (p.attackTimer <= 0 && p.skillPhase === "none") p.hasAttackTarget = false;
+    if (p.skillCooldown > 0) p.skillCooldown = Math.max(0, p.skillCooldown - dt);
+    if (p.shockwaveTimer > 0) p.shockwaveTimer = Math.max(0, p.shockwaveTimer - dt);
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
     if (p.dodgeCounterTimer > 0) p.dodgeCounterTimer = Math.max(0, p.dodgeCounterTimer - dt);
+    if (input.skillPressed && p.skillPhase === "none" && p.dashTimer <= 0) {
+      let triggeredType = "none";
+      if (p.energy >= p.enhancedEnergyCost) {
+        p.energy = Math.max(0, p.energy - p.enhancedEnergyCost);
+        triggeredType = "enhanced";
+      } else if (p.skillCooldown <= 0) {
+        p.skillCooldown = p.skillCooldownMax;
+        triggeredType = "basic";
+      }
+      if (triggeredType !== "none") {
+        p.skillType = triggeredType;
+        p.skillPhase = "launch";
+        p.skillDuration = 0.2;
+        p.skillTimer = 0.2;
+        p.comboStep = 0;
+        p.comboResetTimer = 0;
+        p.attackBufferTimer = 0;
+        p.attackIsCounter = false;
+        p.isSprinting = false;
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 1e-4) {
+            p.yaw = Math.atan2(dx, dz);
+          }
+          if (dist <= 6.2) {
+            p.hasAttackTarget = true;
+            p.attackTargetX = target.x;
+            p.attackTargetZ = target.z;
+            if (dist > 1.55) {
+              const closingSpeed = Math.min(24, Math.max(10, (dist - 1.35) / 0.14));
+              p.vx = dx / dist * closingSpeed;
+              p.vz = dz / dist * closingSpeed;
+            } else {
+              p.vx = Math.sin(p.yaw) * 3;
+              p.vz = Math.cos(p.yaw) * 3;
+            }
+          } else {
+            p.hasAttackTarget = false;
+            p.vx = Math.sin(p.yaw) * 7.5;
+            p.vz = Math.cos(p.yaw) * 7.5;
+          }
+        } else {
+          p.hasAttackTarget = false;
+          p.vx = Math.sin(p.yaw) * 7.5;
+          p.vz = Math.cos(p.yaw) * 7.5;
+        }
+        p.vy = 2;
+        p.skillHitSeq += 1;
+        p.skillHitKind = "launch";
+        p.slashYaw = p.yaw;
+        p.slashOriginX = p.x;
+        p.slashOriginZ = p.z;
+        p.attackDuration = 0.2;
+        p.attackTimer = 0.2;
+        p.attackCooldown = 0.2;
+      }
+    }
+    if (p.skillPhase !== "none") {
+      if (target && target.active) {
+        p.attackTargetX = target.x;
+        p.attackTargetZ = target.z;
+      }
+      if (p.skillPhase === "launch") {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+        if (p.hasAttackTarget) {
+          const dT = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
+          if (dT <= 1.45) {
+            p.vx *= 0.2;
+            p.vz *= 0.2;
+          }
+        } else {
+          const damp = Math.max(0, 1 - 5 * dt);
+          p.vx *= damp;
+          p.vz *= damp;
+        }
+        p.y = Math.max(0, p.y + p.vy * dt);
+        p.vy = Math.max(0, p.vy - 10 * dt);
+        if (p.skillTimer <= 0) {
+          const isEnh = p.skillType === "enhanced";
+          const jumpDur = isEnh ? 0.18 : 0.2;
+          p.skillPhase = "jump";
+          p.skillDuration = jumpDur;
+          p.skillTimer = jumpDur;
+          p.vy = isEnh ? 16.5 : 14.5;
+          if (target && target.active) {
+            const dx = target.x - p.x;
+            const dz = target.z - p.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 1e-4) {
+              p.yaw = Math.atan2(dx, dz);
+            }
+            if (dist > 1.35 && dist <= 6.5) {
+              const closeV = Math.min(18, (dist - 1.25) / jumpDur);
+              p.vx = dx / dist * closeV;
+              p.vz = dz / dist * closeV;
+            } else {
+              p.vx *= 0.3;
+              p.vz *= 0.3;
+            }
+          } else {
+            p.vx = Math.sin(p.yaw) * 4;
+            p.vz = Math.cos(p.yaw) * 4;
+          }
+        }
+      } else if (p.skillPhase === "jump") {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+        p.vy -= 24 * dt;
+        p.y = Math.max(0, p.y + p.vy * dt);
+        if (target && target.active) {
+          const dT = Math.hypot(target.x - p.x, target.z - p.z);
+          if (dT <= 1.35) {
+            p.vx *= 0.25;
+            p.vz *= 0.25;
+          }
+        }
+        if (p.skillTimer <= 0) {
+          if (target && target.active) {
+            const dx = target.x - p.x;
+            const dz = target.z - p.z;
+            if (Math.hypot(dx, dz) > 1e-4) {
+              p.yaw = Math.atan2(dx, dz);
+            }
+          }
+          p.slashYaw = p.yaw;
+          p.slashOriginX = p.x;
+          p.slashOriginZ = p.z;
+          if (p.skillType === "basic") {
+            p.skillPhase = "diag_send";
+            p.skillDuration = 0.24;
+            p.skillTimer = 0.24;
+            p.skillHitSeq += 1;
+            p.skillHitKind = "diag_send";
+            p.attackDuration = 0.24;
+            p.attackTimer = 0.24;
+            p.vy = 1.5;
+            p.vx = Math.sin(p.yaw) * 2.4;
+            p.vz = Math.cos(p.yaw) * 2.4;
+          } else {
+            p.skillPhase = "air_hit1";
+            p.skillDuration = 0.16;
+            p.skillTimer = 0.16;
+            p.vx = 0;
+            p.vy = 0;
+            p.vz = 0;
+            p.skillHitSeq += 1;
+            p.skillHitKind = "air_hit1";
+            p.attackDuration = 0.16;
+            p.attackTimer = 0.16;
+          }
+        }
+      } else if (p.skillPhase === "air_hit1") {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+        p.vx = 0;
+        p.vy = 0;
+        p.vz = 0;
+        if (p.skillTimer <= 0) {
+          if (target && target.active) {
+            const dx = target.x - p.x;
+            const dz = target.z - p.z;
+            if (Math.hypot(dx, dz) > 1e-4) {
+              p.yaw = Math.atan2(dx, dz);
+            }
+          }
+          p.skillPhase = "air_hit2";
+          p.skillDuration = 0.16;
+          p.skillTimer = 0.16;
+          p.skillHitSeq += 1;
+          p.skillHitKind = "air_hit2";
+          p.slashYaw = p.yaw;
+          p.slashOriginX = p.x;
+          p.slashOriginZ = p.z;
+          p.attackDuration = 0.16;
+          p.attackTimer = 0.16;
+        }
+      } else if (p.skillPhase === "air_hit2") {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+        p.vx = 0;
+        p.vy = 0;
+        p.vz = 0;
+        if (p.skillTimer <= 0) {
+          p.skillPhase = "plunge";
+          p.skillDuration = 0.45;
+          p.skillTimer = 0.45;
+          p.vx = 0;
+          p.vz = 0;
+          p.vy = -25;
+          p.skillHitKind = "none";
+        }
+      } else if (p.skillPhase === "plunge") {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+        p.vx = 0;
+        p.vz = 0;
+        p.vy = -25;
+        p.y += p.vy * dt;
+        if (p.y <= 0 || p.skillTimer <= 0) {
+          p.y = 0;
+          p.vy = 0;
+          p.skillPhase = "shockwave";
+          p.skillDuration = 0.24;
+          p.skillTimer = 0.24;
+          p.skillHitSeq += 1;
+          p.skillHitKind = "shockwave";
+          p.shockwaveX = p.x;
+          p.shockwaveZ = p.z;
+          p.shockwaveTimer = SHOCKWAVE_VFX_DURATION;
+          p.shockwaveSeq += 1;
+          p.attackTimer = 0;
+        }
+      } else if (p.skillPhase === "diag_send" || p.skillPhase === "shockwave") {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+        const damp = Math.max(0, 1 - 10 * dt);
+        p.vx *= damp;
+        p.vz *= damp;
+        if (p.y > 0 || p.vy !== 0) {
+          p.vy -= 34 * dt;
+          p.y += p.vy * dt;
+          if (p.y <= 0) {
+            p.y = 0;
+            p.vy = 0;
+          }
+        }
+        if (p.skillTimer <= 0) {
+          p.skillPhase = "none";
+          p.skillType = "none";
+          p.skillHitKind = "none";
+          p.hasAttackTarget = false;
+        }
+      }
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+      const halfCube2 = p.cubeSize * 0.5;
+      const limitX2 = bounds.halfX - halfCube2;
+      const limitZ2 = bounds.halfZ - halfCube2;
+      if (p.x <= -limitX2) {
+        p.x = -limitX2;
+        if (p.vx < 0) p.vx = 0;
+      } else if (p.x >= limitX2) {
+        p.x = limitX2;
+        if (p.vx > 0) p.vx = 0;
+      }
+      if (p.z <= -limitZ2) {
+        p.z = -limitZ2;
+        if (p.vz < 0) p.vz = 0;
+      } else if (p.z >= limitZ2) {
+        p.z = limitZ2;
+        if (p.vz > 0) p.vz = 0;
+      }
+      return;
+    }
+    if (p.y > 0 || p.vy !== 0) {
+      p.vy -= 36 * dt;
+      p.y += p.vy * dt;
+      if (p.y <= 0) {
+        p.y = 0;
+        p.vy = 0;
+      }
+    }
     if (input.attackPressed) {
       p.attackBufferTimer = ATTACK_BUFFER_TIME;
     } else if (p.attackBufferTimer > 0) {
@@ -30518,6 +31181,60 @@ void main() {
     dashRing.position.y = 0.032;
     dashRing.visible = false;
     root.add(dashRing);
+    const shockwaveGroup = new Group();
+    shockwaveGroup.visible = false;
+    root.add(shockwaveGroup);
+    const swOuterRingGeo = new RingGeometry(0.64, 1, 48);
+    const swOuterRingMat = new MeshBasicMaterial({
+      color: 2290687,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const swOuterRing = new Mesh(swOuterRingGeo, swOuterRingMat);
+    swOuterRing.rotation.x = -Math.PI * 0.5;
+    swOuterRing.position.y = 0.05;
+    shockwaveGroup.add(swOuterRing);
+    const swMidRingGeo = new RingGeometry(0.76, 0.96, 48);
+    const swMidRingMat = new MeshBasicMaterial({
+      color: 16007167,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const swMidRing = new Mesh(swMidRingGeo, swMidRingMat);
+    swMidRing.rotation.x = -Math.PI * 0.5;
+    swMidRing.position.y = 0.065;
+    shockwaveGroup.add(swMidRing);
+    const swCoreDiscGeo = new RingGeometry(0.08, 0.92, 32);
+    const swCoreDiscMat = new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const swCoreDisc = new Mesh(swCoreDiscGeo, swCoreDiscMat);
+    swCoreDisc.rotation.x = -Math.PI * 0.5;
+    swCoreDisc.position.y = 0.08;
+    shockwaveGroup.add(swCoreDisc);
+    const swPillarGeo = new CylinderGeometry(0.45, 0.85, 5.4, 20, 1, true);
+    const swPillarMat = new MeshBasicMaterial({
+      color: 5110271,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const swPillar = new Mesh(swPillarGeo, swPillarMat);
+    swPillar.position.y = 2.7;
+    shockwaveGroup.add(swPillar);
     const halfCube = cubeSize * 0.5;
     const baseEmissiveColor = new Color(407640);
     const hitEmissiveColor = new Color(16727398);
@@ -30533,11 +31250,15 @@ void main() {
     const counterHaloArcColor = new Color(16762941);
     function updateVisuals(p, alpha) {
       const ix = p.prevX + (p.x - p.prevX) * alpha;
+      const iy = p.prevY + (p.y - p.prevY) * alpha;
       const iz = p.prevZ + (p.z - p.prevZ) * alpha;
       const iYaw = p.prevYaw + wrapAngle2(p.yaw - p.prevYaw) * alpha;
-      cubeMesh.position.set(ix, halfCube, iz);
+      cubeMesh.position.set(ix, iy + halfCube, iz);
       cubeMesh.rotation.set(0, iYaw, 0);
       glowDisc.position.set(ix, 0.018, iz);
+      const heightScale = Math.max(0.45, 1 - iy * 0.14);
+      glowDisc.scale.setScalar(heightScale);
+      glowDiscMat.opacity = Math.max(0.2, 0.82 - iy * 0.18);
       if (p.hitFlashTimer > 0) {
         const flashT = Math.min(1, p.hitFlashTimer / 0.2);
         cubeMat.emissive.copy(hitEmissiveColor);
@@ -30545,10 +31266,18 @@ void main() {
         edgesMat.color.copy(hitEdgeColor);
       } else {
         cubeMat.emissive.copy(baseEmissiveColor);
-        cubeMat.emissiveIntensity = 0.85;
+        cubeMat.emissiveIntensity = p.skillPhase !== "none" ? 1.25 : 0.85;
         edgesMat.color.copy(baseEdgeColor);
       }
-      if (p.dashTimer > 0) {
+      if (p.skillPhase === "plunge") {
+        cubeMesh.scale.set(0.76, 1.42, 0.76);
+        auraMat.opacity = 0.42;
+        dashRing.visible = false;
+      } else if (p.skillPhase === "jump") {
+        cubeMesh.scale.set(0.86, 1.24, 0.86);
+        auraMat.opacity = 0.3;
+        dashRing.visible = false;
+      } else if (p.dashTimer > 0) {
         const dashProgress = 1 - p.dashTimer / DASH_DURATION;
         const stretch = 1 - dashProgress;
         cubeMesh.scale.set(
@@ -30575,11 +31304,37 @@ void main() {
         auraMat.opacity = 0.14;
         dashRing.visible = false;
       }
+      if (p.shockwaveTimer > 0) {
+        const swNorm = Math.min(
+          1,
+          Math.max(0, 1 - p.shockwaveTimer / SHOCKWAVE_VFX_DURATION)
+        );
+        const easeOut = 1 - Math.pow(1 - swNorm, 3);
+        const fade = Math.pow(Math.max(0, 1 - swNorm), 1.4);
+        shockwaveGroup.visible = true;
+        shockwaveGroup.position.set(p.shockwaveX, 0, p.shockwaveZ);
+        const outerScale = 0.65 + easeOut * 5.6;
+        swOuterRing.scale.set(outerScale, outerScale, 1);
+        swOuterRingMat.opacity = 0.94 * fade;
+        const midScale = 0.45 + easeOut * 4.7;
+        swMidRing.scale.set(midScale, midScale, 1);
+        swMidRingMat.opacity = 0.86 * fade;
+        const coreScale = 0.4 + easeOut * 2.5;
+        swCoreDisc.scale.set(coreScale, coreScale, 1);
+        swCoreDiscMat.opacity = Math.pow(Math.max(0, 1 - swNorm * 1.8), 1.6) * 0.9;
+        const pillarWidth = Math.max(0.05, 1.15 - easeOut * 0.95);
+        swPillar.scale.set(pillarWidth, 0.8 + easeOut * 0.55, pillarWidth);
+        swPillarMat.opacity = Math.pow(Math.max(0, 1 - swNorm * 1.45), 1.5) * 0.62;
+      } else {
+        shockwaveGroup.visible = false;
+      }
       if (p.attackTimer > 0 && p.attackDuration > 0) {
         const t = Math.min(1, Math.max(0, 1 - p.attackTimer / p.attackDuration));
         const inv = 1 - t;
         const easeOut = 1 - inv * inv * inv;
         const step = p.comboStep >= 1 && p.comboStep <= 4 ? p.comboStep : 1;
+        const isSkillSlash = p.skillPhase !== "none";
+        const isEnhancedSkill = p.skillType === "enhanced";
         let swingSign = 1;
         let sweepStart = -0.82;
         let sweepSpan = 1.54;
@@ -30587,7 +31342,39 @@ void main() {
         let tiltZ = 0.08;
         let stepScale = 1;
         let twistAmp = 0.26;
-        if (p.attackIsCounter) {
+        if (isSkillSlash && p.skillPhase === "launch") {
+          swingSign = 1;
+          sweepStart = -0.95;
+          sweepSpan = 1.95;
+          tiltX = -1.05;
+          tiltZ = 1.28;
+          stepScale = isEnhancedSkill ? 1.42 : 1.24;
+          twistAmp = 0.36;
+        } else if (isSkillSlash && p.skillPhase === "diag_send") {
+          swingSign = -1;
+          sweepStart = -1.08;
+          sweepSpan = 2.12;
+          tiltX = 0.64;
+          tiltZ = 0.78;
+          stepScale = 1.4;
+          twistAmp = 0.4;
+        } else if (isSkillSlash && p.skillPhase === "air_hit1") {
+          swingSign = 1;
+          sweepStart = -0.96;
+          sweepSpan = 1.92;
+          tiltX = 0.36;
+          tiltZ = 0.68;
+          stepScale = 1.3;
+          twistAmp = 0.34;
+        } else if (isSkillSlash && p.skillPhase === "air_hit2") {
+          swingSign = -1;
+          sweepStart = -1.02;
+          sweepSpan = 2.04;
+          tiltX = -0.36;
+          tiltZ = 0.68;
+          stepScale = 1.38;
+          twistAmp = 0.38;
+        } else if (p.attackIsCounter) {
           swingSign = (p.attackSeq & 1) === 1 ? 1 : -1;
           sweepStart = -0.94;
           sweepSpan = 1.84;
@@ -30631,18 +31418,33 @@ void main() {
         slashGroup.visible = true;
         const anchorX = p.slashOriginX * 0.25 + ix * 0.75;
         const anchorZ = p.slashOriginZ * 0.25 + iz * 0.75;
-        slashGroup.position.set(anchorX, halfCube * (step === 4 ? 1.12 : 1.04), anchorZ);
+        slashGroup.position.set(
+          anchorX,
+          iy + halfCube * (step === 4 || isSkillSlash ? 1.12 : 1.04),
+          anchorZ
+        );
         const sweepOffset = swingSign * (sweepStart + easeOut * sweepSpan);
         slashGroup.rotation.set(tiltX, p.slashYaw + sweepOffset, swingSign * tiltZ);
         const scaleMag = (0.76 + easeOut * 0.36) * stepScale;
-        slashGroup.scale.set(swingSign * scaleMag, step === 4 ? 1.25 : 1, scaleMag);
+        slashGroup.scale.set(
+          swingSign * scaleMag,
+          step === 4 || isSkillSlash ? 1.25 : 1,
+          scaleMag
+        );
         const fade = t < 0.14 ? t / 0.14 : Math.pow(Math.max(0, 1 - (t - 0.14) / 0.86), 1.55);
-        mainArcMat.opacity = (step === 4 ? 1 : 0.96) * fade;
-        coreArcMat.opacity = (p.attackIsCounter || step === 4 ? 1 : 0.92) * fade;
-        haloArcMat.opacity = (p.attackIsCounter ? 0.56 : step === 4 ? 0.68 : step === 3 ? 0.48 : 0.38) * fade;
+        mainArcMat.opacity = (step === 4 || isSkillSlash ? 1 : 0.96) * fade;
+        coreArcMat.opacity = (p.attackIsCounter || step === 4 || isSkillSlash ? 1 : 0.92) * fade;
+        haloArcMat.opacity = (p.attackIsCounter ? 0.56 : isEnhancedSkill ? 0.7 : step === 4 || isSkillSlash ? 0.64 : step === 3 ? 0.48 : 0.38) * fade;
         if (p.attackIsCounter) {
           coreArcMat.color.copy(counterCoreArcColor);
           haloArcMat.color.copy(counterHaloArcColor);
+        } else if (isSkillSlash && isEnhancedSkill) {
+          coreArcMat.color.copy(finisherCoreArcColor);
+          haloArcMat.color.copy(finisherHaloArcColor);
+          auraMat.opacity = 0.2 + 0.32 * Math.sin(t * Math.PI);
+        } else if (isSkillSlash) {
+          coreArcMat.color.copy(hit3CoreArcColor);
+          haloArcMat.color.copy(hit3HaloArcColor);
         } else if (step === 4) {
           coreArcMat.color.copy(finisherCoreArcColor);
           haloArcMat.color.copy(finisherHaloArcColor);
@@ -30679,6 +31481,14 @@ void main() {
       haloArcMat.dispose();
       dashRingGeo.dispose();
       dashRingMat.dispose();
+      swOuterRingGeo.dispose();
+      swOuterRingMat.dispose();
+      swMidRingGeo.dispose();
+      swMidRingMat.dispose();
+      swCoreDiscGeo.dispose();
+      swCoreDiscMat.dispose();
+      swPillarGeo.dispose();
+      swPillarMat.dispose();
     }
     return {
       root,
@@ -31271,6 +32081,13 @@ void main() {
     if (!(canvasEl instanceof HTMLCanvasElement)) {
       throw new Error("Missing #game-canvas element");
     }
+    const energyHudEl = document.getElementById("energy-hud");
+    const energyLabelEl = document.getElementById("energy-label");
+    const energyValueEl = document.getElementById("energy-value");
+    const energyFillEl = document.getElementById("energy-fill");
+    let lastHudEnergy = -1;
+    let lastHudMode = -1;
+    let lastHudCdTenths = -1;
     const renderer = new NeonRenderer3D(canvasEl);
     const audio = new NeonAudioEngine();
     const player = createPlayer3DState();
@@ -31279,8 +32096,44 @@ void main() {
     const feedback = createHitFeedbackState();
     const attackTarget = { x: 0, z: 0, active: false };
     renderer.snapCameraToPlayer(player);
+    const syncEnergyHud = () => {
+      if (!energyHudEl || !energyLabelEl || !energyValueEl || !energyFillEl) {
+        return;
+      }
+      const roundedEnergy = Math.round(player.energy);
+      const isEnhancedReady = player.energy >= player.enhancedEnergyCost;
+      const cdTenths = isEnhancedReady ? 0 : Math.ceil(Math.max(0, player.skillCooldown) * 10);
+      const mode = isEnhancedReady ? 0 : cdTenths > 0 ? 2 : 1;
+      if (roundedEnergy === lastHudEnergy && mode === lastHudMode && cdTenths === lastHudCdTenths) {
+        return;
+      }
+      if (roundedEnergy !== lastHudEnergy) {
+        lastHudEnergy = roundedEnergy;
+        const pct = Math.max(
+          0,
+          Math.min(100, player.energy / player.maxEnergy * 100)
+        );
+        energyFillEl.style.width = `${pct.toFixed(1)}%`;
+        energyValueEl.textContent = `${roundedEnergy} / ${player.maxEnergy}`;
+      }
+      if (mode !== lastHudMode || cdTenths !== lastHudCdTenths) {
+        lastHudMode = mode;
+        lastHudCdTenths = cdTenths;
+        energyHudEl.classList.toggle("is-enhanced", mode === 0);
+        energyHudEl.classList.toggle("is-cooldown", mode === 2);
+        if (mode === 0) {
+          energyLabelEl.textContent = "E ENHANCED";
+        } else if (mode === 1) {
+          energyLabelEl.textContent = "E SKILL";
+        } else {
+          energyLabelEl.textContent = `E ${(cdTenths / 10).toFixed(1)}S`;
+        }
+      }
+    };
     let lastDashSeq = player.dashSeq;
     let lastAttackSeq = player.attackSeq;
+    let lastSkillHitSeq = player.skillHitSeq;
+    let lastShockwaveSeq = player.shockwaveSeq;
     let lastHitSeq = feedback.hitSeq;
     let lastTelegraphSeq = feedback.telegraphSeq;
     let lastDodgeSeq = time.dodgeTriggerSeq;
@@ -31311,6 +32164,7 @@ void main() {
         stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
         renderer.stepCamera(player, dt, time);
         input.consumeTransient();
+        syncEnergyHud();
         if (player.dashSeq !== lastDashSeq) {
           lastDashSeq = player.dashSeq;
           audio.playDash();
@@ -31318,6 +32172,22 @@ void main() {
         if (player.attackSeq !== lastAttackSeq) {
           lastAttackSeq = player.attackSeq;
           audio.playSlashSwing(player.comboStep, player.attackIsCounter);
+        }
+        if (player.skillHitSeq !== lastSkillHitSeq) {
+          lastSkillHitSeq = player.skillHitSeq;
+          if (player.skillHitKind === "launch") {
+            audio.playSkillLaunch(player.skillType === "enhanced");
+          } else if (player.skillHitKind === "diag_send") {
+            audio.playSlashSwing(4, false);
+          } else if (player.skillHitKind === "air_hit1") {
+            audio.playSlashSwing(2, true);
+          } else if (player.skillHitKind === "air_hit2") {
+            audio.playSlashSwing(3, true);
+          }
+        }
+        if (player.shockwaveSeq !== lastShockwaveSeq) {
+          lastShockwaveSeq = player.shockwaveSeq;
+          audio.playShockwave();
         }
         if (feedback.hitSeq !== lastHitSeq) {
           lastHitSeq = feedback.hitSeq;
@@ -31352,6 +32222,7 @@ void main() {
         return true;
       }
     });
+    syncEnergyHud();
     renderer.resize(
       window.innerWidth,
       window.innerHeight,

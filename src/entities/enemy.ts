@@ -138,10 +138,13 @@ export function createEnemy3DState(): Enemy3DState {
   resetTacticalState();
   return {
     x: 0,
+    y: 0,
     z: -4.2,
     prevX: 0,
+    prevY: 0,
     prevZ: -4.2,
     vx: 0,
+    vy: 0,
     vz: 0,
     yaw: 0,
     prevYaw: 0,
@@ -156,6 +159,8 @@ export function createEnemy3DState(): Enemy3DState {
     microDelayTimer: 0,
     hitFlashTimer: 0,
     lastHitByAttackSeq: 0,
+    lastHitBySkillSeq: 0,
+    airSuspendTimer: 0,
     attackSeq: 0,
     attackHitPlayer: false,
     perfectDodgedThisAttack: false,
@@ -238,6 +243,7 @@ export function stepCombat3D(
 
   // --- 2. Record previous enemy state & tick visual/impact timers ---
   enemy.prevX = enemy.x;
+  enemy.prevY = enemy.y;
   enemy.prevZ = enemy.z;
   enemy.prevYaw = enemy.yaw;
   enemy.worldClock += worldDt;
@@ -260,6 +266,7 @@ export function stepCombat3D(
   if (
     enemy.phase !== 'respawn' &&
     enemy.phase !== 'dying' &&
+    player.skillPhase === 'none' &&
     player.attackTimer > 0 &&
     enemy.lastHitByAttackSeq !== player.attackSeq
   ) {
@@ -278,6 +285,12 @@ export function stepCombat3D(
         const dmg = COMBO_DAMAGE[stepIdx] * counterMult;
         enemy.hp = Math.max(0, enemy.hp - dmg);
         enemy.hitFlashTimer = isFinisher ? 0.18 : 0.14;
+
+        // Energy gain on normal / counter slash hit
+        player.energy = Math.min(
+          player.maxEnergy,
+          player.energy + (player.attackIsCounter ? 22 : 12),
+        );
 
         const invDist = distPE > 0.001 ? 1 / distPE : 0;
         const kx = invDist > 0 ? dxPE * invDist : fx;
@@ -364,6 +377,129 @@ export function stepCombat3D(
     }
   }
 
+  // --- 3b. E-Key Skill Hit Processing (launch, diag_send, air_hit1, air_hit2, shockwave) ---
+  if (
+    enemy.phase !== 'respawn' &&
+    enemy.phase !== 'dying' &&
+    player.skillHitSeq !== enemy.lastHitBySkillSeq &&
+    player.skillHitKind !== 'none'
+  ) {
+    const kind = player.skillHitKind;
+    const skillReach = kind === 'shockwave' ? 5.2 : 3.8;
+    if (distPE <= skillReach) {
+      enemy.lastHitBySkillSeq = player.skillHitSeq;
+      const fx = Math.sin(player.slashYaw);
+      const fz = Math.cos(player.slashYaw);
+      const invDist = distPE > 0.001 ? 1 / distPE : 0;
+      const kx = invDist > 0 ? dxPE * invDist : fx;
+      const kz = invDist > 0 ? dzPE * invDist : fz;
+      const isEnh = player.skillType === 'enhanced';
+
+      let dmg = 14;
+      let hitWeight: HitWeight = 2;
+      let hitstop = 0.045;
+
+      if (kind === 'launch') {
+        dmg = isEnh ? 16 : 14;
+        hitWeight = 2;
+        hitstop = 0.048;
+      } else if (kind === 'diag_send') {
+        dmg = 24;
+        hitWeight = 3;
+        hitstop = 0.075;
+      } else if (kind === 'air_hit1' || kind === 'air_hit2') {
+        dmg = 14;
+        hitWeight = 2;
+        hitstop = 0.042;
+      } else if (kind === 'shockwave') {
+        dmg = 26;
+        hitWeight = 3;
+        hitstop = 0.088;
+      }
+
+      enemy.hp = Math.max(0, enemy.hp - dmg);
+      enemy.hitFlashTimer = 0.16;
+      enemy.telegraphFlashActive = false;
+      enemy.telegraphProgress = 0;
+      enemy.microDelayTimer = 0;
+
+      if (enemy.hp <= 0) {
+        hitWeight = 5;
+        hitstop = 0.095;
+        feedback.deathStartSeq += 1;
+        enemy.phase = 'dying';
+        enemy.phaseDuration = DYING_DURATION;
+        enemy.phaseTimer = DYING_DURATION;
+        enemy.airSuspendTimer = 0;
+        enemy.vx = kx * 22.0;
+        enemy.vz = kz * 22.0;
+        enemy.vy = Math.max(enemy.vy, 4.5);
+      } else if (kind === 'launch') {
+        enemy.phase = 'airborne';
+        enemy.phaseDuration = 0;
+        enemy.phaseTimer = 0;
+        enemy.airSuspendTimer = 0;
+        enemy.y = Math.max(enemy.y, 0.2);
+        enemy.vy = isEnh ? 12.8 : 11.2;
+        enemy.vx = kx * 2.0;
+        enemy.vz = kz * 2.0;
+      } else if (kind === 'diag_send') {
+        enemy.phase = 'airborne';
+        enemy.phaseDuration = 0;
+        enemy.phaseTimer = 0;
+        enemy.airSuspendTimer = 0;
+        enemy.vx = fx * 17.5;
+        enemy.vz = fz * 17.5;
+        enemy.vy = -9.5;
+      } else if (kind === 'air_hit1' || kind === 'air_hit2') {
+        enemy.phase = 'airborne';
+        enemy.phaseDuration = 0;
+        enemy.phaseTimer = 0;
+        enemy.airSuspendTimer = 0.24;
+        enemy.vy = 0;
+        enemy.vx = 0;
+        enemy.vz = 0;
+        enemy.y = Math.max(enemy.y, player.y);
+        // Keep suspended cleanly right in front of player
+        const desiredX = player.x + fx * 1.55;
+        const desiredZ = player.z + fz * 1.55;
+        enemy.x = enemy.x * 0.4 + desiredX * 0.6;
+        enemy.z = enemy.z * 0.4 + desiredZ * 0.6;
+      } else if (kind === 'shockwave') {
+        enemy.phase = 'airborne';
+        enemy.phaseDuration = 0;
+        enemy.phaseTimer = 0;
+        enemy.airSuspendTimer = 0;
+        enemy.y = Math.max(enemy.y, 0.14);
+        enemy.vx = kx * 18.5;
+        enemy.vz = kz * 18.5;
+        enemy.vy = 7.2;
+      }
+
+      feedback.hitstopTimer = hitstop;
+      feedback.hitstopDuration = hitstop;
+      feedback.hitSeq += 1;
+      feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+      feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+      feedback.hitDirX = kx;
+      feedback.hitDirZ = kz;
+      feedback.hitWeight = hitWeight;
+    }
+  }
+
+  // Enhanced Skill vertical plunge co-slam: pull nearby airborne enemy straight down with player!
+  if (
+    player.skillPhase === 'plunge' &&
+    enemy.phase === 'airborne' &&
+    distPE < 3.6
+  ) {
+    enemy.vx = 0;
+    enemy.vz = 0;
+    enemy.vy = -25.0;
+    enemy.airSuspendTimer = 0;
+    enemy.y = Math.max(0, Math.min(enemy.y, player.y + 0.15));
+  }
+
   // --- 4. Strict Timing-Based Perfect Dodge Check -> World Time-Slow ---
   const inStrictWindupWindow =
     enemy.phase === 'windup' &&
@@ -411,6 +547,7 @@ export function stepCombat3D(
     }
 
     player.dodgeCounterTimer = duration + 0.14;
+    player.energy = Math.min(player.maxEnergy, player.energy + 18);
     time.lastDodgeQuality = quality;
     time.targetScale = targetScale;
     time.worldTimeScale = targetScale;
@@ -595,8 +732,13 @@ export function stepCombat3D(
       enemy.vx = enemy.attackDirX * lungeSpeed;
       enemy.vz = enemy.attackDirZ * lungeSpeed;
 
-      // Single hit check against player during active strike
-      if (!enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < ATTACK_HIT_DIST) {
+      // Single hit check against player during active strike (STRICTLY cancels any active E-Skill!)
+      if (
+        !enemy.attackHitPlayer &&
+        player.invulnTimer <= 0 &&
+        distEP < ATTACK_HIT_DIST &&
+        Math.abs(player.y - enemy.y) < 1.85
+      ) {
         enemy.attackHitPlayer = true;
         const pushX = distEP > 0.001 ? toPX / distEP : enemy.attackDirX;
         const pushZ = distEP > 0.001 ? toPZ / distEP : enemy.attackDirZ;
@@ -604,6 +746,17 @@ export function stepCombat3D(
         player.vz += pushZ * 9.5;
         player.hitFlashTimer = 0.2;
         player.invulnTimer = 0.45;
+        // STRICT: NO invincibility on Basic or Enhanced Skill — interrupt immediately!
+        if (player.skillPhase !== 'none') {
+          player.skillPhase = 'none';
+          player.skillType = 'none';
+          player.skillHitKind = 'none';
+          player.skillTimer = 0;
+          player.hasAttackTarget = false;
+          if (player.y > 0) {
+            player.vy = Math.min(player.vy, 0);
+          }
+        }
         feedback.playerHitSeq += 1;
       }
 
@@ -624,6 +777,38 @@ export function stepCombat3D(
         enemy.phase = 'chase';
         enemy.attackCooldown = ATTACK_COOLDOWN;
       }
+    } else if (enemy.phase === 'airborne') {
+      const airDt = player.skillPhase === 'plunge' ? dt : worldDt;
+      if (enemy.airSuspendTimer > 0) {
+        enemy.airSuspendTimer = Math.max(0, enemy.airSuspendTimer - dt);
+        enemy.vy = 0;
+        const suspDamp = Math.max(0, 1 - 12 * dt);
+        enemy.vx *= suspDamp;
+        enemy.vz *= suspDamp;
+      } else {
+        const airDrag = Math.max(0, 1 - 1.4 * airDt);
+        enemy.vx *= airDrag;
+        enemy.vz *= airDrag;
+        enemy.vy -= 28.0 * airDt;
+        enemy.y += enemy.vy * airDt;
+      }
+
+      if (enemy.y <= 0) {
+        enemy.y = 0;
+        if (enemy.vy < -6.0 && player.skillPhase !== 'plunge') {
+          // Crisp small ground bounce on hard slam / diagonal send
+          enemy.vy = -enemy.vy * 0.28;
+          enemy.vx *= 0.65;
+          enemy.vz *= 0.65;
+        } else {
+          enemy.vy = 0;
+          if (player.skillPhase !== 'plunge') {
+            enemy.phase = 'stagger';
+            enemy.phaseDuration = 0.38;
+            enemy.phaseTimer = 0.38;
+          }
+        }
+      }
     } else if (enemy.phase === 'stagger') {
       enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
       const damp = Math.max(0, 1 - 10 * worldDt);
@@ -643,28 +828,44 @@ export function stepCombat3D(
       enemy.x += enemy.vx * dyingDt;
       enemy.z += enemy.vz * dyingDt;
 
+      if (enemy.y > 0 || enemy.vy !== 0) {
+        enemy.vy -= 28.0 * dyingDt;
+        enemy.y += enemy.vy * dyingDt;
+        if (enemy.y <= 0) {
+          enemy.y = 0;
+          enemy.vy = enemy.vy < -4.0 ? -enemy.vy * 0.35 : 0;
+        }
+      }
+
       if (enemy.phaseTimer <= 0) {
         enemy.phase = 'respawn';
         enemy.phaseDuration = RESPAWN_DURATION;
         enemy.phaseTimer = RESPAWN_DURATION;
         enemy.vx = 0;
+        enemy.vy = 0;
         enemy.vz = 0;
+        enemy.y = 0;
         feedback.deathBurstSeq += 1;
       }
     } else if (enemy.phase === 'respawn') {
       const respawnDt = Math.max(worldDt, dt * 0.65);
       enemy.phaseTimer = Math.max(0, enemy.phaseTimer - respawnDt);
       enemy.vx = 0;
+      enemy.vy = 0;
       enemy.vz = 0;
+      enemy.y = 0;
 
       if (enemy.phaseTimer <= 0) {
         const spawnX = player.x >= 0 ? -5.5 : 5.5;
         const spawnZ = player.z >= 0 ? -4.0 : 4.0;
         enemy.x = spawnX;
+        enemy.y = 0;
         enemy.z = spawnZ;
         enemy.prevX = spawnX;
+        enemy.prevY = 0;
         enemy.prevZ = spawnZ;
         enemy.vx = 0;
+        enemy.vy = 0;
         enemy.vz = 0;
         enemy.yaw = Math.atan2(player.x - spawnX, player.z - spawnZ);
         enemy.prevYaw = enemy.yaw;
@@ -675,8 +876,25 @@ export function stepCombat3D(
         enemy.telegraphFlashActive = false;
         enemy.telegraphProgress = 0;
         enemy.microDelayTimer = 0;
+        enemy.airSuspendTimer = 0;
         enemy.hitFlashTimer = 0;
         enemy.attackCooldown = 0.85;
+        resetTacticalState();
+      }
+    }
+
+    // Safety floor gravity if enemy has height outside airborne/dying/respawn
+    if (
+      enemy.phase !== 'airborne' &&
+      enemy.phase !== 'dying' &&
+      enemy.phase !== 'respawn' &&
+      (enemy.y > 0 || enemy.vy !== 0)
+    ) {
+      enemy.vy -= 28.0 * worldDt;
+      enemy.y += enemy.vy * worldDt;
+      if (enemy.y <= 0) {
+        enemy.y = 0;
+        enemy.vy = 0;
       }
     }
 
@@ -687,8 +905,13 @@ export function stepCombat3D(
     }
   }
 
-  // Soft cube-to-cube separation when not dashing through & enemy alive
-  if (enemy.phase !== 'respawn' && enemy.phase !== 'dying' && player.dashTimer <= 0) {
+  // Soft cube-to-cube separation when not dashing through & enemy alive (only when similar height)
+  if (
+    enemy.phase !== 'respawn' &&
+    enemy.phase !== 'dying' &&
+    player.dashTimer <= 0 &&
+    Math.abs(player.y - enemy.y) < 1.15
+  ) {
     const sx = enemy.x - player.x;
     const sz = enemy.z - player.z;
     const sDist = Math.hypot(sx, sz);
@@ -1274,7 +1497,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     new THREE.Color(0xff1a4b),
   ];
 
-  function triggerImpactBurst(fb: HitFeedbackState): void {
+  function triggerImpactBurst(fb: HitFeedbackState, hitHeightY: number): void {
     const w = fb.hitWeight;
     const baseYaw = Math.atan2(fb.hitDirX, fb.hitDirZ);
     const sparkCount = w === 1 ? 9 : w === 2 ? 13 : IMPACT_SPARK_COUNT;
@@ -1307,7 +1530,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       slot.age = 0;
       slot.life = lifeBase + (((i * 41 + seed) % 100) * 0.01) * 0.11;
       slot.x = fb.hitX;
-      slot.y = 0.65 + (((i * 19 + seed) % 100) * 0.01 - 0.5) * 0.22;
+      slot.y = 0.65 + hitHeightY + (((i * 19 + seed) % 100) * 0.01 - 0.5) * 0.22;
       slot.z = fb.hitZ;
       slot.vx = Math.sin(yaw) * speed;
       slot.vy = upSpeed;
@@ -1339,13 +1562,13 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       slot.mesh.visible = true;
     }
 
-    // Trigger Slash Cut Flash at contact point
+    // Trigger Slash Cut Flash at contact point (including mid-air height!)
     cutFlashDuration = w >= 3 ? 0.16 : 0.13;
     cutFlashTimer = cutFlashDuration;
     cutFlashBaseScale =
       w === 1 ? 0.92 : w === 2 ? 1.18 : w === 3 ? 1.62 : w === 4 ? 1.52 : 1.92;
     cutFlashAngle = (fb.hitSeq & 1) === 1 ? 0.48 : -0.52;
-    cutFlashGroup.position.set(fb.hitX, 0.65, fb.hitZ);
+    cutFlashGroup.position.set(fb.hitX, 0.65 + hitHeightY, fb.hitZ);
     cutFlashGroup.visible = true;
 
     if (w === 4) {
@@ -1377,10 +1600,15 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     const vfxDt = Math.min(0.05, Math.max(0, nowSec - lastRenderTimeSec));
     lastRenderTimeSec = nowSec;
 
+    const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
+    const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
+    const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
+    const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
+
     // Trigger new Impact Sparks + Slash Cut Flash on hitSeq increment
     if (feedback && feedback.hitSeq !== lastSparkHitSeq) {
       lastSparkHitSeq = feedback.hitSeq;
-      triggerImpactBurst(feedback);
+      triggerImpactBurst(feedback, iy);
     }
 
     // Advance 3D Neon Impact Sparks in real-time
@@ -1444,10 +1672,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     } else {
       cutFlashGroup.visible = false;
     }
-
-    const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
-    const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
-    const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
 
     // --- Time-Freeze Pulse Ring (independent of enemy phase) ---
     if (time.pulseTimer > 0) {
@@ -1570,7 +1794,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       const jy = Math.abs(Math.sin(dyingElapsed * 137)) * (0.14 + 0.24 * dyingT);
       const jz = (Math.cos(dyingElapsed * 197) + Math.sin(dyingElapsed * 251) * 0.6) * amp;
 
-      cubeMesh.position.set(ix + jx, halfCube + jy, iz + jz);
+      cubeMesh.position.set(ix + jx, iy + halfCube + jy, iz + jz);
       cubeMesh.rotation.set(
         Math.sin(dyingElapsed * 95) * 0.38 * (0.35 + dyingT),
         iYaw + dyingElapsed * 9.5,
@@ -1581,7 +1805,9 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
         1 + Math.cos(dyingElapsed * 190) * 0.42 * (0.3 + dyingT),
         1 + Math.sin(dyingElapsed * 145 + 1.4) * 0.38 * (0.3 + dyingT),
       );
-      glowDisc.position.set(ix, 0.016, iz);
+      glowDisc.position.set(ix, 0.018, iz);
+      glowDisc.scale.setScalar(Math.max(0.45, 1 - iy * 0.14));
+      glowDiscMat.opacity = Math.max(0.2, 0.75 - iy * 0.16);
 
       // Rapid hyper-vivid neon color strobe across body, edges, & all 12 crystal shards
       const strobeIdx = Math.floor(dyingElapsed * 42) % strobePalette.length;
@@ -1634,15 +1860,23 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       squashAmp = 0.14 * weightAmp * decay;
     }
 
-    cubeMesh.position.set(ix + jitterX, halfCube, iz + jitterZ);
+    cubeMesh.position.set(ix + jitterX, iy + halfCube, iz + jitterZ);
     cubeMesh.rotation.set(0, iYaw, 0);
-    glowDisc.position.set(ix, 0.016, iz);
+    glowDisc.position.set(ix, 0.018, iz);
+    glowDisc.scale.setScalar(Math.max(0.45, 1 - iy * 0.14));
+    glowDiscMat.opacity = Math.max(0.2, 0.75 - iy * 0.16);
 
     // Kinetic deformation by phase + hit squash/stretch recoil
     let sx = 1;
     let sy = 1;
     let sz = 1;
-    if (enemy.phase === 'windup') {
+    if (enemy.phase === 'airborne') {
+      cubeMesh.rotation.x = Math.max(-0.55, Math.min(0.55, -enemy.vy * 0.04));
+      cubeMesh.rotation.z = Math.sin(enemy.worldClock * 11) * 0.22;
+      sx = 0.94;
+      sy = 1.08;
+      sz = 0.94;
+    } else if (enemy.phase === 'windup') {
       const p = enemy.telegraphFlashActive ? 0.5 + 0.5 * enemy.telegraphProgress : 0.35;
       sx = 1 + 0.08 * p;
       sy = 1 - 0.1 * p;
@@ -1701,7 +1935,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     if (enemy.telegraphFlashActive) {
       const p = enemy.telegraphProgress;
       telegraphGroup.visible = true;
-      telegraphGroup.position.set(ix, cubeSize * 1.08, iz);
+      telegraphGroup.position.set(ix, iy + cubeSize * 1.08, iz);
 
       // Sharp dramatic flash-in, tight intensify toward strike moment (p -> 1)
       const flareScale = p < 0.22 ? 0.35 + (p / 0.22) * 0.95 : 1.3 - (p - 0.22) * 0.35;
@@ -1728,7 +1962,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       const easeOut = 1 - inv * inv * inv;
 
       attackArcGroup.visible = true;
-      attackArcGroup.position.set(ix, halfCube * 1.05, iz);
+      attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
       attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
       const arcScale = 0.8 + easeOut * 0.35;
       attackArcGroup.scale.set(arcScale, 1, arcScale);
@@ -1739,7 +1973,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
 
     // --- Minimal Diegetic 3D HP Strip ---
     const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-    hpGroup.position.set(ix, cubeSize + 0.72, iz);
+    hpGroup.position.set(ix, iy + cubeSize + 0.72, iz);
     hpFillMesh.scale.x = Math.max(0.001, hpRatio);
     hpFillMesh.visible = hpRatio > 0;
   }
