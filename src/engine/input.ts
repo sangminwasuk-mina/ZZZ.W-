@@ -33,7 +33,7 @@ function codeToBit(code: string): number {
 
 /**
  * Zero-allocation 3D keyboard + mouse input manager with edge-triggered
- * attack (Right Click / K), dash (Left Click / L), skill (E), and wake-on-input.
+ * attack (Left Click / K), dash (Right Click / L), skill (E), and wake-on-input.
  */
 export class InputManager {
   readonly snapshot: InputSnapshot = {
@@ -158,11 +158,11 @@ export class InputManager {
   private readonly handleMouseDown = (e: Event): void => {
     const mouseEvent = e as MouseEvent;
     if (mouseEvent.button === 0) {
-      this.snapshot.dashPressed = true;
+      this.snapshot.attackPressed = true;
       this.onWake();
     } else if (mouseEvent.button === 2) {
       mouseEvent.preventDefault();
-      this.snapshot.attackPressed = true;
+      this.snapshot.dashPressed = true;
       this.onWake();
     }
   };

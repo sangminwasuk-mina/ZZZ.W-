@@ -8,8 +8,8 @@ export interface InputSnapshot {
   moveBackward: boolean; // S
   moveLeft: boolean;     // A
   moveRight: boolean;    // D
-  attackPressed: boolean; // Mouse Right Click or K
-  dashPressed: boolean;   // Mouse Left Click or L
+  attackPressed: boolean; // Mouse Left Click or K
+  dashPressed: boolean;   // Mouse Right Click or L
   skillPressed: boolean;  // E (Basic / Enhanced Skill)
 }
 

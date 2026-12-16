@@ -465,11 +465,11 @@
     handleMouseDown = (e) => {
       const mouseEvent = e;
       if (mouseEvent.button === 0) {
-        this.snapshot.dashPressed = true;
+        this.snapshot.attackPressed = true;
         this.onWake();
       } else if (mouseEvent.button === 2) {
         mouseEvent.preventDefault();
-        this.snapshot.attackPressed = true;
+        this.snapshot.dashPressed = true;
         this.onWake();
       }
     };
