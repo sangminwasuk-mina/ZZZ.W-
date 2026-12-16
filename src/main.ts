@@ -33,13 +33,14 @@ function bootstrap(): void {
     throw new Error('Missing #game-canvas element');
   }
 
-  // Optional minimal prototype energy, 2-character party & enemy count HUD (strictly change-guarded)
+  // Optional minimal prototype energy, 3-character party & enemy count HUD (strictly change-guarded)
   const energyHudEl = document.getElementById('energy-hud');
   const energyLabelEl = document.getElementById('energy-label');
   const energyValueEl = document.getElementById('energy-value');
   const energyFillEl = document.getElementById('energy-fill');
   const charPill0El = document.getElementById('char-pill-0');
   const charPill1El = document.getElementById('char-pill-1');
+  const charPill2El = document.getElementById('char-pill-2');
   const enemyCounterEl = document.getElementById('enemy-counter');
 
   let lastHudEnergy = -1;
@@ -71,7 +72,7 @@ function bootstrap(): void {
       }
     }
 
-    // 2. Energy bar, active character pill & lock-on badge (change-guarded)
+    // 2. Energy bar, active character pills & lock-on badge (change-guarded)
     if (!energyHudEl || !energyLabelEl || !energyValueEl || !energyFillEl) {
       return;
     }
@@ -127,11 +128,15 @@ function bootstrap(): void {
     if (activeChar !== lastHudChar) {
       lastHudChar = activeChar;
       energyHudEl.classList.toggle('is-purple', activeChar === 1);
+      energyHudEl.classList.toggle('is-red', activeChar === 2);
       if (charPill0El) {
         charPill0El.classList.toggle('is-active', activeChar === 0);
       }
       if (charPill1El) {
         charPill1El.classList.toggle('is-active', activeChar === 1);
+      }
+      if (charPill2El) {
+        charPill2El.classList.toggle('is-active', activeChar === 2);
       }
     }
   };
@@ -140,6 +145,7 @@ function bootstrap(): void {
   let lastDashSeq = player.dashSeq;
   let lastSwapSeq = player.swapSeq;
   let lastAttackSeq = player.attackSeq;
+  let lastShotSeq = player.shotSeq;
   let lastSkillHitSeq = player.skillHitSeq;
   let lastShockwaveSeq = player.shockwaveSeq;
   let lastHitSeq = feedback.hitSeq;
@@ -196,7 +202,7 @@ function bootstrap(): void {
         attackTarget,
         renderer.getCameraYaw(),
       );
-      // Multi-enemy Hollow combat & strict Assist Parry run on worldDt = dt * time.worldTimeScale
+      // Multi-enemy Hollow combat, player bullets & strict Assist Parry
       stepEnemiesCombat3D(player, enemies, time, ARENA_BOUNDS, dt, feedback);
       // 3rd-person orbit & zoom camera updates at full dt (no shake or hit zoom punch)
       renderer.stepCamera(player, enemies, input.snapshot, dt, time);
@@ -216,7 +222,13 @@ function bootstrap(): void {
       }
       if (player.attackSeq !== lastAttackSeq) {
         lastAttackSeq = player.attackSeq;
-        audio.playSlashSwing(player.comboStep, player.attackIsCounter);
+        if (player.activeChar !== 2) {
+          audio.playSlashSwing(player.comboStep, player.attackIsCounter);
+        }
+      }
+      if (player.shotSeq !== lastShotSeq) {
+        lastShotSeq = player.shotSeq;
+        audio.playGunshot(player.shotIsHeavy, player.shotIsCounter);
       }
       if (player.skillHitSeq !== lastSkillHitSeq) {
         lastSkillHitSeq = player.skillHitSeq;
@@ -227,6 +239,8 @@ function bootstrap(): void {
           audio.playSkillLaunch(kind === 'upper3');
         } else if (kind === 'hammer_slam' || kind === 'hammer_send') {
           audio.playSlashSwing(4, true);
+        } else if (kind === 'gun_melee') {
+          audio.playSlashSwing(3, false);
         } else if (kind === 'diag_send') {
           audio.playSlashSwing(4, false);
         } else if (kind === 'air_hit1') {
@@ -282,7 +296,7 @@ function bootstrap(): void {
       if (hasActiveEnemyPhase(enemies)) {
         return true;
       }
-      // Once all 13 Hollow enemies are cleared, cleanly support on-demand IDLE SLEEP
+      // Once all 15 Hollow enemies are cleared, cleanly support on-demand IDLE SLEEP
       return (
         input.hasActiveInput() ||
         !isPlayer3DSettled(player) ||

@@ -320,17 +320,54 @@ export class NeonAudioEngine {
 
     const t = ctx.currentTime;
     if (charId === 0) {
-      // CYAN: crisp high-tech zip + bright crystalline cyan dual-ping
+      // BLUE: crisp high-tech zip + bright crystalline cyan dual-ping
       this.triggerNoiseSweep(ctx, t, 0.11, 'bandpass', 1200, 4200, 2.2, 0.34, 0.004);
       this.triggerTone(ctx, t, 0.16, 'sine', 1174.7, 1174.7, 0.2, 0.003);
       this.triggerTone(ctx, t + 0.025, 0.18, 'triangle', 1760.0, 1760.0, 0.16, 0.003);
-    } else {
-      // AMBER: bold tag-in zip + deep resonant amber-gold chime + chest thump
+    } else if (charId === 1) {
+      // PURPLE: bold tag-in zip + deep resonant chime + chest thump
       this.triggerNoiseSweep(ctx, t, 0.13, 'bandpass', 720, 2500, 1.8, 0.36, 0.005);
       this.triggerTone(ctx, t, 0.095, 'sine', 142, 62, 0.34, 0.002);
       this.triggerTone(ctx, t, 0.22, 'triangle', 440.0, 440.0, 0.22, 0.003);
       this.triggerTone(ctx, t + 0.02, 0.22, 'sine', 659.25, 659.25, 0.18, 0.003);
       this.triggerTone(ctx, t + 0.04, 0.2, 'sine', 880.0, 880.0, 0.14, 0.003);
+    } else {
+      // RED: sharp dual-pistol metallic slide-rack + crisp crimson neon chime
+      this.triggerNoiseSweep(ctx, t, 0.028, 'bandpass', 3800, 2200, 2.6, 0.34, 0.0015);
+      this.triggerTone(ctx, t, 0.022, 'triangle', 2400, 900, 0.24, 0.0015);
+      this.triggerNoiseSweep(ctx, t + 0.048, 0.032, 'bandpass', 4600, 2600, 2.8, 0.38, 0.0015);
+      this.triggerTone(ctx, t + 0.048, 0.026, 'triangle', 3200, 1400, 0.24, 0.0015);
+      this.triggerTone(ctx, t + 0.05, 0.17, 'sine', 1975.5, 1975.5, 0.16, 0.003);
+      this.triggerTone(ctx, t + 0.062, 0.15, 'triangle', 2960.0, 2960.0, 0.11, 0.003);
+    }
+  }
+
+  playGunshot(isHeavy: boolean, isCounter: boolean): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    if (isHeavy) {
+      // Heavy neon railgun-cannon discharge boom + sharp metallic ring
+      this.triggerTone(ctx, t, 0.36, 'sine', 155, 34, 0.86, 0.002);
+      this.triggerFilteredTone(ctx, t, 0.22, 'sawtooth', 520, 72, 'lowpass', 2200, 1.6, 0.44, 0.002);
+      this.triggerNoiseSweep(ctx, t, 0.21, 'bandpass', 3800, 420, 1.0, 0.56, 0.002);
+      this.triggerTone(ctx, t, 0.03, 'triangle', 3600, 620, 0.38, 0.0015);
+      // Sharp metallic railgun ring
+      this.triggerTone(ctx, t + 0.006, 0.3, 'triangle', 2200, 1820, 0.22, 0.002);
+      this.triggerTone(ctx, t + 0.012, 0.26, 'sine', 3136, 2960, 0.14, 0.002);
+      if (isCounter) {
+        this.triggerTone(ctx, t + 0.008, 0.24, 'sine', 2637.0, 2637.0, 0.16, 0.002);
+      }
+      return;
+    }
+
+    // Crisp, compact neon laser-pistol pop/snap (clean at rapid 12-shot cadence)
+    this.triggerTone(ctx, t, 0.048, 'triangle', 820, 170, 0.3, 0.0015);
+    this.triggerNoiseSweep(ctx, t, 0.036, 'bandpass', 4200, 1600, 2.0, 0.34, 0.001);
+    this.triggerTone(ctx, t, 0.042, 'sine', 150, 62, 0.24, 0.0015);
+    if (isCounter) {
+      this.triggerTone(ctx, t, 0.075, 'sine', 1864.7, 2217.5, 0.16, 0.002);
     }
   }
 

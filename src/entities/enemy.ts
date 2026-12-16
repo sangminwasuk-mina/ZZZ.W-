@@ -159,30 +159,153 @@ interface HollowSpawnSpec {
   readonly isBoss: boolean;
 }
 
-/** 15 enemies across 4 archetypes placed in Zones 1–6 (Zone 0 Start stays safe!). */
+/** 15 enemies across 4 archetypes placed in Zones 1–6 (~3x boosted HP; Zone 0 Start stays safe!). */
 const HOLLOW_SPAWNS: readonly HollowSpawnSpec[] = [
   // Zone 1 (1번 광장, Y=3.0): 1 cube + 1 striker
-  { zoneId: 1, kind: 'cube', x: -34.0, z: -6.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
-  { zoneId: 1, kind: 'striker', x: -25.0, z: 8.0, cubeSize: 1.05, maxHp: 85, isBoss: false },
+  { zoneId: 1, kind: 'cube', x: -34.0, z: -6.0, cubeSize: 1.15, maxHp: 340, isBoss: false },
+  { zoneId: 1, kind: 'striker', x: -25.0, z: 8.0, cubeSize: 1.05, maxHp: 240, isBoss: false },
   // Zone 2 (상단 U자 고가, Y=7.5): 1 cube + 1 shooter + 1 striker
-  { zoneId: 2, kind: 'cube', x: 4.5, z: -42.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
-  { zoneId: 2, kind: 'shooter', x: 34.0, z: -54.0, cubeSize: 1.1, maxHp: 95, isBoss: false },
-  { zoneId: 2, kind: 'striker', x: 63.0, z: -34.0, cubeSize: 1.05, maxHp: 85, isBoss: false },
+  { zoneId: 2, kind: 'cube', x: 4.5, z: -42.0, cubeSize: 1.15, maxHp: 340, isBoss: false },
+  { zoneId: 2, kind: 'shooter', x: 34.0, z: -54.0, cubeSize: 1.1, maxHp: 260, isBoss: false },
+  { zoneId: 2, kind: 'striker', x: 63.0, z: -34.0, cubeSize: 1.05, maxHp: 240, isBoss: false },
   // Zone 3 (우상단 서브 방 A, Y=9.0): 1 bruiser + 1 shooter
-  { zoneId: 3, kind: 'bruiser', x: 96.0, z: -40.0, cubeSize: 1.45, maxHp: 220, isBoss: false },
-  { zoneId: 3, kind: 'shooter', x: 108.0, z: -48.0, cubeSize: 1.1, maxHp: 95, isBoss: false },
+  { zoneId: 3, kind: 'bruiser', x: 96.0, z: -40.0, cubeSize: 1.45, maxHp: 620, isBoss: false },
+  { zoneId: 3, kind: 'shooter', x: 108.0, z: -48.0, cubeSize: 1.1, maxHp: 260, isBoss: false },
   // Zone 4 (중앙 하단 광장, Y=1.5): 1 cube + 1 shooter + 1 striker
-  { zoneId: 4, kind: 'cube', x: 18.0, z: 46.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
-  { zoneId: 4, kind: 'shooter', x: 40.0, z: 54.0, cubeSize: 1.1, maxHp: 95, isBoss: false },
-  { zoneId: 4, kind: 'striker', x: 26.0, z: 42.0, cubeSize: 1.05, maxHp: 85, isBoss: false },
+  { zoneId: 4, kind: 'cube', x: 18.0, z: 46.0, cubeSize: 1.15, maxHp: 340, isBoss: false },
+  { zoneId: 4, kind: 'shooter', x: 40.0, z: 54.0, cubeSize: 1.1, maxHp: 260, isBoss: false },
+  { zoneId: 4, kind: 'striker', x: 26.0, z: 42.0, cubeSize: 1.05, maxHp: 240, isBoss: false },
   // Zone 5 (우하단 서브 방 B, Y=1.5): 1 bruiser + 1 striker
-  { zoneId: 5, kind: 'bruiser', x: 94.5, z: 49.5, cubeSize: 1.45, maxHp: 220, isBoss: false },
-  { zoneId: 5, kind: 'striker', x: 102.0, z: 41.0, cubeSize: 1.05, maxHp: 85, isBoss: false },
+  { zoneId: 5, kind: 'bruiser', x: 94.5, z: 49.5, cubeSize: 1.45, maxHp: 620, isBoss: false },
+  { zoneId: 5, kind: 'striker', x: 102.0, z: 41.0, cubeSize: 1.05, maxHp: 240, isBoss: false },
   // Zone 6 (보스 돔 아레나, Y=0.0): 1 Giant Boss cube + 1 shooter + 1 bruiser
-  { zoneId: 6, kind: 'cube', x: -76.0, z: 36.0, cubeSize: 2.0, maxHp: 380, isBoss: true },
-  { zoneId: 6, kind: 'shooter', x: -62.0, z: 24.0, cubeSize: 1.1, maxHp: 95, isBoss: false },
-  { zoneId: 6, kind: 'bruiser', x: -62.0, z: 48.0, cubeSize: 1.45, maxHp: 220, isBoss: false },
+  { zoneId: 6, kind: 'cube', x: -76.0, z: 36.0, cubeSize: 2.0, maxHp: 1400, isBoss: true },
+  { zoneId: 6, kind: 'shooter', x: -62.0, z: 24.0, cubeSize: 1.1, maxHp: 260, isBoss: false },
+  { zoneId: 6, kind: 'bruiser', x: -62.0, z: 48.0, cubeSize: 1.45, maxHp: 620, isBoss: false },
 ];
+
+const MAX_PLAYER_BULLETS = 20;
+const PLAYER_BULLET_SPEED = 38.0;
+const PLAYER_HEAVY_BULLET_SPEED = 46.0;
+const PLAYER_BULLET_RANGE = 26.0;
+
+/** Pre-allocated reusable pool of 20 normal + 1 giant heavy Red Dual-Pistol bullets. */
+interface PlayerBulletState {
+  active: boolean;
+  isHeavy: boolean;
+  isCounter: boolean;
+  x: number;
+  y: number;
+  z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
+  vx: number;
+  vz: number;
+  dirX: number;
+  dirZ: number;
+  yaw: number;
+  distLeft: number;
+}
+
+const PLAYER_BULLET_POOL: PlayerBulletState[] = [];
+for (let i = 0; i < MAX_PLAYER_BULLETS; i++) {
+  PLAYER_BULLET_POOL.push({
+    active: false,
+    isHeavy: false,
+    isCounter: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    prevX: 0,
+    prevY: 0,
+    prevZ: 0,
+    vx: 0,
+    vz: 0,
+    dirX: 0,
+    dirZ: -1,
+    yaw: 0,
+    distLeft: 0,
+  });
+}
+
+const HEAVY_RAIL_BULLET: PlayerBulletState = {
+  active: false,
+  isHeavy: true,
+  isCounter: false,
+  x: 0,
+  y: 0,
+  z: 0,
+  prevX: 0,
+  prevY: 0,
+  prevZ: 0,
+  vx: 0,
+  vz: 0,
+  dirX: 0,
+  dirZ: -1,
+  yaw: 0,
+  distLeft: 0,
+};
+
+function resetPlayerBulletPool(): void {
+  for (let i = 0; i < MAX_PLAYER_BULLETS; i++) {
+    PLAYER_BULLET_POOL[i].active = false;
+    PLAYER_BULLET_POOL[i].distLeft = 0;
+  }
+  HEAVY_RAIL_BULLET.active = false;
+  HEAVY_RAIL_BULLET.distLeft = 0;
+}
+
+function spawnPlayerBullet(
+  x: number,
+  y: number,
+  z: number,
+  dirX: number,
+  dirZ: number,
+  isHeavy: boolean,
+  isCounter: boolean,
+): void {
+  let slot: PlayerBulletState;
+  if (isHeavy) {
+    slot = HEAVY_RAIL_BULLET;
+  } else {
+    slot = PLAYER_BULLET_POOL[0];
+    let foundFree = false;
+    for (let i = 0; i < MAX_PLAYER_BULLETS; i++) {
+      if (!PLAYER_BULLET_POOL[i].active) {
+        slot = PLAYER_BULLET_POOL[i];
+        foundFree = true;
+        break;
+      }
+    }
+    if (!foundFree) {
+      let minDist = PLAYER_BULLET_POOL[0].distLeft;
+      for (let i = 1; i < MAX_PLAYER_BULLETS; i++) {
+        if (PLAYER_BULLET_POOL[i].distLeft < minDist) {
+          minDist = PLAYER_BULLET_POOL[i].distLeft;
+          slot = PLAYER_BULLET_POOL[i];
+        }
+      }
+    }
+  }
+
+  const speed = isHeavy ? PLAYER_HEAVY_BULLET_SPEED : PLAYER_BULLET_SPEED;
+  slot.active = true;
+  slot.isHeavy = isHeavy;
+  slot.isCounter = isCounter;
+  slot.x = x;
+  slot.y = y;
+  slot.z = z;
+  slot.prevX = x;
+  slot.prevY = y;
+  slot.prevZ = z;
+  slot.dirX = dirX;
+  slot.dirZ = dirZ;
+  slot.vx = dirX * speed;
+  slot.vz = dirZ * speed;
+  slot.yaw = Math.atan2(dirX, dirZ);
+  slot.distLeft = PLAYER_BULLET_RANGE;
+}
 
 /** Pre-allocated reusable pool of 8 Shooter neon energy bolts (zero per-frame allocations). */
 interface EnemyBoltState {
@@ -276,6 +399,7 @@ const bruiserSlamVfx = {
 
 let lastProcessedDashSeq = 0;
 let lastProcessedSwapSeq = 0;
+let lastProcessedShotSeq = 0;
 
 function wrapAngle(rad: number): number {
   let a = rad;
@@ -409,7 +533,9 @@ function createSingleEnemy(id: number, spec: HollowSpawnSpec): Enemy3DState {
 export function createHollowEnemies(): Enemy3DState[] {
   lastProcessedDashSeq = 0;
   lastProcessedSwapSeq = 0;
+  lastProcessedShotSeq = 0;
   resetBoltPool();
+  resetPlayerBulletPool();
   bruiserSlamVfx.timer = 0;
   const list: Enemy3DState[] = [];
   for (let i = 0; i < HOLLOW_SPAWNS.length; i++) {
@@ -424,7 +550,9 @@ export function createHollowEnemies(): Enemy3DState[] {
 export function createEnemy3DState(): Enemy3DState {
   lastProcessedDashSeq = 0;
   lastProcessedSwapSeq = 0;
+  lastProcessedShotSeq = 0;
   resetBoltPool();
+  resetPlayerBulletPool();
   bruiserSlamVfx.timer = 0;
   return createSingleEnemy(0, HOLLOW_SPAWNS[0]);
 }
@@ -801,6 +929,175 @@ export function stepEnemiesCombat3D(
     }
   }
 
+  // --- 2c. Spawn & Step Red Dual-Pistol Player Bullets (20 normal + 1 giant Heavy Rail-Bullet; full real-time dt!) ---
+  if (player.shotSeq !== lastProcessedShotSeq) {
+    lastProcessedShotSeq = player.shotSeq;
+    spawnPlayerBullet(
+      player.shotOriginX,
+      player.shotOriginY,
+      player.shotOriginZ,
+      player.shotDirX,
+      player.shotDirZ,
+      player.shotIsHeavy,
+      player.shotIsCounter,
+    );
+  }
+
+  for (let idx = 0; idx <= MAX_PLAYER_BULLETS; idx++) {
+    const bullet = idx < MAX_PLAYER_BULLETS ? PLAYER_BULLET_POOL[idx] : HEAVY_RAIL_BULLET;
+    if (!bullet.active) continue;
+
+    bullet.prevX = bullet.x;
+    bullet.prevY = bullet.y;
+    bullet.prevZ = bullet.z;
+
+    const stepX = bullet.vx * dt;
+    const stepZ = bullet.vz * dt;
+    const stepLen = Math.hypot(stepX, stepZ);
+    bullet.distLeft -= stepLen;
+    if (bullet.distLeft <= 0) {
+      bullet.active = false;
+      continue;
+    }
+
+    const nextX = bullet.x + stepX;
+    const nextZ = bullet.z + stepZ;
+    resolveMapPosition(bullet.x, bullet.z, nextX, nextZ, 0.16, enemyMapOut);
+    if (enemyMapOut.clampedX || enemyMapOut.clampedZ) {
+      bullet.active = false;
+      continue;
+    }
+
+    const midX = (bullet.x + enemyMapOut.x) * 0.5;
+    const midZ = (bullet.z + enemyMapOut.z) * 0.5;
+    bullet.x = enemyMapOut.x;
+    bullet.z = enemyMapOut.z;
+
+    // Check collision against alive enemies (midpoint + endpoint to prevent high-speed tunneling!)
+    const extraRad = bullet.isHeavy ? 0.68 : 0.34;
+    for (let eIdx = 0; eIdx < enemies.length; eIdx++) {
+      const enemy = enemies[eIdx];
+      if (!isEnemyAlive(enemy)) continue;
+      if (Math.abs(bullet.y - (enemy.y + enemy.cubeSize * 0.55)) > enemy.cubeSize * 0.85 + 1.1) {
+        continue;
+      }
+      const hitRad = enemy.cubeSize * 0.68 + extraRad;
+      const hitRadSq = hitRad * hitRad;
+      const d1Sq = (enemy.x - midX) * (enemy.x - midX) + (enemy.z - midZ) * (enemy.z - midZ);
+      const d2Sq =
+        (enemy.x - bullet.x) * (enemy.x - bullet.x) +
+        (enemy.z - bullet.z) * (enemy.z - bullet.z);
+      if (d1Sq > hitRadSq && d2Sq > hitRadSq) continue;
+
+      bullet.active = false;
+      const bossKbScale = enemy.isBoss ? 0.55 : enemy.kind === 'bruiser' ? 0.68 : 1.0;
+
+      if (bullet.isHeavy) {
+        // Massive Heavy Neon Rail-Bullet: 54 dmg, 18.5 kb, 0.55s heavy stagger, 0.095s hitstop, +14 energy!
+        enemy.hp = Math.max(0, enemy.hp - 54);
+        enemy.hitFlashTimer = 0.22;
+        player.energy = Math.min(player.maxEnergy, player.energy + 14);
+        player.charEnergies[player.activeChar] = player.energy;
+
+        const isKill = enemy.hp <= 0;
+        const hitWeight: HitWeight = isKill ? 5 : 3;
+        const hitstop = isKill ? 0.105 : 0.095;
+        feedback.hitstopTimer = Math.max(feedback.hitstopTimer, hitstop);
+        feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
+        feedback.hitSeq += 1;
+        feedback.hitX = enemy.x - bullet.dirX * (enemy.cubeSize * 0.35);
+        feedback.hitZ = enemy.z - bullet.dirZ * (enemy.cubeSize * 0.35);
+        feedback.hitDirX = bullet.dirX;
+        feedback.hitDirZ = bullet.dirZ;
+        feedback.hitWeight = hitWeight;
+
+        if (isKill) {
+          feedback.deathStartSeq += 1;
+          enemy.armoredWindupActive = false;
+          enemy.consecutiveStaggers = 0;
+          enemy.phase = 'dying';
+          enemy.phaseDuration = DYING_DURATION;
+          enemy.phaseTimer = DYING_DURATION;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          enemy.microDelayTimer = 0;
+          enemy.vx = bullet.dirX * 24.0 * bossKbScale;
+          enemy.vz = bullet.dirZ * 24.0 * bossKbScale;
+          enemy.vy = Math.max(enemy.vy, 4.2);
+        } else if (enemy.armoredWindupActive) {
+          enemy.microDelayTimer = ARMORED_MICRO_DELAY * 1.25;
+          enemy.vx = bullet.dirX * 6.5 * bossKbScale;
+          enemy.vz = bullet.dirZ * 6.5 * bossKbScale;
+        } else {
+          // Heavy Rail-Bullet breaks Bruiser poise cleanly into 0.55s heavy stagger!
+          enemy.phase = 'stagger';
+          enemy.phaseDuration = 0.55;
+          enemy.phaseTimer = 0.55;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          enemy.microDelayTimer = 0;
+          enemy.vx = bullet.dirX * 18.5 * bossKbScale;
+          enemy.vz = bullet.dirZ * 18.5 * bossKbScale;
+        }
+      } else {
+        // Snappy Normal Pistol Bullet: 9 dmg (1.3x Counter), +3.5 energy, 0.012s micro-hitstop!
+        const dmg = 9 * (bullet.isCounter ? 1.3 : 1.0);
+        enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.hitFlashTimer = 0.1;
+        player.energy = Math.min(player.maxEnergy, player.energy + 3.5);
+        player.charEnergies[player.activeChar] = player.energy;
+
+        const isKill = enemy.hp <= 0;
+        const hitWeight: HitWeight = isKill ? 5 : bullet.isCounter ? 4 : 1;
+        const hitstop = isKill ? 0.105 : 0.012;
+        feedback.hitstopTimer = Math.max(feedback.hitstopTimer, hitstop);
+        feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
+        feedback.hitSeq += 1;
+        feedback.hitX = enemy.x - bullet.dirX * (enemy.cubeSize * 0.4);
+        feedback.hitZ = enemy.z - bullet.dirZ * (enemy.cubeSize * 0.4);
+        feedback.hitDirX = bullet.dirX;
+        feedback.hitDirZ = bullet.dirZ;
+        feedback.hitWeight = hitWeight;
+
+        if (isKill) {
+          feedback.deathStartSeq += 1;
+          enemy.armoredWindupActive = false;
+          enemy.consecutiveStaggers = 0;
+          enemy.phase = 'dying';
+          enemy.phaseDuration = DYING_DURATION;
+          enemy.phaseTimer = DYING_DURATION;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          enemy.microDelayTimer = 0;
+          enemy.vx = bullet.dirX * 15.0 * bossKbScale;
+          enemy.vz = bullet.dirZ * 15.0 * bossKbScale;
+        } else {
+          const isArmored =
+            enemy.armoredWindupActive ||
+            (enemy.phase === 'windup' && enemy.telegraphFlashActive) ||
+            enemy.phase === 'attack' ||
+            enemy.kind === 'bruiser' ||
+            enemy.isBoss;
+          if (isArmored) {
+            enemy.x += bullet.dirX * 0.04 * bossKbScale;
+            enemy.z += bullet.dirZ * 0.04 * bossKbScale;
+          } else {
+            // Light pushback & crisp flinch on regular enemies without infinite stunlock!
+            enemy.vx += bullet.dirX * 3.0 * bossKbScale;
+            enemy.vz += bullet.dirZ * 3.0 * bossKbScale;
+            if (enemy.phase === 'chase' && enemy.consecutiveStaggers < 2) {
+              enemy.consecutiveStaggers += 1;
+              enemy.phase = 'stagger';
+              enemy.phaseDuration = 0.16;
+              enemy.phaseTimer = 0.16;
+            }
+          }
+        }
+      }
+      break;
+    }
+  }
+
   // --- 3. Step Each Enemy in Pool ---
   const isPurple = player.activeChar === 1;
 
@@ -1057,6 +1354,10 @@ export function stepEnemiesCombat3D(
           dmg = 34;
           hitWeight = 3;
           hitstop = 0.098;
+        } else if (kind === 'gun_melee') {
+          dmg = 22;
+          hitWeight = 2;
+          hitstop = 0.06;
         }
 
         enemy.hp = Math.max(0, enemy.hp - dmg);
@@ -1149,6 +1450,12 @@ export function stepEnemiesCombat3D(
             enemy.vx = kx * 18.5 * bossKbScale;
             enemy.vz = kz * 18.5 * bossKbScale;
             enemy.vy = 7.2;
+          } else if (kind === 'gun_melee') {
+            enemy.phase = 'stagger';
+            enemy.phaseDuration = 0.42;
+            enemy.phaseTimer = 0.42;
+            enemy.vx = kx * 9.0 * bossKbScale;
+            enemy.vz = kz * 9.0 * bossKbScale;
           }
         }
 
@@ -2001,6 +2308,66 @@ export function createEnemyPoolVisuals(
     boltGroups.push(bg);
   }
 
+  // Shared Red Dual-Pistol Player Bullet pool (20 normal bolts + 1 giant Heavy Neon Rail-Bullet!)
+  const pBulletCoreGeo = new THREE.OctahedronGeometry(0.11, 0);
+  pBulletCoreGeo.scale(1.0, 1.0, 4.4);
+  const pBulletSheathGeo = new THREE.OctahedronGeometry(0.21, 0);
+  pBulletSheathGeo.scale(1.0, 1.0, 4.8);
+  const pBulletCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.98,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const pBulletSheathMat = new THREE.MeshBasicMaterial({
+    color: 0xff2e55,
+    transparent: true,
+    opacity: 0.82,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const playerBulletGroups: THREE.Group[] = [];
+  for (let i = 0; i < MAX_PLAYER_BULLETS; i++) {
+    const pbg = new THREE.Group();
+    pbg.visible = false;
+    pbg.add(new THREE.Mesh(pBulletSheathGeo, pBulletSheathMat));
+    pbg.add(new THREE.Mesh(pBulletCoreGeo, pBulletCoreMat));
+    root.add(pbg);
+    playerBulletGroups.push(pbg);
+  }
+
+  // Dedicated Giant Heavy Neon Rail-Bullet mesh
+  const heavyRailGroup = new THREE.Group();
+  heavyRailGroup.visible = false;
+  const heavyCoreGeo = new THREE.OctahedronGeometry(0.32, 0);
+  heavyCoreGeo.scale(1.0, 1.0, 6.2);
+  const heavySheathGeo = new THREE.OctahedronGeometry(0.56, 0);
+  heavySheathGeo.scale(1.0, 1.0, 6.6);
+  const heavyRingGeo = new THREE.RingGeometry(0.45, 0.72, 20);
+  const heavySheathMat = new THREE.MeshBasicMaterial({
+    color: 0xff1a4b,
+    transparent: true,
+    opacity: 0.84,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const heavyRingMat = new THREE.MeshBasicMaterial({
+    color: 0xff6b81,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  heavyRailGroup.add(new THREE.Mesh(heavySheathGeo, heavySheathMat));
+  heavyRailGroup.add(new THREE.Mesh(heavyCoreGeo, pBulletCoreMat));
+  const heavyRingMesh = new THREE.Mesh(heavyRingGeo, heavyRingMat);
+  heavyRingMesh.position.z = -0.7;
+  heavyRailGroup.add(heavyRingMesh);
+  root.add(heavyRailGroup);
+
   // Shared Bruiser Ground-Slam AoE Neon Shockwave Ring
   const slamRingGeo = new THREE.RingGeometry(0.55, 1.0, 36);
   const slamRingMat = new THREE.MeshBasicMaterial({
@@ -2797,6 +3164,39 @@ export function createEnemyPoolVisuals(
       bg.rotation.set(0, bolt.yaw, nowSec * 14.0);
     }
 
+    // --- Update Reusable Red Dual-Pistol Player Bullet Visuals (20 normal + 1 giant heavy rail-bullet) ---
+    for (let i = 0; i < MAX_PLAYER_BULLETS; i++) {
+      const pb = PLAYER_BULLET_POOL[i];
+      const pbg = playerBulletGroups[i];
+      if (!pb.active) {
+        pbg.visible = false;
+        continue;
+      }
+      pbg.visible = true;
+      const px = pb.prevX + (pb.x - pb.prevX) * alpha;
+      const py = pb.prevY + (pb.y - pb.prevY) * alpha;
+      const pz = pb.prevZ + (pb.z - pb.prevZ) * alpha;
+      pbg.position.set(px, py, pz);
+      pbg.rotation.set(0, pb.yaw, 0);
+    }
+
+    if (HEAVY_RAIL_BULLET.active) {
+      heavyRailGroup.visible = true;
+      const hx =
+        HEAVY_RAIL_BULLET.prevX +
+        (HEAVY_RAIL_BULLET.x - HEAVY_RAIL_BULLET.prevX) * alpha;
+      const hy =
+        HEAVY_RAIL_BULLET.prevY +
+        (HEAVY_RAIL_BULLET.y - HEAVY_RAIL_BULLET.prevY) * alpha;
+      const hz =
+        HEAVY_RAIL_BULLET.prevZ +
+        (HEAVY_RAIL_BULLET.z - HEAVY_RAIL_BULLET.prevZ) * alpha;
+      heavyRailGroup.position.set(hx, hy, hz);
+      heavyRailGroup.rotation.set(0, HEAVY_RAIL_BULLET.yaw, nowSec * 18.0);
+    } else {
+      heavyRailGroup.visible = false;
+    }
+
     // --- Advance Shared Bruiser Ground-Slam AoE Shockwave Ring ---
     if (bruiserSlamVfx.timer > 0) {
       const st = 1 - bruiserSlamVfx.timer / bruiserSlamVfx.duration;
@@ -3139,6 +3539,15 @@ export function createEnemyPoolVisuals(
     sharedBoltSheathGeo.dispose();
     sharedBoltCoreMat.dispose();
     sharedBoltSheathMat.dispose();
+    pBulletCoreGeo.dispose();
+    pBulletSheathGeo.dispose();
+    pBulletCoreMat.dispose();
+    pBulletSheathMat.dispose();
+    heavyCoreGeo.dispose();
+    heavySheathGeo.dispose();
+    heavyRingGeo.dispose();
+    heavySheathMat.dispose();
+    heavyRingMat.dispose();
     slamRingGeo.dispose();
     slamRingMat.dispose();
     slamInnerGeo.dispose();

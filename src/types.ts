@@ -61,7 +61,7 @@ export interface MapResolveOut {
   clampedZ: boolean;
 }
 
-export type CharacterId = 0 | 1;
+export type CharacterId = 0 | 1 | 2;
 
 export type SkillType = 'none' | 'basic' | 'enhanced';
 
@@ -78,7 +78,11 @@ export type SkillPhase =
   | 'upper1'
   | 'upper2'
   | 'upper3'
-  | 'hammer_send';
+  | 'hammer_send'
+  | 'gun_melee'
+  | 'gun_backdash'
+  | 'gun_burst'
+  | 'gun_heavy_shot';
 
 export type SkillHitKind =
   | 'none'
@@ -91,7 +95,8 @@ export type SkillHitKind =
   | 'upper1'
   | 'upper2'
   | 'upper3'
-  | 'hammer_send';
+  | 'hammer_send'
+  | 'gun_melee';
 
 export interface Player3DState {
   // Position in 3D (world Y >= groundY; cube center at Y + cubeSize / 2)
@@ -137,10 +142,25 @@ export interface Player3DState {
   parryRushTimer: number;
   parryTargetX: number;
   parryTargetZ: number;
-  /** Independent energy per character [char0, char1] */
-  charEnergies: [number, number];
-  /** Independent basic E cooldown per character [char0, char1] */
-  charSkillCooldowns: [number, number];
+  /** Independent energy per character [char0, char1, char2] */
+  charEnergies: [number, number, number];
+  /** Independent basic E cooldown per character [char0, char1, char2] */
+  charSkillCooldowns: [number, number, number];
+
+  // Dual-Pistol (Char 2 RED) ranged firing state (zero-alloc event stream)
+  shotSeq: number;
+  shotIsHeavy: boolean;
+  shotIsCounter: boolean;
+  shotFromLeft: boolean;
+  shotOriginX: number;
+  shotOriginY: number;
+  shotOriginZ: number;
+  shotDirX: number;
+  shotDirZ: number;
+  shotsRemaining: number;
+  shotIntervalTimer: number;
+  muzzleFlashTimer: number;
+  enhancedUsedMelee: boolean;
 
   // Dash & post-dash sprint state
   dashTimer: number;

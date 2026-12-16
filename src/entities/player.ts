@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type {
   ArenaBounds3D,
   AttackTarget3D,
+  CharacterId,
   InputSnapshot,
   MapResolveOut,
   Player3DState,
@@ -65,6 +66,17 @@ const SWAP_ENTRY_DURATION = 0.14;
 const SWAP_BEHIND_DIST = 2.8;
 const SWAP_ENTRY_SPEED = 20.0;
 
+// Char 2 (RED Dual Pistols) burst cadence constants
+const RED_NORMAL_BURST_SHOTS = 4;
+const RED_NORMAL_SHOT_INTERVAL = 0.082;
+const RED_NORMAL_ATTACK_COOLDOWN = 0.38;
+const RED_BASIC_E_SHOTS = 8;
+const RED_BASIC_E_INTERVAL = 0.068;
+const RED_ENHANCED_E_SHOTS = 12;
+const RED_ENHANCED_E_INTERVAL = 0.054;
+const RED_HEAVY_CHARGE_DELAY = 0.08;
+const RED_HEAVY_TOTAL_DURATION = 0.26;
+
 const VELOCITY_SNAP_EPSILON = 0.02;
 const YAW_SNAP_EPSILON = 0.002;
 
@@ -86,8 +98,53 @@ function wrapAngle(rad: number): number {
 }
 
 /**
+ * Emits a zero-alloc Dual-Pistol shot event (alternating Left/Right muzzles, or centered Heavy Rail-Bullet).
+ */
+function firePistolShot(
+  p: Player3DState,
+  target: AttackTarget3D | null | undefined,
+  isHeavy: boolean,
+  isCounter: boolean,
+): void {
+  if (target && target.active) {
+    const dx = target.x - p.x;
+    const dz = target.z - p.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 1e-4 && dist <= 28.0) {
+      p.yaw = Math.atan2(dx, dz);
+    }
+  }
+
+  const fwdX = Math.sin(p.yaw);
+  const fwdZ = Math.cos(p.yaw);
+  const leftX = Math.cos(p.yaw);
+  const leftZ = -Math.sin(p.yaw);
+
+  p.shotSeq += 1;
+  p.shotIsHeavy = isHeavy;
+  p.shotIsCounter = isCounter;
+
+  if (isHeavy) {
+    p.shotFromLeft = false;
+    p.shotOriginX = p.x + fwdX * 0.96;
+    p.shotOriginY = p.y + p.cubeSize * 0.56;
+    p.shotOriginZ = p.z + fwdZ * 0.96;
+    p.muzzleFlashTimer = 0.14;
+  } else {
+    p.shotFromLeft = !p.shotFromLeft;
+    const sideOffset = p.shotFromLeft ? 0.58 : -0.58;
+    p.shotOriginX = p.x + fwdX * 0.85 + leftX * sideOffset;
+    p.shotOriginY = p.y + p.cubeSize * 0.54;
+    p.shotOriginZ = p.z + fwdZ * 0.85 + leftZ * sideOffset;
+    p.muzzleFlashTimer = 0.062;
+  }
+  p.shotDirX = fwdX;
+  p.shotDirZ = fwdZ;
+}
+
+/**
  * Spawns the eyeless 3D neon cube at Zone 0 Start Pad facing East (+X) down the exit corridor.
- * Char 0 = Blue Sword, Char 1 = Purple Great Hammer.
+ * Char 0 = Blue Sword, Char 1 = Purple Great Hammer, Char 2 = Red Dual Pistols.
  */
 export function createPlayer3DState(): Player3DState {
   return {
@@ -121,8 +178,21 @@ export function createPlayer3DState(): Player3DState {
     parryRushTimer: 0,
     parryTargetX: PLAYER_SPAWN.x,
     parryTargetZ: PLAYER_SPAWN.z,
-    charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY],
-    charSkillCooldowns: [0, 0],
+    charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY, SKILL_START_ENERGY],
+    charSkillCooldowns: [0, 0, 0],
+    shotSeq: 0,
+    shotIsHeavy: false,
+    shotIsCounter: false,
+    shotFromLeft: false,
+    shotOriginX: PLAYER_SPAWN.x,
+    shotOriginY: PLAYER_SPAWN.y + PLAYER_CUBE_SIZE * 0.54,
+    shotOriginZ: PLAYER_SPAWN.z,
+    shotDirX: Math.sin(PLAYER_SPAWN.yaw),
+    shotDirZ: Math.cos(PLAYER_SPAWN.yaw),
+    shotsRemaining: 0,
+    shotIntervalTimer: 0,
+    muzzleFlashTimer: 0,
+    enhancedUsedMelee: false,
     dashTimer: 0,
     dashCooldown: 0,
     dashDirX: Math.sin(PLAYER_SPAWN.yaw),
@@ -183,16 +253,20 @@ export function stepPlayer3D(
   p.prevZ = p.z;
   p.prevYaw = p.yaw;
 
-  // Sync latest energy for active character & tick both characters' cooldowns
+  // Sync latest energy for active character & tick all 3 characters' cooldowns
   p.charEnergies[p.activeChar] = p.energy;
   if (p.swapCooldown > 0) p.swapCooldown = Math.max(0, p.swapCooldown - dt);
   if (p.swapFlashTimer > 0) p.swapFlashTimer = Math.max(0, p.swapFlashTimer - dt);
   if (p.swapGhostTimer > 0) p.swapGhostTimer = Math.max(0, p.swapGhostTimer - dt);
+  if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer = Math.max(0, p.muzzleFlashTimer - dt);
   if (p.charSkillCooldowns[0] > 0) {
     p.charSkillCooldowns[0] = Math.max(0, p.charSkillCooldowns[0] - dt);
   }
   if (p.charSkillCooldowns[1] > 0) {
     p.charSkillCooldowns[1] = Math.max(0, p.charSkillCooldowns[1] - dt);
+  }
+  if (p.charSkillCooldowns[2] > 0) {
+    p.charSkillCooldowns[2] = Math.max(0, p.charSkillCooldowns[2] - dt);
   }
   p.skillCooldown = p.charSkillCooldowns[p.activeChar];
 
@@ -206,7 +280,7 @@ export function stepPlayer3D(
   if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
   if (p.dodgeCounterTimer > 0) p.dodgeCounterTimer = Math.max(0, p.dodgeCounterTimer - dt);
 
-  // --- Space Key: Behind-the-Player Real-Time 2-Character Swap (0 = BLUE <-> 1 = PURPLE) ---
+  // --- Space Key: Behind-the-Player Real-Time 3-Character Swap (0 BLUE -> 1 PURPLE -> 2 RED -> 0 BLUE) ---
   if (input.swapPressed && p.swapCooldown <= 0) {
     // Save outgoing character afterimage state
     p.swapGhostChar = p.activeChar;
@@ -229,10 +303,10 @@ export function stepPlayer3D(
       }
     }
 
-    // Save & flip character state
+    // Save & cycle 3-character state (0 -> 1 -> 2 -> 0)
     p.charEnergies[p.activeChar] = p.energy;
     p.charSkillCooldowns[p.activeChar] = p.skillCooldown;
-    p.activeChar = p.activeChar === 0 ? 1 : 0;
+    p.activeChar = ((p.activeChar + 1) % 3) as CharacterId;
     p.energy = p.charEnergies[p.activeChar];
     p.skillCooldown = p.charSkillCooldowns[p.activeChar];
 
@@ -260,7 +334,7 @@ export function stepPlayer3D(
     p.vx = fwdX * SWAP_ENTRY_SPEED;
     p.vz = fwdZ * SWAP_ENTRY_SPEED;
 
-    // Cleanly reset active skill / attack / dash / combo
+    // Cleanly reset active skill / attack / dash / combo / pistol burst
     p.skillPhase = 'none';
     p.skillType = 'none';
     p.skillHitKind = 'none';
@@ -272,6 +346,9 @@ export function stepPlayer3D(
     p.attackBufferTimer = 0;
     p.attackIsCounter = false;
     p.hasAttackTarget = false;
+    p.shotsRemaining = 0;
+    p.shotIntervalTimer = 0;
+    p.enhancedUsedMelee = false;
     p.dashTimer = 0;
     p.isSprinting = false;
 
@@ -281,7 +358,7 @@ export function stepPlayer3D(
     p.invulnTimer = Math.max(p.invulnTimer, 0.25);
   }
 
-  // --- E-Key Skill Trigger (Char 0 = Aerial Combo, Char 1 = Grounded Hammer Skills; STRICTLY NO invincibility) ---
+  // --- E-Key Skill Trigger (0 = Blue Aerial, 1 = Purple Grounded Hammer, 2 = Red Dual Pistols; NO invincibility) ---
   if (
     input.skillPressed &&
     p.skillPhase === 'none' &&
@@ -308,74 +385,145 @@ export function stepPlayer3D(
       p.attackBufferTimer = 0;
       p.attackIsCounter = false;
       p.isSprinting = false;
+      p.shotsRemaining = 0;
+      p.shotIntervalTimer = 0;
+      p.enhancedUsedMelee = false;
 
-      if (target && target.active) {
-        const dx = target.x - p.x;
-        const dz = target.z - p.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 1e-4) {
-          p.yaw = Math.atan2(dx, dz);
+      if (p.activeChar === 2) {
+        // CHAR 2 (RED DUAL PISTOLS): Basic 8-shot burst OR Enhanced distance-conditional branch!
+        let distToTarget = Infinity;
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          distToTarget = Math.hypot(dx, dz);
+          if (distToTarget > 1e-4 && distToTarget <= 28.0) {
+            p.yaw = Math.atan2(dx, dz);
+          }
         }
-        if (dist <= 6.2) {
+        p.slashYaw = p.yaw;
+        p.slashOriginX = p.x;
+        p.slashOriginZ = p.z;
+        p.vy = 0;
+
+        if (triggeredType === 'basic') {
+          // Basic E: Rooted 8-shot rapid burst
+          p.vx = 0;
+          p.vz = 0;
+          p.hasAttackTarget = false;
+          p.skillPhase = 'gun_burst';
+          p.skillDuration = RED_BASIC_E_SHOTS * RED_BASIC_E_INTERVAL;
+          p.skillTimer = p.skillDuration;
+          p.skillHitKind = 'none';
+          p.attackTimer = 0;
+          firePistolShot(p, target, false, false);
+          p.shotsRemaining = RED_BASIC_E_SHOTS - 1;
+          p.shotIntervalTimer = RED_BASIC_E_INTERVAL;
+        } else if (target && target.active && distToTarget <= 6.2) {
+          // Enhanced E CLOSE Branch: gun_melee (0.18s) -> gun_backdash (0.18s) -> 12-shot gun_burst!
+          p.enhancedUsedMelee = true;
           p.hasAttackTarget = true;
           p.attackTargetX = target.x;
           p.attackTargetZ = target.z;
-          if (dist > 1.65) {
-            const closingSpeed = Math.min(24, Math.max(10.0, (dist - 1.45) / 0.14));
-            p.vx = (dx / dist) * closingSpeed;
-            p.vz = (dz / dist) * closingSpeed;
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          if (distToTarget > 1.55) {
+            const closingSpeed = Math.min(28.0, Math.max(12.0, (distToTarget - 1.35) / 0.14));
+            p.vx = (dx / distToTarget) * closingSpeed;
+            p.vz = (dz / distToTarget) * closingSpeed;
           } else {
-            p.vx = Math.sin(p.yaw) * 3.0;
-            p.vz = Math.cos(p.yaw) * 3.0;
+            p.vx = Math.sin(p.yaw) * 3.5;
+            p.vz = Math.cos(p.yaw) * 3.5;
+          }
+          p.skillPhase = 'gun_melee';
+          p.skillDuration = 0.18;
+          p.skillTimer = 0.18;
+          p.skillHitSeq += 1;
+          p.skillHitKind = 'gun_melee';
+          p.attackDuration = 0.18;
+          p.attackTimer = 0.18;
+          p.attackCooldown = 0.18;
+        } else {
+          // Enhanced E FAR Branch: 12-shot gun_burst -> 1 massive Heavy Rail-Bullet (gun_heavy_shot)!
+          p.enhancedUsedMelee = false;
+          p.hasAttackTarget = false;
+          p.vx = 0;
+          p.vz = 0;
+          p.skillPhase = 'gun_burst';
+          p.skillDuration = RED_ENHANCED_E_SHOTS * RED_ENHANCED_E_INTERVAL;
+          p.skillTimer = p.skillDuration;
+          p.skillHitKind = 'none';
+          p.attackTimer = 0;
+          firePistolShot(p, target, false, false);
+          p.shotsRemaining = RED_ENHANCED_E_SHOTS - 1;
+          p.shotIntervalTimer = RED_ENHANCED_E_INTERVAL;
+        }
+      } else {
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 1e-4) {
+            p.yaw = Math.atan2(dx, dz);
+          }
+          if (dist <= 6.2) {
+            p.hasAttackTarget = true;
+            p.attackTargetX = target.x;
+            p.attackTargetZ = target.z;
+            if (dist > 1.65) {
+              const closingSpeed = Math.min(24, Math.max(10.0, (dist - 1.45) / 0.14));
+              p.vx = (dx / dist) * closingSpeed;
+              p.vz = (dz / dist) * closingSpeed;
+            } else {
+              p.vx = Math.sin(p.yaw) * 3.0;
+              p.vz = Math.cos(p.yaw) * 3.0;
+            }
+          } else {
+            p.hasAttackTarget = false;
+            p.vx = Math.sin(p.yaw) * 7.5;
+            p.vz = Math.cos(p.yaw) * 7.5;
           }
         } else {
           p.hasAttackTarget = false;
           p.vx = Math.sin(p.yaw) * 7.5;
           p.vz = Math.cos(p.yaw) * 7.5;
         }
-      } else {
-        p.hasAttackTarget = false;
-        p.vx = Math.sin(p.yaw) * 7.5;
-        p.vz = Math.cos(p.yaw) * 7.5;
-      }
 
-      p.slashYaw = p.yaw;
-      p.slashOriginX = p.x;
-      p.slashOriginZ = p.z;
-      p.skillHitSeq += 1;
+        p.slashYaw = p.yaw;
+        p.slashOriginX = p.x;
+        p.slashOriginZ = p.z;
+        p.skillHitSeq += 1;
 
-      if (p.activeChar === 1) {
-        // PURPLE GREAT HAMMER: Grounded skills (NO player jump!)
-        p.vy = 0;
-        if (triggeredType === 'basic') {
-          // Basic E: launch uppercut (0.22s) -> grounded hammer_slam (0.28s)
-          p.skillPhase = 'launch';
-          p.skillDuration = 0.22;
-          p.skillTimer = 0.22;
-          p.skillHitKind = 'launch';
-          p.attackDuration = 0.22;
-          p.attackTimer = 0.22;
-          p.attackCooldown = 0.22;
+        if (p.activeChar === 1) {
+          // PURPLE GREAT HAMMER: Grounded skills (NO player jump!)
+          p.vy = 0;
+          if (triggeredType === 'basic') {
+            p.skillPhase = 'launch';
+            p.skillDuration = 0.22;
+            p.skillTimer = 0.22;
+            p.skillHitKind = 'launch';
+            p.attackDuration = 0.22;
+            p.attackTimer = 0.22;
+            p.attackCooldown = 0.22;
+          } else {
+            p.skillPhase = 'upper1';
+            p.skillDuration = 0.18;
+            p.skillTimer = 0.18;
+            p.skillHitKind = 'upper1';
+            p.attackDuration = 0.18;
+            p.attackTimer = 0.18;
+            p.attackCooldown = 0.18;
+          }
         } else {
-          // Enhanced E: upper1 (0.18s) -> upper2 (0.18s) -> upper3 (0.18s) -> hammer_send (0.28s)
-          p.skillPhase = 'upper1';
-          p.skillDuration = 0.18;
-          p.skillTimer = 0.18;
-          p.skillHitKind = 'upper1';
-          p.attackDuration = 0.18;
-          p.attackTimer = 0.18;
-          p.attackCooldown = 0.18;
+          // BLUE SWORD: Aerial Launch Skill
+          p.skillPhase = 'launch';
+          p.skillDuration = 0.2;
+          p.skillTimer = 0.2;
+          p.vy = 2.0;
+          p.skillHitKind = 'launch';
+          p.attackDuration = 0.2;
+          p.attackTimer = 0.2;
+          p.attackCooldown = 0.2;
         }
-      } else {
-        // BLUE SWORD: Aerial Launch Skill
-        p.skillPhase = 'launch';
-        p.skillDuration = 0.2;
-        p.skillTimer = 0.2;
-        p.vy = 2.0;
-        p.skillHitKind = 'launch';
-        p.attackDuration = 0.2;
-        p.attackTimer = 0.2;
-        p.attackCooldown = 0.2;
       }
     }
   }
@@ -669,6 +817,136 @@ export function stepPlayer3D(
         p.skillHitKind = 'none';
         p.hasAttackTarget = false;
       }
+    } else if (p.skillPhase === 'gun_melee') {
+      // Enhanced E Close Branch Step 1: Dash in & pistol-whip strike -> immediately backdash!
+      p.skillTimer = Math.max(0, p.skillTimer - dt);
+      p.y = p.groundY;
+      p.vy = 0;
+      if (p.hasAttackTarget) {
+        const dT = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
+        if (dT <= 1.55) {
+          p.vx *= 0.2;
+          p.vz *= 0.2;
+        }
+      }
+      if (p.skillTimer <= 0) {
+        let awayX = -Math.sin(p.yaw);
+        let awayZ = -Math.cos(p.yaw);
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 1e-4) {
+            p.yaw = Math.atan2(dx, dz);
+            awayX = -dx / d;
+            awayZ = -dz / d;
+          }
+        }
+        p.skillPhase = 'gun_backdash';
+        p.skillDuration = 0.18;
+        p.skillTimer = 0.18;
+        p.skillHitKind = 'none';
+        p.attackTimer = 0;
+        p.hasAttackTarget = false;
+        p.vx = awayX * 19.0;
+        p.vz = awayZ * 19.0;
+      }
+    } else if (p.skillPhase === 'gun_backdash') {
+      // Enhanced E Close Branch Step 2: Crisp backdash away from enemy -> 12-shot rapid burst!
+      p.skillTimer = Math.max(0, p.skillTimer - dt);
+      p.y = p.groundY;
+      p.vy = 0;
+      if (target && target.active) {
+        const dx = target.x - p.x;
+        const dz = target.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 1e-4) p.yaw = Math.atan2(dx, dz);
+      }
+      if (p.skillTimer <= 0) {
+        p.vx = 0;
+        p.vz = 0;
+        p.skillPhase = 'gun_burst';
+        p.skillDuration = RED_ENHANCED_E_SHOTS * RED_ENHANCED_E_INTERVAL;
+        p.skillTimer = p.skillDuration;
+        firePistolShot(p, target, false, false);
+        p.shotsRemaining = RED_ENHANCED_E_SHOTS - 1;
+        p.shotIntervalTimer = RED_ENHANCED_E_INTERVAL;
+      }
+    } else if (p.skillPhase === 'gun_burst') {
+      // Rooted rapid dual-pistol burst (8 shots for Basic E; 12 shots for Enhanced E)
+      p.vx = 0;
+      p.vz = 0;
+      p.y = p.groundY;
+      p.vy = 0;
+      const interval =
+        p.skillType === 'enhanced' ? RED_ENHANCED_E_INTERVAL : RED_BASIC_E_INTERVAL;
+      if (p.shotsRemaining > 0) {
+        p.shotIntervalTimer -= dt;
+        if (p.shotIntervalTimer <= 0) {
+          firePistolShot(p, target, false, false);
+          p.shotsRemaining -= 1;
+          p.shotIntervalTimer = interval;
+        }
+      } else {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+      }
+
+      if (p.shotsRemaining <= 0 && p.shotIntervalTimer <= interval * 0.35) {
+        if (p.skillType === 'enhanced' && !p.enhancedUsedMelee) {
+          // Enhanced E FAR Branch finale: brief 0.08s charge -> 1 massive Heavy Rail-Bullet!
+          p.skillPhase = 'gun_heavy_shot';
+          p.skillDuration = RED_HEAVY_TOTAL_DURATION;
+          p.skillTimer = RED_HEAVY_TOTAL_DURATION;
+          p.shotsRemaining = 1; // 1 pending heavy rail-bullet
+          p.shotIntervalTimer = RED_HEAVY_CHARGE_DELAY;
+        } else {
+          p.skillPhase = 'none';
+          p.skillType = 'none';
+          p.skillHitKind = 'none';
+          p.shotsRemaining = 0;
+          p.shotIntervalTimer = 0;
+          p.enhancedUsedMelee = false;
+        }
+      } else if (p.shotsRemaining <= 0) {
+        p.shotIntervalTimer = Math.max(0, p.shotIntervalTimer - dt);
+      }
+    } else if (p.skillPhase === 'gun_heavy_shot') {
+      // Enhanced E FAR Branch Step 2: 0.08s charge flash -> 1 massive Heavy Neon Rail-Bullet!
+      p.skillTimer = Math.max(0, p.skillTimer - dt);
+      p.y = p.groundY;
+      p.vy = 0;
+      if (p.shotsRemaining > 0) {
+        p.vx = 0;
+        p.vz = 0;
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 1e-4 && d <= 28.0) p.yaw = Math.atan2(dx, dz);
+        }
+        p.shotIntervalTimer -= dt;
+        if (p.shotIntervalTimer <= 0) {
+          firePistolShot(p, target, true, false);
+          p.shotsRemaining = 0;
+          p.shotIntervalTimer = 0;
+          // Crisp recoil kickback on heavy cannon discharge!
+          p.vx = -Math.sin(p.yaw) * 4.5;
+          p.vz = -Math.cos(p.yaw) * 4.5;
+        }
+      } else {
+        const damp = Math.max(0, 1 - 14 * dt);
+        p.vx *= damp;
+        p.vz *= damp;
+      }
+
+      if (p.skillTimer <= 0) {
+        p.skillPhase = 'none';
+        p.skillType = 'none';
+        p.skillHitKind = 'none';
+        p.shotsRemaining = 0;
+        p.shotIntervalTimer = 0;
+        p.enhancedUsedMelee = false;
+      }
     }
 
     // Resolve XZ against 7-zone walkable map & clamp Y >= groundY
@@ -731,7 +1009,7 @@ export function stepPlayer3D(
     }
   }
 
-  // Trigger directional dash (Mouse Right Click / L) — STRICTLY resets combo chain
+  // Trigger directional dash (Mouse Right Click / L) — STRICTLY resets combo chain & cancels pistol burst!
   if (input.dashPressed && p.dashCooldown <= 0) {
     const dirX = hasMoveInput ? inX : Math.sin(p.yaw);
     const dirZ = hasMoveInput ? inZ : Math.cos(p.yaw);
@@ -745,10 +1023,22 @@ export function stepPlayer3D(
     p.comboStep = 0;
     p.comboResetTimer = 0;
     p.attackBufferTimer = 0;
+    p.shotsRemaining = 0;
+    p.shotIntervalTimer = 0;
     p.invulnTimer = Math.max(p.invulnTimer, 0.22);
     p.yaw = Math.atan2(dirX, dirZ);
     p.vx = dirX * DASH_SPEED;
     p.vz = dirZ * DASH_SPEED;
+  }
+
+  // Advance active Normal 4-shot Dual-Pistol burst (Char 2 RED; movement locked while firing!)
+  if (p.activeChar === 2 && p.shotsRemaining > 0 && p.dashTimer <= 0) {
+    p.shotIntervalTimer -= dt;
+    if (p.shotIntervalTimer <= 0) {
+      firePistolShot(p, target, false, p.attackIsCounter);
+      p.shotsRemaining -= 1;
+      p.shotIntervalTimer = p.shotsRemaining > 0 ? RED_NORMAL_SHOT_INTERVAL : 0;
+    }
   }
 
   // Sprint/Run state without attacking STRICTLY resets combo chain
@@ -757,81 +1047,105 @@ export function stepPlayer3D(
     p.comboResetTimer = 0;
   }
 
-  // Trigger Combo Attack (Char 0: 4-hit Sword / Char 1: 3-hit Hammer; blocked during first 0.11s of dash)
+  // Trigger Normal Attack (0: 4-hit Sword / 1: 3-hit Hammer / 2: Rooted 4-shot Dual-Pistol Burst)
   if (
     p.attackBufferTimer > 0 &&
     p.attackCooldown <= 0 &&
+    p.shotsRemaining <= 0 &&
     p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK
   ) {
     p.attackBufferTimer = 0;
     p.isSprinting = false;
     p.swapEntryTimer = 0;
 
-    const isPurple = p.activeChar === 1;
-    const maxCombo = isPurple ? 3 : 4;
-    let lungeSpeed = ATTACK_LUNGE_SPEED;
-
-    if (p.dodgeCounterTimer > 0) {
-      p.dodgeCounterTimer = 0;
-      p.attackIsCounter = true;
-      p.comboStep = 1;
-      p.attackDuration = isPurple ? 0.26 : ATTACK_DURATION;
-      p.attackTimer = p.attackDuration;
-      p.attackCooldown = isPurple ? 0.28 : ATTACK_COOLDOWN;
-      p.comboResetTimer = isPurple ? PURPLE_COMBO_RESET_WINDOWS[0] : BLUE_COMBO_RESET_WINDOWS[0];
-      lungeSpeed = isPurple ? 11.5 : 10.5;
+    if (p.activeChar === 2) {
+      // CHAR 2 (RED): Stationary 4-shot rapid burst (locks movement completely while firing!)
+      const isCounter = p.dodgeCounterTimer > 0;
+      if (isCounter) p.dodgeCounterTimer = 0;
+      p.attackIsCounter = isCounter;
+      p.comboStep = 0;
+      p.comboResetTimer = 0;
+      p.hasAttackTarget = false;
+      p.attackTimer = 0;
+      p.attackCooldown = RED_NORMAL_ATTACK_COOLDOWN;
+      p.vx = 0;
+      p.vz = 0;
+      firePistolShot(p, target, false, isCounter);
+      p.shotsRemaining = RED_NORMAL_BURST_SHOTS - 1;
+      p.shotIntervalTimer = RED_NORMAL_SHOT_INTERVAL;
     } else {
-      p.attackIsCounter = false;
-      const nextStep =
-        p.comboStep >= maxCombo || p.comboResetTimer <= 0 ? 1 : p.comboStep + 1;
-      const idx = nextStep - 1;
-      p.comboStep = nextStep;
-      if (isPurple) {
-        p.attackDuration = PURPLE_COMBO_DURATIONS[idx];
-        p.attackTimer = PURPLE_COMBO_DURATIONS[idx];
-        p.attackCooldown = PURPLE_COMBO_COOLDOWNS[idx];
-        p.comboResetTimer = PURPLE_COMBO_RESET_WINDOWS[idx];
-        lungeSpeed = PURPLE_COMBO_LUNGE_SPEEDS[idx];
+      const isPurple = p.activeChar === 1;
+      const maxCombo = isPurple ? 3 : 4;
+      let lungeSpeed = ATTACK_LUNGE_SPEED;
+
+      if (p.dodgeCounterTimer > 0) {
+        p.dodgeCounterTimer = 0;
+        p.attackIsCounter = true;
+        p.comboStep = 1;
+        p.attackDuration = isPurple ? 0.26 : ATTACK_DURATION;
+        p.attackTimer = p.attackDuration;
+        p.attackCooldown = isPurple ? 0.28 : ATTACK_COOLDOWN;
+        p.comboResetTimer = isPurple ? PURPLE_COMBO_RESET_WINDOWS[0] : BLUE_COMBO_RESET_WINDOWS[0];
+        lungeSpeed = isPurple ? 11.5 : 10.5;
       } else {
-        p.attackDuration = BLUE_COMBO_DURATIONS[idx];
-        p.attackTimer = BLUE_COMBO_DURATIONS[idx];
-        p.attackCooldown = BLUE_COMBO_COOLDOWNS[idx];
-        p.comboResetTimer = BLUE_COMBO_RESET_WINDOWS[idx];
-        lungeSpeed = BLUE_COMBO_LUNGE_SPEEDS[idx];
-      }
-    }
-
-    p.attackSeq += 1;
-    p.slashOriginX = p.x;
-    p.slashOriginZ = p.z;
-
-    if (target && target.active) {
-      const dx = target.x - p.x;
-      const dz = target.z - p.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 1e-4) {
-        p.yaw = Math.atan2(dx, dz);
-      }
-
-      const isFinisher = p.comboStep === maxCombo;
-      const dashSlashRange = p.attackIsCounter ? 6.8 : isFinisher ? 6.2 : 5.5;
-      if (dist <= dashSlashRange) {
-        p.hasAttackTarget = true;
-        p.attackTargetX = target.x;
-        p.attackTargetZ = target.z;
-        if (p.dashTimer > 0) {
-          p.dashTimer = 0;
-        }
-        if (dist > 1.55) {
-          const closingSpeed = Math.min(22, Math.max(9.5, (dist - 1.35) / 0.13));
-          p.vx = (dx / dist) * closingSpeed;
-          p.vz = (dz / dist) * closingSpeed;
+        p.attackIsCounter = false;
+        const nextStep =
+          p.comboStep >= maxCombo || p.comboResetTimer <= 0 ? 1 : p.comboStep + 1;
+        const idx = nextStep - 1;
+        p.comboStep = nextStep;
+        if (isPurple) {
+          p.attackDuration = PURPLE_COMBO_DURATIONS[idx];
+          p.attackTimer = PURPLE_COMBO_DURATIONS[idx];
+          p.attackCooldown = PURPLE_COMBO_COOLDOWNS[idx];
+          p.comboResetTimer = PURPLE_COMBO_RESET_WINDOWS[idx];
+          lungeSpeed = PURPLE_COMBO_LUNGE_SPEEDS[idx];
         } else {
-          const fx = Math.sin(p.yaw);
-          const fz = Math.cos(p.yaw);
-          const closeStep = isFinisher ? 4.2 : 3.0;
-          p.vx = fx * closeStep;
-          p.vz = fz * closeStep;
+          p.attackDuration = BLUE_COMBO_DURATIONS[idx];
+          p.attackTimer = BLUE_COMBO_DURATIONS[idx];
+          p.attackCooldown = BLUE_COMBO_COOLDOWNS[idx];
+          p.comboResetTimer = BLUE_COMBO_RESET_WINDOWS[idx];
+          lungeSpeed = BLUE_COMBO_LUNGE_SPEEDS[idx];
+        }
+      }
+
+      p.attackSeq += 1;
+      p.slashOriginX = p.x;
+      p.slashOriginZ = p.z;
+
+      if (target && target.active) {
+        const dx = target.x - p.x;
+        const dz = target.z - p.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 1e-4) {
+          p.yaw = Math.atan2(dx, dz);
+        }
+
+        const isFinisher = p.comboStep === maxCombo;
+        const dashSlashRange = p.attackIsCounter ? 6.8 : isFinisher ? 6.2 : 5.5;
+        if (dist <= dashSlashRange) {
+          p.hasAttackTarget = true;
+          p.attackTargetX = target.x;
+          p.attackTargetZ = target.z;
+          if (p.dashTimer > 0) {
+            p.dashTimer = 0;
+          }
+          if (dist > 1.55) {
+            const closingSpeed = Math.min(22, Math.max(9.5, (dist - 1.35) / 0.13));
+            p.vx = (dx / dist) * closingSpeed;
+            p.vz = (dz / dist) * closingSpeed;
+          } else {
+            const fx = Math.sin(p.yaw);
+            const fz = Math.cos(p.yaw);
+            const closeStep = isFinisher ? 4.2 : 3.0;
+            p.vx = fx * closeStep;
+            p.vz = fz * closeStep;
+          }
+        } else {
+          p.hasAttackTarget = false;
+          if (p.dashTimer <= 0) {
+            p.vx = Math.sin(p.yaw) * lungeSpeed;
+            p.vz = Math.cos(p.yaw) * lungeSpeed;
+          }
         }
       } else {
         p.hasAttackTarget = false;
@@ -840,15 +1154,9 @@ export function stepPlayer3D(
           p.vz = Math.cos(p.yaw) * lungeSpeed;
         }
       }
-    } else {
-      p.hasAttackTarget = false;
-      if (p.dashTimer <= 0) {
-        p.vx = Math.sin(p.yaw) * lungeSpeed;
-        p.vz = Math.cos(p.yaw) * lungeSpeed;
-      }
-    }
 
-    p.slashYaw = p.yaw;
+      p.slashYaw = p.yaw;
+    }
   }
 
   // Update horizontal velocity & facing yaw
@@ -900,6 +1208,11 @@ export function stepPlayer3D(
         p.vz *= 0.42;
       }
     }
+  } else if (p.activeChar === 2 && (p.shotsRemaining > 0 || p.muzzleFlashTimer > 0)) {
+    // Char 2 (RED): Movement strictly locked while firing Dual-Pistol burst!
+    p.vx = 0;
+    p.vz = 0;
+    p.isSprinting = false;
   } else if (p.attackTimer > 0 && p.hasAttackTarget) {
     const distToTarget = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
     if (distToTarget <= 1.5) {
@@ -1022,6 +1335,9 @@ export function isPlayer3DSettled(p: Player3DState): boolean {
     p.skillCooldown <= 0 &&
     p.charSkillCooldowns[0] <= 0 &&
     p.charSkillCooldowns[1] <= 0 &&
+    p.charSkillCooldowns[2] <= 0 &&
+    p.shotsRemaining <= 0 &&
+    p.muzzleFlashTimer <= 0 &&
     p.swapCooldown <= 0 &&
     p.swapFlashTimer <= 0 &&
     p.swapGhostTimer <= 0 &&
@@ -1249,6 +1565,78 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   hammerFaceBack.position.set(0, 1.42, -0.47);
   hammerGroup.add(hammerFaceBack);
 
+  // --- 1c-iii. Pre-allocated 3D Neon Dual Pistols (Character 2: RED — lightweight Lambert/Basic!) ---
+  const pistolsGroup = new THREE.Group();
+  pistolsGroup.visible = false;
+  cubeMesh.add(pistolsGroup);
+
+  const pistolRailMat = new THREE.MeshBasicMaterial({ color: 0xff2e55 });
+  const pistolTipMat = new THREE.MeshBasicMaterial({ color: 0xffe4ea });
+  const muzzleFlashMat = new THREE.MeshBasicMaterial({
+    color: 0xff3d66,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const muzzleCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.98,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const pistolGripGeo = new THREE.BoxGeometry(0.11, 0.28, 0.14);
+  const pistolSlideGeo = new THREE.BoxGeometry(0.12, 0.13, 0.56);
+  const pistolRailGeo = new THREE.BoxGeometry(0.14, 0.055, 0.52);
+  const pistolTipGeo = new THREE.BoxGeometry(0.08, 0.08, 0.12);
+  const muzzleOuterGeo = new THREE.OctahedronGeometry(0.22, 0);
+  muzzleOuterGeo.scale(1.0, 1.0, 2.3);
+  const muzzleCoreGeo = new THREE.OctahedronGeometry(0.12, 0);
+  muzzleCoreGeo.scale(1.0, 1.0, 1.9);
+
+  function buildPistolMesh(): { group: THREE.Group; muzzle: THREE.Group } {
+    const pg = new THREE.Group();
+    const grip = new THREE.Mesh(pistolGripGeo, weaponDarkMat);
+    grip.position.set(0, -0.14, -0.12);
+    grip.rotation.x = 0.26;
+    pg.add(grip);
+
+    const slide = new THREE.Mesh(pistolSlideGeo, weaponDarkMat);
+    slide.position.set(0, 0.02, 0.12);
+    pg.add(slide);
+
+    const rail = new THREE.Mesh(pistolRailGeo, pistolRailMat);
+    rail.position.set(0, 0.095, 0.14);
+    pg.add(rail);
+
+    const tip = new THREE.Mesh(pistolTipGeo, pistolTipMat);
+    tip.position.set(0, 0.03, 0.42);
+    pg.add(tip);
+
+    const muzzle = new THREE.Group();
+    muzzle.position.set(0, 0.03, 0.58);
+    muzzle.visible = false;
+    muzzle.add(new THREE.Mesh(muzzleOuterGeo, muzzleFlashMat));
+    muzzle.add(new THREE.Mesh(muzzleCoreGeo, muzzleCoreMat));
+    pg.add(muzzle);
+
+    return { group: pg, muzzle };
+  }
+
+  const leftPistol = buildPistolMesh();
+  const leftPistolGroup = leftPistol.group;
+  const leftMuzzleFlash = leftPistol.muzzle;
+  leftPistolGroup.position.set(cubeSize * 0.64, 0.04, cubeSize * 0.22);
+  pistolsGroup.add(leftPistolGroup);
+
+  const rightPistol = buildPistolMesh();
+  const rightPistolGroup = rightPistol.group;
+  const rightMuzzleFlash = rightPistol.muzzle;
+  rightPistolGroup.position.set(-cubeSize * 0.64, 0.04, cubeSize * 0.22);
+  pistolsGroup.add(rightPistolGroup);
+
   // --- 1d. Pre-allocated Swap Ghost Mesh (fading outgoing character afterimage!) ---
   const swapGhostMat = new THREE.MeshBasicMaterial({
     color: 0x22f3ff,
@@ -1432,6 +1820,12 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   const purpleAuraColor = new THREE.Color(0xa855f7);
   const purpleGlowColor = new THREE.Color(0xa855f7);
 
+  const redBodyColor = new THREE.Color(0x360812);
+  const redEmissiveColor = new THREE.Color(0xdc2626);
+  const redEdgeColor = new THREE.Color(0xff6b81);
+  const redAuraColor = new THREE.Color(0xef4444);
+  const redGlowColor = new THREE.Color(0xef4444);
+
   const hitEmissiveColor = new THREE.Color(0xff3d66);
   const hitEdgeColor = new THREE.Color(0xffd6df);
   const whiteColor = new THREE.Color(0xffffff);
@@ -1447,6 +1841,9 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   const purpleCoreArcColor = new THREE.Color(0xf3e8ff);
   const purpleHaloArcColor = new THREE.Color(0xc026d3);
   const purpleMainTint = new THREE.Color(0xc084fc);
+  const redCoreArcColor = new THREE.Color(0xffe4ea);
+  const redHaloArcColor = new THREE.Color(0xff2e55);
+  const redMainTint = new THREE.Color(0xff5277);
 
   function updateVisuals(p: Player3DState, alpha: number): void {
     const ix = p.prevX + (p.x - p.prevX) * alpha;
@@ -1454,17 +1851,19 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     const iz = p.prevZ + (p.z - p.prevZ) * alpha;
     const iYaw = p.prevYaw + wrapAngle(p.yaw - p.prevYaw) * alpha;
     const isPurple = p.activeChar === 1;
-    const charScale = isPurple ? 1.1 : 1.0;
+    const isRed = p.activeChar === 2;
+    const charScale = isPurple ? 1.1 : isRed ? 0.98 : 1.0;
 
-    // Show attached 3D weapon matching active character
-    swordGroup.visible = !isPurple;
+    // Show attached 3D weapon matching active character (0=Sword, 1=Great Hammer, 2=Dual Pistols)
+    swordGroup.visible = p.activeChar === 0;
     hammerGroup.visible = isPurple;
+    pistolsGroup.visible = isRed;
 
-    // Update outgoing swap ghost afterimage
+    // Update outgoing swap ghost afterimage (supports all 3 characters!)
     if (p.swapGhostTimer > 0) {
       const gt = 1 - p.swapGhostTimer / SWAP_GHOST_DURATION;
-      const ghostIsPurple = p.swapGhostChar === 1;
-      const ghostScale = (ghostIsPurple ? 1.1 : 1.0) * (1 - gt * 0.14);
+      const ghostScale =
+        (p.swapGhostChar === 1 ? 1.1 : p.swapGhostChar === 2 ? 0.98 : 1.0) * (1 - gt * 0.14);
       swapGhostMesh.visible = true;
       swapGhostMesh.position.set(
         p.swapGhostX,
@@ -1473,9 +1872,21 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       );
       swapGhostMesh.rotation.set(0, p.swapGhostYaw, 0);
       swapGhostMesh.scale.setScalar(ghostScale);
-      swapGhostMat.color.copy(ghostIsPurple ? purpleAuraColor : blueGlowColor);
+      swapGhostMat.color.copy(
+        p.swapGhostChar === 1
+          ? purpleAuraColor
+          : p.swapGhostChar === 2
+            ? redAuraColor
+            : blueGlowColor,
+      );
       swapGhostMat.opacity = (1 - gt) * 0.45;
-      swapGhostEdgeMat.color.copy(ghostIsPurple ? purpleEdgeColor : blueEdgeColor);
+      swapGhostEdgeMat.color.copy(
+        p.swapGhostChar === 1
+          ? purpleEdgeColor
+          : p.swapGhostChar === 2
+            ? redEdgeColor
+            : blueEdgeColor,
+      );
       swapGhostEdgeMat.opacity = (1 - gt) * 0.72;
     } else {
       swapGhostMesh.visible = false;
@@ -1489,11 +1900,17 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     const heightScale = Math.max(0.45, 1 - heightAboveFloor * 0.14) * charScale;
     glowDisc.scale.setScalar(heightScale);
     glowDiscMat.opacity = Math.max(0.2, 0.82 - heightAboveFloor * 0.18);
-    glowDiscMat.color.copy(isPurple ? purpleGlowColor : blueGlowColor);
-    auraMat.color.copy(isPurple ? purpleAuraColor : blueAuraColor);
+    glowDiscMat.color.copy(
+      isPurple ? purpleGlowColor : isRed ? redGlowColor : blueGlowColor,
+    );
+    auraMat.color.copy(
+      isPurple ? purpleAuraColor : isRed ? redAuraColor : blueAuraColor,
+    );
 
-    // Character theme colors + hit flash / tag-in swap flash
-    cubeMat.color.copy(isPurple ? purpleBodyColor : blueBodyColor);
+    // Character theme colors + hit flash / parry clash / tag-in swap flash
+    cubeMat.color.copy(
+      isPurple ? purpleBodyColor : isRed ? redBodyColor : blueBodyColor,
+    );
     if (p.hitFlashTimer > 0) {
       const flashT = Math.min(1, p.hitFlashTimer / 0.2);
       cubeMat.emissive.copy(hitEmissiveColor);
@@ -1506,13 +1923,25 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       edgesMat.color.copy(whiteColor);
     } else if (p.swapFlashTimer > 0) {
       const swT = Math.min(1, p.swapFlashTimer / SWAP_FLASH_DURATION);
-      cubeMat.emissive.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
+      cubeMat.emissive.copy(
+        isPurple ? purpleEdgeColor : isRed ? redEdgeColor : blueEdgeColor,
+      );
       cubeMat.emissiveIntensity = 1.1 + 1.5 * swT;
       edgesMat.color.copy(whiteColor);
+    } else if (isRed && p.skillPhase === 'gun_heavy_shot' && p.shotsRemaining > 0) {
+      // Heavy Rail-Bullet charge glow!
+      cubeMat.emissive.copy(redEdgeColor);
+      cubeMat.emissiveIntensity = 1.95;
+      edgesMat.color.copy(whiteColor);
     } else {
-      cubeMat.emissive.copy(isPurple ? purpleEmissiveColor : blueEmissiveColor);
-      cubeMat.emissiveIntensity = p.skillPhase !== 'none' ? 1.35 : isPurple ? 0.95 : 0.9;
-      edgesMat.color.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
+      cubeMat.emissive.copy(
+        isPurple ? purpleEmissiveColor : isRed ? redEmissiveColor : blueEmissiveColor,
+      );
+      cubeMat.emissiveIntensity =
+        p.skillPhase !== 'none' ? 1.35 : isPurple ? 0.95 : isRed ? 1.0 : 0.9;
+      edgesMat.color.copy(
+        isPurple ? purpleEdgeColor : isRed ? redEdgeColor : blueEdgeColor,
+      );
     }
 
     // Kinetic stretch & ring pulse
@@ -1535,7 +1964,9 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       auraMat.opacity = 0.14 + 0.24 * stretch;
 
       dashRing.visible = true;
-      dashRingMat.color.copy(isPurple ? purpleEdgeColor : blueGlowColor);
+      dashRingMat.color.copy(
+        isPurple ? purpleEdgeColor : isRed ? redEdgeColor : blueGlowColor,
+      );
       const ringScale = 0.85 + dashProgress * 1.65;
       dashRing.scale.set(ringScale, ringScale, 1);
       dashRing.position.set(
@@ -1569,7 +2000,9 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       auraMat.opacity = 0.18 + (1 - swProg) * 0.36;
 
       dashRing.visible = true;
-      dashRingMat.color.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
+      dashRingMat.color.copy(
+        isPurple ? purpleEdgeColor : isRed ? redEdgeColor : blueEdgeColor,
+      );
       const ringScale = 0.9 + swProg * 2.6;
       dashRing.scale.set(ringScale, ringScale, 1);
       dashRing.position.set(ix, p.groundY + 0.035, iz);
@@ -1626,7 +2059,50 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     hammerGroup.position.set(cubeSize * 0.76, 0.08, cubeSize * 0.06);
     hammerGroup.rotation.set(-0.35, -0.1, -0.26);
 
-    // Reusable 3D neon crescent slash & attached 3D Sword / Great Hammer swing animations
+    // Dual Pistols pose, recoil kickback, charge convergence & alternating muzzle flashes
+    let leftKick = 0;
+    let rightKick = 0;
+    let leftFlashOn = false;
+    let rightFlashOn = false;
+    if (isRed && p.muzzleFlashTimer > 0) {
+      const mNorm = Math.min(1, p.muzzleFlashTimer / (p.shotIsHeavy ? 0.14 : 0.062));
+      const fScale = p.shotIsHeavy ? 1.35 + mNorm * 1.45 : 0.65 + mNorm * 0.75;
+      muzzleFlashMat.opacity = 0.95 * mNorm;
+      muzzleCoreMat.opacity = 0.98 * mNorm;
+      if (p.shotIsHeavy) {
+        leftKick = 0.24 * mNorm;
+        rightKick = 0.24 * mNorm;
+        leftFlashOn = true;
+        rightFlashOn = true;
+      } else if (p.shotFromLeft) {
+        leftKick = 0.16 * mNorm;
+        leftFlashOn = true;
+      } else {
+        rightKick = 0.16 * mNorm;
+        rightFlashOn = true;
+      }
+      leftMuzzleFlash.scale.setScalar(fScale);
+      rightMuzzleFlash.scale.setScalar(fScale);
+    }
+    leftMuzzleFlash.visible = leftFlashOn;
+    rightMuzzleFlash.visible = rightFlashOn;
+
+    const heavyConverge =
+      isRed && p.skillPhase === 'gun_heavy_shot' ? 0.28 : 0;
+    leftPistolGroup.position.set(
+      cubeSize * (0.64 - heavyConverge),
+      0.04,
+      cubeSize * 0.22 - leftKick,
+    );
+    leftPistolGroup.rotation.set(-leftKick * 1.35, -heavyConverge * 0.45, 0);
+    rightPistolGroup.position.set(
+      -cubeSize * (0.64 - heavyConverge),
+      0.04,
+      cubeSize * 0.22 - rightKick,
+    );
+    rightPistolGroup.rotation.set(-rightKick * 1.35, heavyConverge * 0.45, 0);
+
+    // Reusable 3D neon crescent slash & attached 3D Sword / Great Hammer / Dual-Pistol Melee animations
     if (p.attackTimer > 0 && p.attackDuration > 0) {
       const t = Math.min(1, Math.max(0, 1 - p.attackTimer / p.attackDuration));
       const inv = 1 - t;
@@ -1645,7 +2121,28 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       let isOverheadSlam = false;
       let isUppercut = false;
 
-      if (isPurple) {
+      if (isRed) {
+        // RED Dual-Pistol Whip (Close Enhanced E `gun_melee` OR Assist Parry Clash!)
+        swingSign = p.attackIsCounter ? 1 : -1;
+        sweepStart = -0.96;
+        sweepSpan = 1.92;
+        tiltX = 0.1;
+        tiltZ = 0.2;
+        stepScale = p.attackIsCounter ? 1.28 : 1.18;
+        twistAmp = 0.42;
+        leftPistolGroup.position.set(
+          cubeSize * (0.62 - easeOut * 0.95),
+          0.12,
+          cubeSize * (0.25 + Math.sin(t * Math.PI) * 0.55),
+        );
+        leftPistolGroup.rotation.set(0.35, -0.9 + easeOut * 2.1, -0.4);
+        rightPistolGroup.position.set(
+          cubeSize * (-0.62 + easeOut * 0.95),
+          0.12,
+          cubeSize * (0.25 + Math.sin(t * Math.PI) * 0.55),
+        );
+        rightPistolGroup.rotation.set(0.35, 0.9 - easeOut * 2.1, 0.4);
+      } else if (isPurple) {
         if (isSkillSlash && (p.skillPhase === 'launch' || p.skillPhase === 'upper1' || p.skillPhase === 'upper2' || p.skillPhase === 'upper3')) {
           // Grounded upward uppercut hammer swing!
           isUppercut = true;
@@ -1862,11 +2359,16 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
                 ? 0.48
                 : 0.38) * fade;
 
-      mainArcMat.color.copy(isPurple ? purpleMainTint : whiteColor);
+      mainArcMat.color.copy(
+        isPurple ? purpleMainTint : isRed ? redMainTint : whiteColor,
+      );
 
       if (p.attackIsCounter) {
         coreArcMat.color.copy(counterCoreArcColor);
         haloArcMat.color.copy(counterHaloArcColor);
+      } else if (isRed) {
+        coreArcMat.color.copy(redCoreArcColor);
+        haloArcMat.color.copy(redHaloArcColor);
       } else if (isPurple) {
         coreArcMat.color.copy(isOverheadSlam || isSkillSlash ? finisherCoreArcColor : purpleCoreArcColor);
         haloArcMat.color.copy(purpleHaloArcColor);
@@ -1927,6 +2429,16 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     hammerHeadGeo.dispose();
     hammerBandGeo.dispose();
     hammerFaceGeo.dispose();
+    pistolRailMat.dispose();
+    pistolTipMat.dispose();
+    muzzleFlashMat.dispose();
+    muzzleCoreMat.dispose();
+    pistolGripGeo.dispose();
+    pistolSlideGeo.dispose();
+    pistolRailGeo.dispose();
+    pistolTipGeo.dispose();
+    muzzleOuterGeo.dispose();
+    muzzleCoreGeo.dispose();
     swapGhostMat.dispose();
     swapGhostEdgeMat.dispose();
     glowDiscGeo.dispose();
