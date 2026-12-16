@@ -14401,6 +14401,43 @@
       return new _CylinderGeometry(data.radiusTop, data.radiusBottom, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
     }
   };
+  var ConeGeometry = class _ConeGeometry extends CylinderGeometry {
+    /**
+     * Constructs a new cone geometry.
+     *
+     * @param {number} [radius=1] - Radius of the cone base.
+     * @param {number} [height=1] - Height of the cone.
+     * @param {number} [radialSegments=32] - Number of segmented faces around the circumference of the cone.
+     * @param {number} [heightSegments=1] - Number of rows of faces along the height of the cone.
+     * @param {boolean} [openEnded=false] - Whether the base of the cone is open or capped.
+     * @param {number} [thetaStart=0] - Start angle for first segment, in radians.
+     * @param {number} [thetaLength=Math.PI*2] - The central angle, often called theta, of the circular sector, in radians.
+     * The default value results in a complete cone.
+     */
+    constructor(radius = 1, height = 1, radialSegments = 32, heightSegments = 1, openEnded = false, thetaStart = 0, thetaLength = Math.PI * 2) {
+      super(0, radius, height, radialSegments, heightSegments, openEnded, thetaStart, thetaLength);
+      this.type = "ConeGeometry";
+      this.parameters = {
+        radius,
+        height,
+        radialSegments,
+        heightSegments,
+        openEnded,
+        thetaStart,
+        thetaLength
+      };
+    }
+    /**
+     * Factory method for creating an instance of this class from the given
+     * JSON object.
+     *
+     * @param {Object} data - A JSON object representing the serialized geometry.
+     * @return {ConeGeometry} A new instance.
+     */
+    static fromJSON(data) {
+      return new _ConeGeometry(data.radius, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
+    }
+  };
   var PolyhedronGeometry = class _PolyhedronGeometry extends BufferGeometry {
     /**
      * Constructs a new polyhedron geometry.
@@ -15224,91 +15261,6 @@
       super(parameters);
       this.isRawShaderMaterial = true;
       this.type = "RawShaderMaterial";
-    }
-  };
-  var MeshStandardMaterial = class extends Material {
-    /**
-     * Constructs a new mesh standard material.
-     *
-     * @param {Object} [parameters] - An object with one or more properties
-     * defining the material's appearance. Any property of the material
-     * (including any property from inherited materials) can be passed
-     * in here. Color values can be passed any type of value accepted
-     * by {@link Color#set}.
-     */
-    constructor(parameters) {
-      super();
-      this.isMeshStandardMaterial = true;
-      this.type = "MeshStandardMaterial";
-      this.defines = { "STANDARD": "" };
-      this.color = new Color(16777215);
-      this.roughness = 1;
-      this.metalness = 0;
-      this.map = null;
-      this.lightMap = null;
-      this.lightMapIntensity = 1;
-      this.aoMap = null;
-      this.aoMapIntensity = 1;
-      this.emissive = new Color(0);
-      this.emissiveIntensity = 1;
-      this.emissiveMap = null;
-      this.bumpMap = null;
-      this.bumpScale = 1;
-      this.normalMap = null;
-      this.normalMapType = TangentSpaceNormalMap;
-      this.normalScale = new Vector2(1, 1);
-      this.displacementMap = null;
-      this.displacementScale = 1;
-      this.displacementBias = 0;
-      this.roughnessMap = null;
-      this.metalnessMap = null;
-      this.alphaMap = null;
-      this.envMap = null;
-      this.envMapRotation = new Euler();
-      this.envMapIntensity = 1;
-      this.wireframe = false;
-      this.wireframeLinewidth = 1;
-      this.wireframeLinecap = "round";
-      this.wireframeLinejoin = "round";
-      this.flatShading = false;
-      this.fog = true;
-      this.setValues(parameters);
-    }
-    copy(source) {
-      super.copy(source);
-      this.defines = { "STANDARD": "" };
-      this.color.copy(source.color);
-      this.roughness = source.roughness;
-      this.metalness = source.metalness;
-      this.map = source.map;
-      this.lightMap = source.lightMap;
-      this.lightMapIntensity = source.lightMapIntensity;
-      this.aoMap = source.aoMap;
-      this.aoMapIntensity = source.aoMapIntensity;
-      this.emissive.copy(source.emissive);
-      this.emissiveMap = source.emissiveMap;
-      this.emissiveIntensity = source.emissiveIntensity;
-      this.bumpMap = source.bumpMap;
-      this.bumpScale = source.bumpScale;
-      this.normalMap = source.normalMap;
-      this.normalMapType = source.normalMapType;
-      this.normalScale.copy(source.normalScale);
-      this.displacementMap = source.displacementMap;
-      this.displacementScale = source.displacementScale;
-      this.displacementBias = source.displacementBias;
-      this.roughnessMap = source.roughnessMap;
-      this.metalnessMap = source.metalnessMap;
-      this.alphaMap = source.alphaMap;
-      this.envMap = source.envMap;
-      this.envMapRotation.copy(source.envMapRotation);
-      this.envMapIntensity = source.envMapIntensity;
-      this.wireframe = source.wireframe;
-      this.wireframeLinewidth = source.wireframeLinewidth;
-      this.wireframeLinecap = source.wireframeLinecap;
-      this.wireframeLinejoin = source.wireframeLinejoin;
-      this.flatShading = source.flatShading;
-      this.fog = source.fog;
-      return this;
     }
   };
   var MeshLambertMaterial = class extends Material {
@@ -30358,163 +30310,212 @@ void main() {
   var enemyMapOut = {
     x: 0,
     z: 0,
-    floorY: 2.7,
+    floorY: 0,
     groupId: 1,
     clampedX: false,
     clampedZ: false
   };
-  var ENEMY_INIT_X = -31.5;
-  var ENEMY_INIT_Y = 3;
-  var ENEMY_INIT_Z = -8;
-  var enemyGroundY = ENEMY_INIT_Y;
-  var consecutiveStaggers = 0;
-  var poiseAttackTimer = 2.6;
-  var armoredWindupActive = false;
-  var lastProcessedSwapSeq = 0;
   var ENEMY_CUBE_SIZE = 1.15;
-  var ENEMY_MAX_HP = 120;
-  var COMBO_DAMAGE = [12, 14, 18, 28];
+  var BLUE_COMBO_DAMAGE = [12, 14, 18, 28];
+  var PURPLE_COMBO_DAMAGE = [16, 18, 32];
   var PLAYER_SLASH_KNOCKBACK = 10.5;
-  var PLAYER_SLASH_REACH = 2.65;
+  var PLAYER_SLASH_REACH = 2.75;
   var ENEMY_CHASE_SPEED = 4.6;
   var ENEMY_COMMIT_SPEED = 5.5;
   var ENEMY_STRAFE_SPEED = 2.65;
   var ENEMY_BACKSTEP_SPEED = 2.9;
   var ENEMY_CHASE_ACCEL = 22;
   var ENEMY_TURN_SPEED = 8.2;
-  var ENEMY_ATTACK_TRIGGER_DIST = 3.3;
+  var ENEMY_ATTACK_TRIGGER_DIST = 3.35;
   var ENEMY_IDEAL_RANGE = 3.9;
   var ENEMY_TOO_CLOSE_DIST = 2.15;
   var ENEMY_FAR_DIST = 6.2;
+  var ENEMY_ACTIVE_DIST = 38;
   var WINDUP_DURATION = 0.72;
   var TELEGRAPH_WINDOW = 0.4;
   var ATTACK_DURATION = 0.22;
   var ATTACK_LUNGE_SPEED = 15;
-  var ATTACK_HIT_DIST = 2.2;
+  var ATTACK_HIT_DIST = 2.25;
   var RECOVER_DURATION = 0.65;
   var ATTACK_COOLDOWN = 0.95;
   var STAGGER_DURATION = 0.34;
   var ARMORED_MICRO_DELAY = 0.065;
   var DYING_DURATION = 0.54;
-  var RESPAWN_DURATION = 1.35;
+  var DEAD_BURST_DURATION = 1.25;
   var DATA_SHARD_COUNT = 28;
   var IMPACT_SPARK_COUNT = 18;
   var PERFECT_DODGE_RANGE = 3.15;
+  var ASSIST_PARRY_RANGE = 4.2;
   var PERFECT_DODGE_MIN_TELEGRAPH = 0.65;
   var PERFECT_DODGE_ATTACK_WINDOW = ATTACK_DURATION * 0.45;
   var PERFECT_DODGE_FRESH_DASH_MIN = 0.085;
   var PULSE_DURATION = 0.45;
   var CRYSTAL_SHARDS = [
     { px: 0.46, py: 0.42, pz: 0.36, rx: 0.42, ry: 0.3, rz: -0.58, sx: 0.16, sy: 0.56, sz: 0.16, hueOffset: 0 },
-    { px: -0.44, py: 0.48, pz: -0.28, rx: -0.35, ry: 0.5, rz: 0.52, sx: 0.18, sy: 0.64, sz: 0.15, hueOffset: 0.08 },
-    { px: 0.12, py: 0.55, pz: -0.42, rx: -0.55, ry: 0.15, rz: -0.18, sx: 0.17, sy: 0.62, sz: 0.17, hueOffset: 0.17 },
-    { px: -0.24, py: 0.54, pz: 0.38, rx: 0.48, ry: -0.2, rz: 0.28, sx: 0.14, sy: 0.48, sz: 0.15, hueOffset: 0.25 },
-    { px: 0.54, py: 0.08, pz: -0.22, rx: -0.18, ry: 0.4, rz: -1.22, sx: 0.15, sy: 0.52, sz: 0.14, hueOffset: 0.33 },
-    { px: -0.54, py: 0.14, pz: 0.18, rx: 0.22, ry: -0.35, rz: 1.18, sx: 0.16, sy: 0.54, sz: 0.15, hueOffset: 0.42 },
-    { px: 0.32, py: -0.14, pz: 0.5, rx: 1.12, ry: 0.25, rz: -0.36, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.5 },
-    { px: -0.36, py: -0.12, pz: -0.48, rx: -1.16, ry: -0.2, rz: 0.4, sx: 0.15, sy: 0.48, sz: 0.15, hueOffset: 0.58 },
-    { px: 0.05, py: 0.58, pz: 0.04, rx: 0.16, ry: 0.72, rz: -0.14, sx: 0.2, sy: 0.68, sz: 0.18, hueOffset: 0.67 },
-    { px: -0.48, py: -0.16, pz: 0.38, rx: 0.78, ry: -0.5, rz: 0.88, sx: 0.13, sy: 0.42, sz: 0.13, hueOffset: 0.75 },
-    { px: 0.48, py: -0.18, pz: -0.38, rx: -0.76, ry: 0.48, rz: -0.92, sx: 0.14, sy: 0.45, sz: 0.14, hueOffset: 0.83 },
-    { px: -0.06, py: 0.18, pz: -0.54, rx: -1.24, ry: 0.12, rz: 0.1, sx: 0.16, sy: 0.5, sz: 0.15, hueOffset: 0.92 }
+    { px: -0.44, py: 0.48, pz: -0.28, rx: -0.35, ry: 0.5, rz: 0.52, sx: 0.18, sy: 0.64, sz: 0.15, hueOffset: 0.1 },
+    { px: 0.12, py: 0.55, pz: -0.42, rx: -0.55, ry: 0.15, rz: -0.18, sx: 0.17, sy: 0.62, sz: 0.17, hueOffset: 0.2 },
+    { px: -0.24, py: 0.54, pz: 0.38, rx: 0.48, ry: -0.2, rz: 0.28, sx: 0.14, sy: 0.48, sz: 0.15, hueOffset: 0.3 },
+    { px: 0.54, py: 0.08, pz: -0.22, rx: -0.18, ry: 0.4, rz: -1.22, sx: 0.15, sy: 0.52, sz: 0.14, hueOffset: 0.4 },
+    { px: -0.54, py: 0.14, pz: 0.18, rx: 0.22, ry: -0.35, rz: 1.18, sx: 0.16, sy: 0.54, sz: 0.15, hueOffset: 0.5 },
+    { px: 0.32, py: -0.14, pz: 0.5, rx: 1.12, ry: 0.25, rz: -0.36, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.6 },
+    { px: -0.36, py: -0.12, pz: -0.48, rx: -1.16, ry: -0.2, rz: 0.4, sx: 0.15, sy: 0.48, sz: 0.15, hueOffset: 0.7 },
+    { px: 0.05, py: 0.58, pz: 0.04, rx: 0.16, ry: 0.72, rz: -0.14, sx: 0.2, sy: 0.68, sz: 0.18, hueOffset: 0.8 },
+    { px: -0.06, py: 0.18, pz: -0.54, rx: -1.24, ry: 0.12, rz: 0.1, sx: 0.16, sy: 0.5, sz: 0.15, hueOffset: 0.9 }
+  ];
+  var HOLLOW_SPAWNS = [
+    // Zone 1 (1번 광장, Y=3.0): 2 enemies
+    { zoneId: 1, x: -34, z: -6, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 1, x: -25, z: 8, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    // Zone 2 (상단 U자 고가, Y=7.5): 3 enemies (left arm, top span, right arm)
+    { zoneId: 2, x: 4.5, z: -42, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 2, x: 34, z: -54, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 2, x: 63, z: -34, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    // Zone 3 (우상단 서브 방 A, Y=9.0): 2 enemies
+    { zoneId: 3, x: 96, z: -40, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 3, x: 108, z: -48, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    // Zone 4 (중앙 하단 광장, Y=1.5): 2 enemies
+    { zoneId: 4, x: 22, z: 46, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 4, x: 38, z: 54, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    // Zone 5 (우하단 서브 방 B, Y=1.5): 1 Elite
+    { zoneId: 5, x: 94.5, z: 49.5, cubeSize: 1.45, maxHp: 200, isBoss: false },
+    // Zone 6 (보스 돔 아레나, Y=0.0): 1 Giant Boss + 2 Guardians
+    { zoneId: 6, x: -76, z: 36, cubeSize: 2, maxHp: 380, isBoss: true },
+    { zoneId: 6, x: -64, z: 24, cubeSize: 1.15, maxHp: 120, isBoss: false },
+    { zoneId: 6, x: -64, z: 48, cubeSize: 1.15, maxHp: 120, isBoss: false }
   ];
   var lastProcessedDashSeq = 0;
-  var tacticalStance = "strafe";
-  var tacticalTimer = 0.65;
-  var strafeDir = 1;
-  var tacticalCounter = 0;
-  function resetTacticalState() {
-    tacticalStance = "strafe";
-    tacticalTimer = 0.65;
-    strafeDir = 1;
-    tacticalCounter = 0;
-  }
-  function pickNextTacticalBeat() {
-    tacticalCounter += 1;
-    if (tacticalCounter % 3 === 0) {
-      tacticalStance = "hold";
-      tacticalTimer = 0.38;
-    } else {
-      tacticalStance = "strafe";
-      strafeDir = (tacticalCounter & 1) === 0 ? 1 : -1;
-      tacticalTimer = 0.62 + tacticalCounter % 3 * 0.16;
-    }
-  }
+  var lastProcessedSwapSeq = 0;
   function wrapAngle(rad) {
     let a = rad;
     while (a > Math.PI) a -= Math.PI * 2;
     while (a <= -Math.PI) a += Math.PI * 2;
     return a;
   }
-  function forceArmoredWindup(enemy, dirToPX, dirToPZ) {
-    enemy.phase = "windup";
-    enemy.phaseDuration = WINDUP_DURATION;
-    enemy.phaseTimer = WINDUP_DURATION;
-    enemy.telegraphFlashActive = false;
-    enemy.telegraphProgress = 0;
-    enemy.perfectDodgedThisAttack = false;
-    enemy.attackHitPlayer = false;
-    enemy.attackDirX = dirToPX;
-    enemy.attackDirZ = dirToPZ;
-    enemy.yaw = Math.atan2(dirToPX, dirToPZ);
-    enemy.attackCooldown = 0;
-    armoredWindupActive = true;
-    consecutiveStaggers = 0;
-    poiseAttackTimer = 2.8;
-    pickNextTacticalBeat();
+  function isEnemyAlive(e) {
+    return e.phase !== "dying" && e.phase !== "dead_burst" && e.phase !== "dead" && e.phase !== "respawn";
   }
-  function createEnemy3DState() {
-    lastProcessedDashSeq = 0;
-    lastProcessedSwapSeq = 0;
+  function pickNextEnemyTacticalBeat(e) {
+    e.tacticalCounter += 1;
+    const mod = e.tacticalCounter % 5;
+    if (mod === 0 || mod === 3) {
+      e.tacticalStance = 2;
+      e.tacticalTimer = 0.55 + e.tacticalCounter % 3 * 0.14;
+    } else if (mod === 2) {
+      e.tacticalStance = 1;
+      e.tacticalTimer = 0.42 + e.tacticalCounter % 2 * 0.16;
+    } else {
+      e.tacticalStance = 0;
+      e.strafeDir = (e.tacticalCounter & 1) === 0 ? 1 : -1;
+      e.tacticalTimer = 0.62 + e.tacticalCounter % 3 * 0.16;
+    }
+  }
+  function forceArmoredWindup(e, dirToPX, dirToPZ) {
+    e.phase = "windup";
+    e.phaseDuration = WINDUP_DURATION;
+    e.phaseTimer = WINDUP_DURATION;
+    e.telegraphFlashActive = false;
+    e.telegraphProgress = 0;
+    e.perfectDodgedThisAttack = false;
+    e.attackHitPlayer = false;
+    e.attackBlocked = false;
+    e.attackDirX = dirToPX;
+    e.attackDirZ = dirToPZ;
+    e.yaw = Math.atan2(dirToPX, dirToPZ);
+    e.attackCooldown = 0;
+    e.armoredWindupActive = true;
+    e.consecutiveStaggers = 0;
+    e.poiseAttackTimer = 2.8;
+    pickNextEnemyTacticalBeat(e);
+  }
+  function createSingleEnemy(id, spec) {
     resolveMapPosition(
-      ENEMY_INIT_X,
-      ENEMY_INIT_Z,
-      ENEMY_INIT_X,
-      ENEMY_INIT_Z,
-      ENEMY_CUBE_SIZE * 0.5,
+      spec.x,
+      spec.z,
+      spec.x,
+      spec.z,
+      spec.cubeSize * 0.5,
       enemyMapOut
     );
     const sx = enemyMapOut.x;
     const sy = enemyMapOut.floorY;
     const sz = enemyMapOut.z;
-    enemyGroundY = sy;
-    consecutiveStaggers = 0;
-    poiseAttackTimer = 2.6;
-    armoredWindupActive = false;
-    resetTacticalState();
     return {
+      id,
+      homeZoneId: spec.zoneId,
+      isBoss: spec.isBoss,
       x: sx,
       y: sy,
       z: sz,
       prevX: sx,
       prevY: sy,
       prevZ: sz,
+      groundY: sy,
       vx: 0,
       vy: 0,
       vz: 0,
-      yaw: Math.PI,
-      prevYaw: Math.PI,
-      cubeSize: ENEMY_CUBE_SIZE,
-      hp: ENEMY_MAX_HP,
-      maxHp: ENEMY_MAX_HP,
+      yaw: id * 1.1 % (Math.PI * 2) - Math.PI,
+      prevYaw: id * 1.1 % (Math.PI * 2) - Math.PI,
+      cubeSize: spec.cubeSize,
+      hp: spec.maxHp,
+      maxHp: spec.maxHp,
       phase: "chase",
       phaseTimer: 0,
       phaseDuration: 0,
       telegraphFlashActive: false,
       telegraphProgress: 0,
       microDelayTimer: 0,
+      consecutiveStaggers: 0,
+      poiseAttackTimer: 2.6 + id % 3 * 0.3,
+      armoredWindupActive: false,
+      tacticalStance: id % 3,
+      tacticalTimer: 0.6 + id % 4 * 0.18,
+      strafeDir: id % 2 === 0 ? 1 : -1,
+      tacticalCounter: id,
       hitFlashTimer: 0,
       lastHitByAttackSeq: 0,
       lastHitBySkillSeq: 0,
       airSuspendTimer: 0,
       attackSeq: 0,
       attackHitPlayer: false,
+      attackBlocked: false,
       perfectDodgedThisAttack: false,
       attackDirX: 0,
-      attackDirZ: -1,
-      attackCooldown: 0.75,
-      worldClock: 0
+      attackDirZ: 1,
+      attackCooldown: 0.75 + id % 3 * 0.25,
+      worldClock: id * 0.7
     };
+  }
+  function createHollowEnemies() {
+    lastProcessedDashSeq = 0;
+    lastProcessedSwapSeq = 0;
+    const list = [];
+    for (let i = 0; i < HOLLOW_SPAWNS.length; i++) {
+      list.push(createSingleEnemy(i, HOLLOW_SPAWNS[i]));
+    }
+    return list;
+  }
+  function findNearestAliveEnemy(enemies, x, z) {
+    let best = null;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!isEnemyAlive(e)) continue;
+      const dx = e.x - x;
+      const dz = e.z - z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = e;
+      }
+    }
+    return best;
+  }
+  function countAliveEnemies(enemies) {
+    let count = 0;
+    for (let i = 0; i < enemies.length; i++) {
+      if (isEnemyAlive(enemies[i])) count += 1;
+    }
+    return count;
   }
   function createTimeDilationState() {
     return {
@@ -30546,7 +30547,7 @@ void main() {
       parrySeq: 0
     };
   }
-  function stepCombat3D(player, enemy, time, bounds, dt, feedback) {
+  function stepEnemiesCombat3D(player, enemies, time, _bounds, dt, feedback) {
     if (time.slowTimer > 0) {
       time.slowTimer = Math.max(0, time.slowTimer - dt);
       const rampWindow = Math.min(0.28, time.slowDuration * 0.25);
@@ -30564,663 +30565,738 @@ void main() {
       time.pulseTimer = Math.max(0, time.pulseTimer - dt);
     }
     const worldDt = dt * time.worldTimeScale;
-    enemy.prevX = enemy.x;
-    enemy.prevY = enemy.y;
-    enemy.prevZ = enemy.z;
-    enemy.prevYaw = enemy.yaw;
-    enemy.worldClock += worldDt;
-    if (enemy.hitFlashTimer > 0) {
-      enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+    if (player.swapSeq !== lastProcessedSwapSeq) {
+      lastProcessedSwapSeq = player.swapSeq;
+      let parryTarget = null;
+      let parryDistSq = Infinity;
+      const refX = player.swapGhostTimer > 0 ? player.swapGhostX : player.x;
+      const refZ = player.swapGhostTimer > 0 ? player.swapGhostZ : player.z;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!isEnemyAlive(e)) continue;
+        const inStrictWindup = e.phase === "windup" && e.telegraphFlashActive && e.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
+        const inStrictAttack = e.phase === "attack" && e.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
+        if (!inStrictWindup && !inStrictAttack) continue;
+        const dx = e.x - refX;
+        const dz = e.z - refZ;
+        const maxRange = ASSIST_PARRY_RANGE + (e.cubeSize - ENEMY_CUBE_SIZE) * 0.6;
+        const dSq = dx * dx + dz * dz;
+        if (dSq <= maxRange * maxRange && dSq < parryDistSq) {
+          parryDistSq = dSq;
+          parryTarget = e;
+        }
+      }
+      if (parryTarget !== null) {
+        const e = parryTarget;
+        const dx = e.x - refX;
+        const dz = e.z - refZ;
+        const d = Math.hypot(dx, dz);
+        const dirX = d > 1e-3 ? dx / d : Math.sin(player.yaw);
+        const dirZ = d > 1e-3 ? dz / d : Math.cos(player.yaw);
+        const stopDist = (player.cubeSize + e.cubeSize) * 0.68 + 0.35;
+        const snapX = e.x - dirX * stopDist;
+        const snapZ = e.z - dirZ * stopDist;
+        resolveMapPosition(refX, refZ, snapX, snapZ, player.cubeSize * 0.5, enemyMapOut);
+        player.x = enemyMapOut.x;
+        player.z = enemyMapOut.z;
+        player.prevX = enemyMapOut.x;
+        player.prevZ = enemyMapOut.z;
+        player.groundY = enemyMapOut.floorY;
+        player.y = enemyMapOut.floorY;
+        player.prevY = enemyMapOut.floorY;
+        player.zoneGroupId = enemyMapOut.groupId;
+        player.vx = 0;
+        player.vy = 0;
+        player.vz = 0;
+        player.swapEntryTimer = 0;
+        const faceYaw = Math.atan2(dirX, dirZ);
+        player.yaw = faceYaw;
+        player.prevYaw = faceYaw;
+        e.attackBlocked = true;
+        e.attackHitPlayer = true;
+        e.armoredWindupActive = false;
+        e.consecutiveStaggers = 0;
+        e.poiseAttackTimer = 3;
+        e.phase = "stagger";
+        e.phaseDuration = 0.7;
+        e.phaseTimer = 0.7;
+        e.telegraphFlashActive = false;
+        e.telegraphProgress = 0;
+        e.microDelayTimer = 0;
+        e.hitFlashTimer = 0.24;
+        e.vx = dirX * (e.isBoss ? 12 : 17);
+        e.vz = dirZ * (e.isBoss ? 12 : 17);
+        player.energy = Math.min(player.maxEnergy, player.energy + 25);
+        player.charEnergies[player.activeChar] = player.energy;
+        player.invulnTimer = Math.max(player.invulnTimer, 0.55);
+        feedback.parrySeq += 1;
+        feedback.hitSeq += 1;
+        feedback.hitWeight = 4;
+        feedback.hitstopTimer = 0.1;
+        feedback.hitstopDuration = 0.1;
+        feedback.hitX = player.x * 0.4 + e.x * 0.6;
+        feedback.hitZ = player.z * 0.4 + e.z * 0.6;
+        feedback.hitDirX = dirX;
+        feedback.hitDirZ = dirZ;
+      }
     }
-    const wasMicroDelayed = enemy.microDelayTimer > 0;
-    if (enemy.microDelayTimer > 0) {
-      enemy.microDelayTimer = Math.max(0, enemy.microDelayTimer - dt);
-    }
-    const dxPE = enemy.x - player.x;
-    const dzPE = enemy.z - player.z;
-    const distPE = Math.hypot(dxPE, dzPE);
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.skillPhase === "none" && player.attackTimer > 0 && enemy.lastHitByAttackSeq !== player.attackSeq) {
-      const slashReach = player.comboStep === 4 ? PLAYER_SLASH_REACH + 0.35 : PLAYER_SLASH_REACH;
-      if (distPE <= slashReach) {
-        const fx = Math.sin(player.slashYaw);
-        const fz = Math.cos(player.slashYaw);
-        const inArc = distPE < 0.9 || (dxPE * fx + dzPE * fz) / distPE >= 0.1;
-        if (inArc) {
-          enemy.lastHitByAttackSeq = player.attackSeq;
-          const isAmber = player.activeChar === 1;
-          const charDmgMult = isAmber ? 1.25 : 1;
-          const charKbMult = isAmber ? 1.3 : 1;
-          const stepIdx = player.comboStep >= 1 && player.comboStep <= 4 ? player.comboStep - 1 : 0;
-          const isFinisher = player.comboStep === 4;
-          const counterMult = player.attackIsCounter ? 1.3 : 1;
-          const dmg = COMBO_DAMAGE[stepIdx] * counterMult * charDmgMult;
-          enemy.hp = Math.max(0, enemy.hp - dmg);
-          enemy.hitFlashTimer = isFinisher || isAmber ? 0.18 : 0.14;
-          player.energy = Math.min(
-            player.maxEnergy,
-            player.energy + (player.attackIsCounter ? 22 : 12)
-          );
-          player.charEnergies[player.activeChar] = player.energy;
+    const isPurple = player.activeChar === 1;
+    for (let i = 0; i < enemies.length; i++) {
+      const enemy = enemies[i];
+      if (enemy.phase === "dead") continue;
+      enemy.prevX = enemy.x;
+      enemy.prevY = enemy.y;
+      enemy.prevZ = enemy.z;
+      enemy.prevYaw = enemy.yaw;
+      if (enemy.hitFlashTimer > 0) {
+        enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+      }
+      const wasMicroDelayed = enemy.microDelayTimer > 0;
+      if (enemy.microDelayTimer > 0) {
+        enemy.microDelayTimer = Math.max(0, enemy.microDelayTimer - dt);
+      }
+      const dxPE = enemy.x - player.x;
+      const dzPE = enemy.z - player.z;
+      const distPE = Math.hypot(dxPE, dzPE);
+      if (distPE > ENEMY_ACTIVE_DIST && (enemy.phase === "chase" || enemy.phase === "recover") && enemy.y <= enemy.groundY + 0.05) {
+        enemy.vx = 0;
+        enemy.vz = 0;
+        continue;
+      }
+      enemy.worldClock += worldDt;
+      const sizeExtra = (enemy.cubeSize - ENEMY_CUBE_SIZE) * 0.55;
+      if (isEnemyAlive(enemy) && player.skillPhase === "none" && player.attackTimer > 0 && enemy.lastHitByAttackSeq !== player.attackSeq) {
+        const isFinisher = isPurple ? player.comboStep === 3 : player.comboStep === 4;
+        const slashReach = PLAYER_SLASH_REACH + sizeExtra + (isPurple ? 0.35 : 0) + (isFinisher ? 0.35 : 0);
+        if (distPE <= slashReach && Math.abs(player.y - enemy.y) < 2.2) {
+          const fx = Math.sin(player.slashYaw);
+          const fz = Math.cos(player.slashYaw);
+          const inArc = distPE < 1 + sizeExtra || (dxPE * fx + dzPE * fz) / distPE >= 0.08;
+          if (inArc) {
+            enemy.lastHitByAttackSeq = player.attackSeq;
+            const counterMult = player.attackIsCounter ? 1.3 : 1;
+            let baseDmg;
+            if (isPurple) {
+              const pIdx = player.comboStep >= 1 && player.comboStep <= 3 ? player.comboStep - 1 : 0;
+              baseDmg = PURPLE_COMBO_DAMAGE[pIdx];
+            } else {
+              const bIdx = player.comboStep >= 1 && player.comboStep <= 4 ? player.comboStep - 1 : 0;
+              baseDmg = BLUE_COMBO_DAMAGE[bIdx];
+            }
+            const dmg = baseDmg * counterMult;
+            enemy.hp = Math.max(0, enemy.hp - dmg);
+            enemy.hitFlashTimer = isFinisher || isPurple ? 0.18 : 0.14;
+            player.energy = Math.min(
+              player.maxEnergy,
+              player.energy + (player.attackIsCounter ? 22 : 12)
+            );
+            player.charEnergies[player.activeChar] = player.energy;
+            const invDist = distPE > 1e-3 ? 1 / distPE : 0;
+            const kx = invDist > 0 ? dxPE * invDist : fx;
+            const kz = invDist > 0 ? dzPE * invDist : fz;
+            let hitWeight = isPurple ? 2 : 1;
+            let hitstop = isPurple ? 0.048 : 0.032;
+            if (enemy.hp <= 0) {
+              hitWeight = 5;
+              hitstop = 0.105;
+              feedback.deathStartSeq += 1;
+            } else if (player.attackIsCounter) {
+              hitWeight = 4;
+              hitstop = 0.082;
+            } else if (isFinisher) {
+              hitWeight = 3;
+              hitstop = isPurple ? 0.098 : 0.09;
+            } else if (!isPurple && player.comboStep === 3) {
+              hitWeight = 2;
+              hitstop = 0.055;
+            }
+            feedback.hitstopTimer = Math.max(feedback.hitstopTimer, hitstop);
+            feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
+            feedback.hitSeq += 1;
+            feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+            feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+            feedback.hitDirX = kx;
+            feedback.hitDirZ = kz;
+            feedback.hitWeight = hitWeight;
+            const bossKbScale = enemy.isBoss ? 0.55 : 1;
+            if (enemy.hp <= 0) {
+              enemy.armoredWindupActive = false;
+              enemy.consecutiveStaggers = 0;
+              enemy.phase = "dying";
+              enemy.phaseDuration = DYING_DURATION;
+              enemy.phaseTimer = DYING_DURATION;
+              enemy.telegraphFlashActive = false;
+              enemy.telegraphProgress = 0;
+              enemy.microDelayTimer = 0;
+              const launchSpeed = (isFinisher || player.attackIsCounter ? 22 : 17.5) * (isPurple ? 1.15 : 1) * (enemy.isBoss ? 0.72 : 1);
+              enemy.vx = kx * launchSpeed;
+              enemy.vz = kz * launchSpeed;
+            } else {
+              const isArmoredPreAttack = enemy.armoredWindupActive || enemy.phase === "windup" && enemy.telegraphFlashActive || enemy.phase === "attack";
+              if (isArmoredPreAttack && !player.attackIsCounter) {
+                enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+                enemy.x += kx * 0.07 * bossKbScale;
+                enemy.z += kz * 0.07 * bossKbScale;
+              } else if (isArmoredPreAttack && player.attackIsCounter) {
+                enemy.microDelayTimer = ARMORED_MICRO_DELAY * counterMult;
+                enemy.x += kx * 0.55 * bossKbScale;
+                enemy.z += kz * 0.55 * bossKbScale;
+                enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.65 * bossKbScale;
+                enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.65 * bossKbScale;
+              } else {
+                enemy.consecutiveStaggers += 1;
+                if (enemy.consecutiveStaggers >= 3) {
+                  const toPX = player.x - enemy.x;
+                  const toPZ = player.z - enemy.z;
+                  const dEP = Math.hypot(toPX, toPZ);
+                  const dX = dEP > 1e-3 ? toPX / dEP : -kx;
+                  const dZ = dEP > 1e-3 ? toPZ / dEP : -kz;
+                  forceArmoredWindup(enemy, dX, dZ);
+                  enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+                  enemy.vx = kx * 2.2 * bossKbScale;
+                  enemy.vz = kz * 2.2 * bossKbScale;
+                } else {
+                  const finStagger = isFinisher ? isPurple ? 1.4 : 1.35 : 1;
+                  const finKb = isFinisher ? isPurple ? 1.85 : 1.75 : 1;
+                  const staggerDur = STAGGER_DURATION * counterMult * finStagger;
+                  const knockback = PLAYER_SLASH_KNOCKBACK * (isPurple ? 1.2 : 1) * (player.attackIsCounter ? 2.1 : 1) * finKb * bossKbScale;
+                  enemy.phase = "stagger";
+                  enemy.phaseDuration = staggerDur;
+                  enemy.phaseTimer = staggerDur;
+                  enemy.telegraphFlashActive = false;
+                  enemy.telegraphProgress = 0;
+                  enemy.microDelayTimer = 0;
+                  if (player.attackIsCounter) {
+                    enemy.x += kx * 0.45 * bossKbScale;
+                    enemy.z += kz * 0.45 * bossKbScale;
+                  }
+                  enemy.vx = kx * knockback;
+                  enemy.vz = kz * knockback;
+                }
+              }
+            }
+          }
+        }
+      }
+      if (isEnemyAlive(enemy) && player.skillHitSeq !== enemy.lastHitBySkillSeq && player.skillHitKind !== "none") {
+        const kind = player.skillHitKind;
+        const skillReach = (kind === "shockwave" ? 5.6 : kind === "hammer_send" ? 4.6 : 4.1) + sizeExtra;
+        if (distPE <= skillReach) {
+          enemy.lastHitBySkillSeq = player.skillHitSeq;
+          const fx = Math.sin(player.slashYaw);
+          const fz = Math.cos(player.slashYaw);
           const invDist = distPE > 1e-3 ? 1 / distPE : 0;
           const kx = invDist > 0 ? dxPE * invDist : fx;
           const kz = invDist > 0 ? dzPE * invDist : fz;
-          let hitWeight = isAmber ? 2 : 1;
-          let hitstop = isAmber ? 0.048 : 0.032;
+          const isEnh = player.skillType === "enhanced";
+          const bossKbScale = enemy.isBoss ? 0.62 : 1;
+          let dmg = 14;
+          let hitWeight = 2;
+          let hitstop = 0.055;
+          if (kind === "launch") {
+            dmg = isPurple ? 16 : isEnh ? 16 : 14;
+            hitWeight = isPurple ? 3 : 2;
+            hitstop = isPurple ? 0.068 : 0.055;
+          } else if (kind === "diag_send") {
+            dmg = 24;
+            hitWeight = 3;
+            hitstop = 0.09;
+          } else if (kind === "air_hit1" || kind === "air_hit2") {
+            dmg = 14;
+            hitWeight = 2;
+            hitstop = 0.052;
+          } else if (kind === "shockwave") {
+            dmg = 26;
+            hitWeight = 3;
+            hitstop = 0.09;
+          } else if (kind === "hammer_slam") {
+            dmg = 28;
+            hitWeight = 3;
+            hitstop = 0.092;
+          } else if (kind === "upper1") {
+            dmg = 14;
+            hitWeight = 2;
+            hitstop = 0.048;
+          } else if (kind === "upper2") {
+            dmg = 15;
+            hitWeight = 2;
+            hitstop = 0.052;
+          } else if (kind === "upper3") {
+            dmg = 16;
+            hitWeight = 3;
+            hitstop = 0.062;
+          } else if (kind === "hammer_send") {
+            dmg = 34;
+            hitWeight = 3;
+            hitstop = 0.098;
+          }
+          enemy.hp = Math.max(0, enemy.hp - dmg);
+          enemy.hitFlashTimer = 0.16;
           if (enemy.hp <= 0) {
             hitWeight = 5;
             hitstop = 0.105;
             feedback.deathStartSeq += 1;
-          } else if (player.attackIsCounter) {
-            hitWeight = 4;
-            hitstop = 0.082;
-          } else if (isFinisher) {
-            hitWeight = 3;
-            hitstop = isAmber ? 0.098 : 0.09;
-          } else if (player.comboStep === 3) {
-            hitWeight = isAmber ? 3 : 2;
-            hitstop = isAmber ? 0.072 : 0.055;
-          }
-          feedback.hitstopTimer = hitstop;
-          feedback.hitstopDuration = hitstop;
-          feedback.hitSeq += 1;
-          feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
-          feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
-          feedback.hitDirX = kx;
-          feedback.hitDirZ = kz;
-          feedback.hitWeight = hitWeight;
-          if (enemy.hp <= 0) {
-            armoredWindupActive = false;
-            consecutiveStaggers = 0;
+            enemy.armoredWindupActive = false;
+            enemy.consecutiveStaggers = 0;
             enemy.phase = "dying";
             enemy.phaseDuration = DYING_DURATION;
             enemy.phaseTimer = DYING_DURATION;
             enemy.telegraphFlashActive = false;
             enemy.telegraphProgress = 0;
             enemy.microDelayTimer = 0;
-            const launchSpeed = (isFinisher || player.attackIsCounter ? 22 : 17.5) * (isAmber ? 1.15 : 1);
-            enemy.vx = kx * launchSpeed;
-            enemy.vz = kz * launchSpeed;
+            enemy.airSuspendTimer = 0;
+            enemy.vx = kx * (kind === "hammer_send" ? 26 : 22) * bossKbScale;
+            enemy.vz = kz * (kind === "hammer_send" ? 26 : 22) * bossKbScale;
+            enemy.vy = Math.max(enemy.vy, 4.8);
+          } else if (enemy.armoredWindupActive) {
+            enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+            enemy.x += kx * 0.1 * bossKbScale;
+            enemy.z += kz * 0.1 * bossKbScale;
           } else {
-            const isArmoredPreAttack = armoredWindupActive || enemy.phase === "windup" && enemy.telegraphFlashActive || enemy.phase === "attack";
-            if (isArmoredPreAttack && !player.attackIsCounter) {
-              enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-              enemy.x += kx * 0.07 * charKbMult;
-              enemy.z += kz * 0.07 * charKbMult;
-            } else if (isArmoredPreAttack && player.attackIsCounter) {
-              enemy.microDelayTimer = ARMORED_MICRO_DELAY * counterMult;
-              enemy.x += kx * 0.65 * charKbMult;
-              enemy.z += kz * 0.65 * charKbMult;
-              enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.8 * charKbMult;
-              enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.8 * charKbMult;
+            enemy.telegraphFlashActive = false;
+            enemy.telegraphProgress = 0;
+            enemy.microDelayTimer = 0;
+            if (kind === "launch") {
+              enemy.phase = "airborne";
+              enemy.phaseDuration = 0;
+              enemy.phaseTimer = 0;
+              enemy.airSuspendTimer = 0;
+              enemy.y = Math.max(enemy.y, enemy.groundY + 0.25);
+              enemy.vy = isPurple ? 11.8 : isEnh ? 12.8 : 11.2;
+              enemy.vx = kx * 2 * bossKbScale;
+              enemy.vz = kz * 2 * bossKbScale;
+            } else if (kind === "diag_send") {
+              enemy.phase = "airborne";
+              enemy.airSuspendTimer = 0;
+              enemy.vx = fx * 17.5 * bossKbScale;
+              enemy.vz = fz * 17.5 * bossKbScale;
+              enemy.vy = -9.5;
+            } else if (kind === "hammer_slam") {
+              enemy.phase = "airborne";
+              enemy.airSuspendTimer = 0;
+              enemy.vx = fx * 15.5 * bossKbScale;
+              enemy.vz = fz * 15.5 * bossKbScale;
+              enemy.vy = -12.5;
+            } else if (kind === "upper1" || kind === "upper2" || kind === "upper3") {
+              enemy.phase = "airborne";
+              enemy.phaseDuration = 0;
+              enemy.phaseTimer = 0;
+              enemy.airSuspendTimer = 0.08;
+              enemy.y = Math.max(enemy.y, enemy.groundY + 0.35);
+              enemy.vy = kind === "upper1" ? 9.6 : kind === "upper2" ? 10.6 : 11.8;
+              enemy.vx = fx * 1.6 * bossKbScale;
+              enemy.vz = fz * 1.6 * bossKbScale;
+              const pullX = player.x + fx * (1.7 + sizeExtra);
+              const pullZ = player.z + fz * (1.7 + sizeExtra);
+              enemy.x = enemy.x * 0.5 + pullX * 0.5;
+              enemy.z = enemy.z * 0.5 + pullZ * 0.5;
+            } else if (kind === "hammer_send") {
+              enemy.phase = "airborne";
+              enemy.airSuspendTimer = 0;
+              enemy.y = Math.max(enemy.y, enemy.groundY + 0.25);
+              enemy.vx = fx * 22 * bossKbScale;
+              enemy.vz = fz * 22 * bossKbScale;
+              enemy.vy = 5.4;
+            } else if (kind === "air_hit1" || kind === "air_hit2") {
+              enemy.phase = "airborne";
+              enemy.airSuspendTimer = 0.24;
+              enemy.vy = 0;
+              enemy.vx = 0;
+              enemy.vz = 0;
+              enemy.y = Math.max(enemy.y, player.y);
+              const desiredX = player.x + fx * (1.55 + sizeExtra);
+              const desiredZ = player.z + fz * (1.55 + sizeExtra);
+              enemy.x = enemy.x * 0.4 + desiredX * 0.6;
+              enemy.z = enemy.z * 0.4 + desiredZ * 0.6;
+            } else if (kind === "shockwave") {
+              enemy.phase = "airborne";
+              enemy.airSuspendTimer = 0;
+              enemy.y = Math.max(enemy.y, enemy.groundY + 0.14);
+              enemy.vx = kx * 18.5 * bossKbScale;
+              enemy.vz = kz * 18.5 * bossKbScale;
+              enemy.vy = 7.2;
+            }
+          }
+          feedback.hitstopTimer = Math.max(feedback.hitstopTimer, hitstop);
+          feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
+          feedback.hitSeq += 1;
+          feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+          feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+          feedback.hitDirX = kx;
+          feedback.hitDirZ = kz;
+          feedback.hitWeight = hitWeight;
+        }
+      }
+      if (player.skillPhase === "plunge" && enemy.phase === "airborne" && distPE < 3.6 + sizeExtra) {
+        enemy.vx = 0;
+        enemy.vz = 0;
+        enemy.vy = -25;
+        enemy.airSuspendTimer = 0;
+        enemy.y = Math.max(enemy.groundY, Math.min(enemy.y, player.y + 0.15));
+      }
+      if (distPE <= 7.8 + sizeExtra && isEnemyAlive(enemy) && enemy.phase !== "windup" && enemy.phase !== "attack") {
+        enemy.poiseAttackTimer = Math.max(0, enemy.poiseAttackTimer - dt);
+        if (enemy.poiseAttackTimer <= 0 && distPE <= 6.8 + sizeExtra && enemy.y <= enemy.groundY + 0.35) {
+          const toPX = player.x - enemy.x;
+          const toPZ = player.z - enemy.z;
+          const dEP = Math.hypot(toPX, toPZ);
+          const dX = dEP > 1e-3 ? toPX / dEP : Math.sin(enemy.yaw);
+          const dZ = dEP > 1e-3 ? toPZ / dEP : Math.cos(enemy.yaw);
+          forceArmoredWindup(enemy, dX, dZ);
+        }
+      }
+      const inStrictWindupWindow = enemy.phase === "windup" && enemy.telegraphFlashActive && enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
+      const inStrictAttackWindow = enemy.phase === "attack" && enemy.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
+      if (isEnemyAlive(enemy) && player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN && player.dashSeq !== lastProcessedDashSeq && !enemy.perfectDodgedThisAttack && (inStrictWindupWindow || inStrictAttackWindow) && distPE < PERFECT_DODGE_RANGE + sizeExtra) {
+        lastProcessedDashSeq = player.dashSeq;
+        enemy.perfectDodgedThisAttack = true;
+        player.invulnTimer = Math.max(player.invulnTimer, 0.45);
+        let quality;
+        let targetScale;
+        let duration;
+        if (enemy.phase === "attack" || enemy.telegraphProgress >= 0.85) {
+          const tightNorm = enemy.phase === "attack" ? 1 : Math.min(1, (enemy.telegraphProgress - 0.85) / 0.15);
+          quality = 0.88 + 0.12 * tightNorm;
+          targetScale = 0.13;
+          duration = 0.68;
+        } else {
+          const lateNorm = Math.max(
+            0,
+            Math.min(1, (enemy.telegraphProgress - PERFECT_DODGE_MIN_TELEGRAPH) / 0.2)
+          );
+          quality = 0.6 + 0.28 * lateNorm;
+          targetScale = 0.2;
+          duration = 0.54;
+        }
+        player.dodgeCounterTimer = duration + 0.14;
+        player.energy = Math.min(player.maxEnergy, player.energy + 18);
+        player.charEnergies[player.activeChar] = player.energy;
+        time.lastDodgeQuality = quality;
+        time.targetScale = targetScale;
+        time.worldTimeScale = targetScale;
+        time.slowDuration = duration;
+        time.slowTimer = duration;
+        time.pulseX = player.x;
+        time.pulseZ = player.z;
+        time.pulseTimer = PULSE_DURATION;
+        time.dodgeTriggerSeq += 1;
+      }
+      if (!wasMicroDelayed && enemy.microDelayTimer <= 0) {
+        if (enemy.attackCooldown > 0) {
+          enemy.attackCooldown = Math.max(0, enemy.attackCooldown - worldDt);
+        }
+        const toPX = player.x - enemy.x;
+        const toPZ = player.z - enemy.z;
+        const distEP = Math.hypot(toPX, toPZ);
+        const dirToPX = distEP > 1e-3 ? toPX / distEP : Math.sin(enemy.yaw);
+        const dirToPZ = distEP > 1e-3 ? toPZ / distEP : Math.cos(enemy.yaw);
+        if (enemy.phase === "chase") {
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          if (distEP > 24 || Math.abs(player.y - enemy.y) > 4.5) {
+            const damp = Math.max(0, 1 - 10 * worldDt);
+            enemy.vx *= damp;
+            enemy.vz *= damp;
+          } else {
+            const targetYaw = Math.atan2(dirToPX, dirToPZ);
+            const yawDiff = wrapAngle(targetYaw - enemy.yaw);
+            const maxTurn = ENEMY_TURN_SPEED * worldDt;
+            if (Math.abs(yawDiff) <= maxTurn) {
+              enemy.yaw = targetYaw;
             } else {
-              consecutiveStaggers += 1;
-              if (consecutiveStaggers >= 3) {
-                const toPX = player.x - enemy.x;
-                const toPZ = player.z - enemy.z;
-                const dEP = Math.hypot(toPX, toPZ);
-                const dX = dEP > 1e-3 ? toPX / dEP : -kx;
-                const dZ = dEP > 1e-3 ? toPZ / dEP : -kz;
-                forceArmoredWindup(enemy, dX, dZ);
-                enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-                enemy.vx = kx * 2.2 * charKbMult;
-                enemy.vz = kz * 2.2 * charKbMult;
-              } else {
-                const staggerDur = STAGGER_DURATION * counterMult * (isFinisher ? 1.35 : 1);
-                const knockback = PLAYER_SLASH_KNOCKBACK * charKbMult * (player.attackIsCounter ? 2.15 : 1) * (isFinisher ? 1.75 : 1);
+              enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
+            }
+            enemy.tacticalTimer -= worldDt;
+            if (enemy.tacticalTimer <= 0) {
+              pickNextEnemyTacticalBeat(enemy);
+            }
+            const rightX = -dirToPZ;
+            const rightZ = dirToPX;
+            let targetVx = 0;
+            let targetVz = 0;
+            if (distEP > ENEMY_FAR_DIST + sizeExtra) {
+              targetVx = dirToPX * ENEMY_CHASE_SPEED + rightX * enemy.strafeDir * 0.75;
+              targetVz = dirToPZ * ENEMY_CHASE_SPEED + rightZ * enemy.strafeDir * 0.75;
+            } else if (enemy.tacticalStance === 2 && enemy.attackCooldown <= 0.18) {
+              targetVx = dirToPX * ENEMY_COMMIT_SPEED;
+              targetVz = dirToPZ * ENEMY_COMMIT_SPEED;
+            } else if (distEP < ENEMY_TOO_CLOSE_DIST + sizeExtra && enemy.attackCooldown > 0) {
+              targetVx = -dirToPX * ENEMY_BACKSTEP_SPEED + rightX * enemy.strafeDir * ENEMY_STRAFE_SPEED * 0.75;
+              targetVz = -dirToPZ * ENEMY_BACKSTEP_SPEED + rightZ * enemy.strafeDir * ENEMY_STRAFE_SPEED * 0.75;
+            } else if (enemy.tacticalStance === 1) {
+              const radialErr = distEP - (ENEMY_IDEAL_RANGE + sizeExtra);
+              const radialPush = Math.max(-1.4, Math.min(1.8, radialErr * 1.1));
+              targetVx = dirToPX * radialPush + rightX * enemy.strafeDir * 0.75;
+              targetVz = dirToPZ * radialPush + rightZ * enemy.strafeDir * 0.75;
+            } else {
+              const radialErr = distEP - (ENEMY_IDEAL_RANGE + sizeExtra);
+              const radialPush = Math.max(-2, Math.min(2.4, radialErr * 1.25));
+              targetVx = dirToPX * radialPush + rightX * enemy.strafeDir * ENEMY_STRAFE_SPEED;
+              targetVz = dirToPZ * radialPush + rightZ * enemy.strafeDir * ENEMY_STRAFE_SPEED;
+            }
+            const dvx = targetVx - enemy.vx;
+            const dvz = targetVz - enemy.vz;
+            const dvDist = Math.hypot(dvx, dvz);
+            const maxDelta = ENEMY_CHASE_ACCEL * worldDt;
+            if (dvDist <= maxDelta) {
+              enemy.vx = targetVx;
+              enemy.vz = targetVz;
+            } else {
+              const s = maxDelta / dvDist;
+              enemy.vx += dvx * s;
+              enemy.vz += dvz * s;
+            }
+            if (enemy.attackCooldown <= 0 && (enemy.tacticalStance === 2 && distEP <= ENEMY_ATTACK_TRIGGER_DIST + sizeExtra || distEP <= ENEMY_TOO_CLOSE_DIST + 0.4 + sizeExtra)) {
+              enemy.phase = "windup";
+              enemy.phaseDuration = WINDUP_DURATION;
+              enemy.phaseTimer = WINDUP_DURATION;
+              enemy.telegraphFlashActive = false;
+              enemy.telegraphProgress = 0;
+              enemy.perfectDodgedThisAttack = false;
+              enemy.attackHitPlayer = false;
+              enemy.attackBlocked = false;
+              enemy.attackDirX = dirToPX;
+              enemy.attackDirZ = dirToPZ;
+              pickNextEnemyTacticalBeat(enemy);
+            }
+          }
+        } else if (enemy.phase === "windup") {
+          const wasFlashing = enemy.telegraphFlashActive;
+          enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+          const damp = Math.max(0, 1 - 12 * worldDt);
+          enemy.vx *= damp;
+          enemy.vz *= damp;
+          if (enemy.phaseTimer > TELEGRAPH_WINDOW) {
+            const targetYaw = Math.atan2(dirToPX, dirToPZ);
+            const yawDiff = wrapAngle(targetYaw - enemy.yaw);
+            const maxTurn = ENEMY_TURN_SPEED * 1.15 * worldDt;
+            if (Math.abs(yawDiff) <= maxTurn) {
+              enemy.yaw = targetYaw;
+            } else {
+              enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
+            }
+            enemy.attackDirX = Math.sin(enemy.yaw);
+            enemy.attackDirZ = Math.cos(enemy.yaw);
+            enemy.telegraphFlashActive = false;
+            enemy.telegraphProgress = 0;
+          } else {
+            if (!wasFlashing) {
+              enemy.yaw = Math.atan2(dirToPX, dirToPZ);
+              enemy.attackDirX = Math.sin(enemy.yaw);
+              enemy.attackDirZ = Math.cos(enemy.yaw);
+              feedback.telegraphSeq += 1;
+            }
+            enemy.telegraphFlashActive = true;
+            enemy.telegraphProgress = Math.min(
+              1,
+              Math.max(0, 1 - enemy.phaseTimer / TELEGRAPH_WINDOW)
+            );
+          }
+          if (enemy.phaseTimer <= 0) {
+            enemy.phase = "attack";
+            enemy.phaseDuration = ATTACK_DURATION;
+            enemy.phaseTimer = ATTACK_DURATION;
+            enemy.telegraphFlashActive = false;
+            enemy.telegraphProgress = 1;
+            enemy.attackSeq += 1;
+            enemy.attackHitPlayer = false;
+            enemy.attackBlocked = false;
+            enemy.vx = enemy.attackDirX * ATTACK_LUNGE_SPEED;
+            enemy.vz = enemy.attackDirZ * ATTACK_LUNGE_SPEED;
+          }
+        } else if (enemy.phase === "attack") {
+          enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+          const t = 1 - enemy.phaseTimer / ATTACK_DURATION;
+          const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
+          enemy.vx = enemy.attackDirX * lungeSpeed;
+          enemy.vz = enemy.attackDirZ * lungeSpeed;
+          if (!enemy.attackBlocked && !enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < ATTACK_HIT_DIST + sizeExtra && Math.abs(player.y - enemy.y) < 1.9) {
+            enemy.attackHitPlayer = true;
+            const pushX = distEP > 1e-3 ? toPX / distEP : enemy.attackDirX;
+            const pushZ = distEP > 1e-3 ? toPZ / distEP : enemy.attackDirZ;
+            player.vx += pushX * 9.5;
+            player.vz += pushZ * 9.5;
+            player.hitFlashTimer = 0.2;
+            player.invulnTimer = 0.45;
+            if (player.skillPhase !== "none") {
+              player.skillPhase = "none";
+              player.skillType = "none";
+              player.skillHitKind = "none";
+              player.skillTimer = 0;
+              player.hasAttackTarget = false;
+              if (player.y > player.groundY) {
+                player.vy = Math.min(player.vy, 0);
+              }
+            }
+            feedback.playerHitSeq += 1;
+          }
+          if (enemy.phaseTimer <= 0) {
+            enemy.armoredWindupActive = false;
+            enemy.phase = "recover";
+            enemy.phaseDuration = RECOVER_DURATION;
+            enemy.phaseTimer = RECOVER_DURATION;
+            enemy.telegraphFlashActive = false;
+            enemy.telegraphProgress = 0;
+          }
+        } else if (enemy.phase === "recover") {
+          enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+          const damp = Math.max(0, 1 - 14 * worldDt);
+          enemy.vx *= damp;
+          enemy.vz *= damp;
+          if (enemy.phaseTimer <= 0) {
+            enemy.phase = "chase";
+            enemy.attackCooldown = ATTACK_COOLDOWN;
+          }
+        } else if (enemy.phase === "airborne") {
+          const airDt = player.skillPhase === "plunge" ? dt : worldDt;
+          if (enemy.airSuspendTimer > 0) {
+            enemy.airSuspendTimer = Math.max(0, enemy.airSuspendTimer - dt);
+            enemy.vy = 0;
+            const suspDamp = Math.max(0, 1 - 12 * dt);
+            enemy.vx *= suspDamp;
+            enemy.vz *= suspDamp;
+          } else {
+            const airDrag = Math.max(0, 1 - 1.4 * airDt);
+            enemy.vx *= airDrag;
+            enemy.vz *= airDrag;
+            enemy.vy -= 28 * airDt;
+            enemy.y += enemy.vy * airDt;
+          }
+          if (enemy.y <= enemy.groundY) {
+            enemy.y = enemy.groundY;
+            if (enemy.vy < -6 && player.skillPhase !== "plunge") {
+              enemy.vy = -enemy.vy * 0.28;
+              enemy.vx *= 0.65;
+              enemy.vz *= 0.65;
+            } else {
+              enemy.vy = 0;
+              if (player.skillPhase !== "plunge") {
                 enemy.phase = "stagger";
-                enemy.phaseDuration = staggerDur;
-                enemy.phaseTimer = staggerDur;
-                enemy.telegraphFlashActive = false;
-                enemy.telegraphProgress = 0;
-                enemy.microDelayTimer = 0;
-                if (player.attackIsCounter) {
-                  enemy.x += kx * 0.45 * charKbMult;
-                  enemy.z += kz * 0.45 * charKbMult;
-                }
-                enemy.vx = kx * knockback;
-                enemy.vz = kz * knockback;
+                enemy.phaseDuration = 0.38;
+                enemy.phaseTimer = 0.38;
               }
             }
           }
-        }
-      }
-    }
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.skillHitSeq !== enemy.lastHitBySkillSeq && player.skillHitKind !== "none") {
-      const kind = player.skillHitKind;
-      const isAmber = player.activeChar === 1;
-      const charDmgMult = isAmber ? 1.25 : 1;
-      const charKbMult = isAmber ? 1.3 : 1;
-      const skillReach = kind === "shockwave" ? isAmber ? 6.2 : 5.2 : isAmber ? 4.2 : 3.8;
-      if (distPE <= skillReach) {
-        enemy.lastHitBySkillSeq = player.skillHitSeq;
-        const fx = Math.sin(player.slashYaw);
-        const fz = Math.cos(player.slashYaw);
-        const invDist = distPE > 1e-3 ? 1 / distPE : 0;
-        const kx = invDist > 0 ? dxPE * invDist : fx;
-        const kz = invDist > 0 ? dzPE * invDist : fz;
-        const isEnh = player.skillType === "enhanced";
-        let dmg = 14;
-        let hitWeight = isAmber ? 3 : 2;
-        let hitstop = isAmber ? 0.072 : 0.055;
-        if (kind === "launch") {
-          dmg = (isEnh ? 16 : 14) * charDmgMult;
-          hitWeight = isAmber ? 3 : 2;
-          hitstop = isAmber ? 0.068 : 0.055;
-        } else if (kind === "diag_send") {
-          dmg = 24 * charDmgMult;
-          hitWeight = 3;
-          hitstop = 0.09;
-        } else if (kind === "air_hit1" || kind === "air_hit2") {
-          dmg = 14 * charDmgMult;
-          hitWeight = isAmber ? 3 : 2;
-          hitstop = isAmber ? 0.068 : 0.052;
-        } else if (kind === "shockwave") {
-          dmg = (isAmber && isEnh ? 34 : 26) * charDmgMult;
-          hitWeight = 3;
-          hitstop = isAmber ? 0.098 : 0.09;
-        }
-        enemy.hp = Math.max(0, enemy.hp - dmg);
-        enemy.hitFlashTimer = 0.16;
-        if (enemy.hp <= 0) {
-          hitWeight = 5;
-          hitstop = 0.105;
-          feedback.deathStartSeq += 1;
-          armoredWindupActive = false;
-          consecutiveStaggers = 0;
-          enemy.phase = "dying";
-          enemy.phaseDuration = DYING_DURATION;
-          enemy.phaseTimer = DYING_DURATION;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-          enemy.microDelayTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.vx = kx * 22 * (isAmber ? 1.15 : 1);
-          enemy.vz = kz * 22 * (isAmber ? 1.15 : 1);
-          enemy.vy = Math.max(enemy.vy, 4.5);
-        } else if (armoredWindupActive) {
-          enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-          enemy.x += kx * 0.1 * charKbMult;
-          enemy.z += kz * 0.1 * charKbMult;
-        } else {
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-          enemy.microDelayTimer = 0;
-          if (kind === "launch") {
-            enemy.phase = "airborne";
-            enemy.phaseDuration = 0;
-            enemy.phaseTimer = 0;
-            enemy.airSuspendTimer = 0;
-            enemy.y = Math.max(enemy.y, enemyGroundY + 0.2);
-            enemy.vy = isEnh ? 12.8 : 11.2;
-            enemy.vx = kx * 2 * charKbMult;
-            enemy.vz = kz * 2 * charKbMult;
-          } else if (kind === "diag_send") {
-            enemy.phase = "airborne";
-            enemy.phaseDuration = 0;
-            enemy.phaseTimer = 0;
-            enemy.airSuspendTimer = 0;
-            enemy.vx = fx * 17.5 * charKbMult;
-            enemy.vz = fz * 17.5 * charKbMult;
-            enemy.vy = -9.5;
-          } else if (kind === "air_hit1" || kind === "air_hit2") {
-            enemy.phase = "airborne";
-            enemy.phaseDuration = 0;
-            enemy.phaseTimer = 0;
-            enemy.airSuspendTimer = 0.24;
-            enemy.vy = 0;
+        } else if (enemy.phase === "stagger") {
+          enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+          const damp = Math.max(0, 1 - 10 * worldDt);
+          enemy.vx *= damp;
+          enemy.vz *= damp;
+          if (enemy.phaseTimer <= 0) {
+            enemy.phase = "chase";
+            enemy.attackCooldown = Math.max(enemy.attackCooldown, 0.35);
+          }
+        } else if (enemy.phase === "dying") {
+          const dyingDt = Math.max(worldDt, dt * 0.62);
+          enemy.phaseTimer = Math.max(0, enemy.phaseTimer - dyingDt);
+          const skidDamp = Math.max(0, 1 - 3.6 * dyingDt);
+          enemy.vx *= skidDamp;
+          enemy.vz *= skidDamp;
+          enemy.x += enemy.vx * dyingDt;
+          enemy.z += enemy.vz * dyingDt;
+          if (enemy.y > enemy.groundY || enemy.vy !== 0) {
+            enemy.vy -= 28 * dyingDt;
+            enemy.y += enemy.vy * dyingDt;
+            if (enemy.y <= enemy.groundY) {
+              enemy.y = enemy.groundY;
+              enemy.vy = enemy.vy < -4 ? -enemy.vy * 0.35 : 0;
+            }
+          }
+          if (enemy.phaseTimer <= 0) {
+            enemy.phase = "dead_burst";
+            enemy.phaseDuration = DEAD_BURST_DURATION;
+            enemy.phaseTimer = DEAD_BURST_DURATION;
             enemy.vx = 0;
+            enemy.vy = 0;
             enemy.vz = 0;
-            enemy.y = Math.max(enemy.y, player.y);
-            const desiredX = player.x + fx * 1.55;
-            const desiredZ = player.z + fz * 1.55;
-            enemy.x = enemy.x * 0.4 + desiredX * 0.6;
-            enemy.z = enemy.z * 0.4 + desiredZ * 0.6;
-          } else if (kind === "shockwave") {
-            enemy.phase = "airborne";
-            enemy.phaseDuration = 0;
+            enemy.y = enemy.groundY;
+            feedback.deathBurstSeq += 1;
+          }
+        } else if (enemy.phase === "dead_burst") {
+          const burstDt = Math.max(worldDt, dt * 0.65);
+          enemy.phaseTimer = Math.max(0, enemy.phaseTimer - burstDt);
+          if (enemy.phaseTimer <= 0) {
+            enemy.phase = "dead";
             enemy.phaseTimer = 0;
-            enemy.airSuspendTimer = 0;
-            enemy.y = Math.max(enemy.y, enemyGroundY + 0.14);
-            enemy.vx = kx * 18.5 * charKbMult;
-            enemy.vz = kz * 18.5 * charKbMult;
-            enemy.vy = isAmber ? 8.8 : 7.2;
           }
         }
-        feedback.hitstopTimer = hitstop;
-        feedback.hitstopDuration = hitstop;
-        feedback.hitSeq += 1;
-        feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
-        feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
-        feedback.hitDirX = kx;
-        feedback.hitDirZ = kz;
-        feedback.hitWeight = hitWeight;
+        if (enemy.phase !== "dying" && enemy.phase !== "dead_burst" && enemy.phase !== "dead") {
+          enemy.x += enemy.vx * worldDt;
+          enemy.z += enemy.vz * worldDt;
+        }
       }
-    }
-    if (player.swapSeq !== lastProcessedSwapSeq) {
-      lastProcessedSwapSeq = player.swapSeq;
-      const enemyAttacking = enemy.phase === "windup" && enemy.telegraphFlashActive || enemy.phase === "attack";
-      if (enemy.phase !== "respawn" && enemy.phase !== "dying" && enemyAttacking && distPE <= 4.5) {
-        const invDist = distPE > 1e-3 ? 1 / distPE : 0;
-        const kx = invDist > 0 ? dxPE * invDist : Math.sin(player.yaw);
-        const kz = invDist > 0 ? dzPE * invDist : Math.cos(player.yaw);
-        armoredWindupActive = false;
-        consecutiveStaggers = 0;
-        poiseAttackTimer = 3;
-        enemy.phase = "stagger";
-        enemy.phaseDuration = 0.65;
-        enemy.phaseTimer = 0.65;
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-        enemy.microDelayTimer = 0;
-        enemy.hitFlashTimer = 0.22;
-        enemy.vx = kx * 16.5;
-        enemy.vz = kz * 16.5;
-        player.energy = Math.min(player.maxEnergy, player.energy + 25);
-        player.charEnergies[player.activeChar] = player.energy;
-        player.invulnTimer = Math.max(player.invulnTimer, 0.45);
-        feedback.parrySeq += 1;
-        feedback.hitSeq += 1;
-        feedback.hitWeight = 4;
-        feedback.hitstopTimer = 0.095;
-        feedback.hitstopDuration = 0.095;
-        feedback.hitX = player.x * 0.4 + enemy.x * 0.6;
-        feedback.hitZ = player.z * 0.4 + enemy.z * 0.6;
-        feedback.hitDirX = kx;
-        feedback.hitDirZ = kz;
+      if (isEnemyAlive(enemy) && player.dashTimer <= 0 && player.swapEntryTimer <= 0 && Math.abs(player.y - enemy.y) < 1.25) {
+        const sx = enemy.x - player.x;
+        const sz = enemy.z - player.z;
+        const sDist = Math.hypot(sx, sz);
+        const minSep = (player.cubeSize + enemy.cubeSize) * 0.56;
+        if (sDist > 1e-4 && sDist < minSep) {
+          const push = (minSep - sDist) * 0.5;
+          const nx = sx / sDist;
+          const nz = sz / sDist;
+          enemy.x += nx * push;
+          enemy.z += nz * push;
+          player.x -= nx * push;
+          player.z -= nz * push;
+        }
       }
-    }
-    if (player.skillPhase === "plunge" && enemy.phase === "airborne" && distPE < 3.6) {
-      enemy.vx = 0;
-      enemy.vz = 0;
-      enemy.vy = -25;
-      enemy.airSuspendTimer = 0;
-      enemy.y = Math.max(enemyGroundY, Math.min(enemy.y, player.y + 0.15));
-    }
-    if (distPE <= 7.5 && enemy.phase !== "windup" && enemy.phase !== "attack" && enemy.phase !== "dying" && enemy.phase !== "respawn") {
-      poiseAttackTimer = Math.max(0, poiseAttackTimer - dt);
-      if (poiseAttackTimer <= 0 && distPE <= 6.5 && enemy.y <= enemyGroundY + 0.35) {
-        const toPX = player.x - enemy.x;
-        const toPZ = player.z - enemy.z;
-        const dEP = Math.hypot(toPX, toPZ);
-        const dX = dEP > 1e-3 ? toPX / dEP : Math.sin(enemy.yaw);
-        const dZ = dEP > 1e-3 ? toPZ / dEP : Math.cos(enemy.yaw);
-        forceArmoredWindup(enemy, dX, dZ);
-      }
-    }
-    const inStrictWindupWindow = enemy.phase === "windup" && enemy.telegraphFlashActive && enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
-    const inStrictAttackWindow = enemy.phase === "attack" && enemy.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN && player.dashSeq !== lastProcessedDashSeq && !enemy.perfectDodgedThisAttack && (inStrictWindupWindow || inStrictAttackWindow) && distPE < PERFECT_DODGE_RANGE) {
-      lastProcessedDashSeq = player.dashSeq;
-      enemy.perfectDodgedThisAttack = true;
-      player.invulnTimer = Math.max(player.invulnTimer, 0.45);
-      let quality;
-      let targetScale;
-      let duration;
-      if (enemy.phase === "attack" || enemy.telegraphProgress >= 0.85) {
-        const tightNorm = enemy.phase === "attack" ? 1 : Math.min(1, (enemy.telegraphProgress - 0.85) / 0.15);
-        quality = 0.88 + 0.12 * tightNorm;
-        targetScale = 0.13;
-        duration = 0.68;
-      } else {
-        const lateNorm = Math.max(
-          0,
-          Math.min(1, (enemy.telegraphProgress - PERFECT_DODGE_MIN_TELEGRAPH) / 0.2)
+      if (enemy.phase !== "dead_burst" && enemy.phase !== "dead") {
+        const isDying = enemy.phase === "dying";
+        resolveMapPosition(
+          enemy.prevX,
+          enemy.prevZ,
+          enemy.x,
+          enemy.z,
+          enemy.cubeSize * 0.5,
+          enemyMapOut
         );
-        quality = 0.6 + 0.28 * lateNorm;
-        targetScale = 0.2;
-        duration = 0.54;
-      }
-      player.dodgeCounterTimer = duration + 0.14;
-      player.energy = Math.min(player.maxEnergy, player.energy + 18);
-      player.charEnergies[player.activeChar] = player.energy;
-      time.lastDodgeQuality = quality;
-      time.targetScale = targetScale;
-      time.worldTimeScale = targetScale;
-      time.slowDuration = duration;
-      time.slowTimer = duration;
-      time.pulseX = player.x;
-      time.pulseZ = player.z;
-      time.pulseTimer = PULSE_DURATION;
-      time.dodgeTriggerSeq += 1;
-    }
-    if (!wasMicroDelayed && enemy.microDelayTimer <= 0) {
-      if (enemy.attackCooldown > 0) {
-        enemy.attackCooldown = Math.max(0, enemy.attackCooldown - worldDt);
-      }
-      const toPX = player.x - enemy.x;
-      const toPZ = player.z - enemy.z;
-      const distEP = Math.hypot(toPX, toPZ);
-      const dirToPX = distEP > 1e-3 ? toPX / distEP : Math.sin(enemy.yaw);
-      const dirToPZ = distEP > 1e-3 ? toPZ / distEP : Math.cos(enemy.yaw);
-      if (enemy.phase === "chase") {
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-        const targetYaw = Math.atan2(dirToPX, dirToPZ);
-        const yawDiff = wrapAngle(targetYaw - enemy.yaw);
-        const maxTurn = ENEMY_TURN_SPEED * worldDt;
-        if (Math.abs(yawDiff) <= maxTurn) {
-          enemy.yaw = targetYaw;
-        } else {
-          enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
+        enemy.x = enemyMapOut.x;
+        enemy.z = enemyMapOut.z;
+        enemy.groundY = enemyMapOut.floorY;
+        if (enemyMapOut.clampedX) {
+          enemy.vx = isDying ? -enemy.vx * 0.55 : 0;
         }
-        tacticalTimer = Math.max(0, tacticalTimer - worldDt);
-        if (tacticalStance === "commit") {
-          if (enemy.attackCooldown > 0) {
-            pickNextTacticalBeat();
-          }
-        } else if (tacticalTimer <= 0) {
-          if (enemy.attackCooldown <= 0) {
-            tacticalStance = "commit";
-            tacticalTimer = 1.4;
+        if (enemyMapOut.clampedZ) {
+          enemy.vz = isDying ? -enemy.vz * 0.55 : 0;
+        }
+        if (enemy.phase !== "airborne" && enemy.phase !== "dying") {
+          if (enemy.y <= enemy.groundY + 0.45 && enemy.vy <= 0) {
+            enemy.y = enemy.groundY;
+            enemy.vy = 0;
           } else {
-            pickNextTacticalBeat();
-          }
-        }
-        const perpX = -dirToPZ * strafeDir;
-        const perpZ = dirToPX * strafeDir;
-        let targetVx = 0;
-        let targetVz = 0;
-        if (tacticalStance === "commit") {
-          targetVx = dirToPX * ENEMY_COMMIT_SPEED;
-          targetVz = dirToPZ * ENEMY_COMMIT_SPEED;
-        } else if (distEP > ENEMY_FAR_DIST) {
-          targetVx = dirToPX * ENEMY_CHASE_SPEED + perpX * (ENEMY_STRAFE_SPEED * 0.35);
-          targetVz = dirToPZ * ENEMY_CHASE_SPEED + perpZ * (ENEMY_STRAFE_SPEED * 0.35);
-        } else if (distEP < ENEMY_TOO_CLOSE_DIST) {
-          targetVx = -dirToPX * ENEMY_BACKSTEP_SPEED + perpX * (ENEMY_STRAFE_SPEED * 0.55);
-          targetVz = -dirToPZ * ENEMY_BACKSTEP_SPEED + perpZ * (ENEMY_STRAFE_SPEED * 0.55);
-        } else if (tacticalStance === "hold") {
-          targetVx = 0;
-          targetVz = 0;
-        } else {
-          const radialError = distEP - ENEMY_IDEAL_RANGE;
-          const radialSpeed = Math.max(-1.6, Math.min(1.8, radialError * 1.1));
-          targetVx = perpX * ENEMY_STRAFE_SPEED + dirToPX * radialSpeed;
-          targetVz = perpZ * ENEMY_STRAFE_SPEED + dirToPZ * radialSpeed;
-        }
-        const wallMargin = enemy.cubeSize * 0.5 + 0.9;
-        if (tacticalStance === "strafe" && (Math.abs(enemy.x) > bounds.halfX - wallMargin || Math.abs(enemy.z) > bounds.halfZ - wallMargin)) {
-          if (enemy.x * targetVx > 0 || enemy.z * targetVz > 0) {
-            strafeDir = -strafeDir;
-          }
-        }
-        const dvx = targetVx - enemy.vx;
-        const dvz = targetVz - enemy.vz;
-        const dvDist = Math.hypot(dvx, dvz);
-        const maxDelta = ENEMY_CHASE_ACCEL * worldDt;
-        if (dvDist <= maxDelta) {
-          enemy.vx = targetVx;
-          enemy.vz = targetVz;
-        } else {
-          const s = maxDelta / dvDist;
-          enemy.vx += dvx * s;
-          enemy.vz += dvz * s;
-        }
-        if (enemy.attackCooldown <= 0 && (tacticalStance === "commit" && distEP <= ENEMY_ATTACK_TRIGGER_DIST || distEP <= ENEMY_TOO_CLOSE_DIST + 0.35)) {
-          enemy.phase = "windup";
-          enemy.phaseDuration = WINDUP_DURATION;
-          enemy.phaseTimer = WINDUP_DURATION;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-          enemy.perfectDodgedThisAttack = false;
-          enemy.attackHitPlayer = false;
-          enemy.attackDirX = dirToPX;
-          enemy.attackDirZ = dirToPZ;
-          pickNextTacticalBeat();
-        }
-      } else if (enemy.phase === "windup") {
-        const wasFlashing = enemy.telegraphFlashActive;
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-        const damp = Math.max(0, 1 - 12 * worldDt);
-        enemy.vx *= damp;
-        enemy.vz *= damp;
-        if (enemy.phaseTimer > TELEGRAPH_WINDOW) {
-          const targetYaw = Math.atan2(dirToPX, dirToPZ);
-          const yawDiff = wrapAngle(targetYaw - enemy.yaw);
-          const maxTurn = ENEMY_TURN_SPEED * 1.15 * worldDt;
-          if (Math.abs(yawDiff) <= maxTurn) {
-            enemy.yaw = targetYaw;
-          } else {
-            enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
-          }
-          enemy.attackDirX = Math.sin(enemy.yaw);
-          enemy.attackDirZ = Math.cos(enemy.yaw);
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-        } else {
-          if (!wasFlashing) {
-            enemy.yaw = Math.atan2(dirToPX, dirToPZ);
-            enemy.attackDirX = Math.sin(enemy.yaw);
-            enemy.attackDirZ = Math.cos(enemy.yaw);
-            feedback.telegraphSeq += 1;
-          }
-          enemy.telegraphFlashActive = true;
-          enemy.telegraphProgress = Math.min(
-            1,
-            Math.max(0, 1 - enemy.phaseTimer / TELEGRAPH_WINDOW)
-          );
-        }
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "attack";
-          enemy.phaseDuration = ATTACK_DURATION;
-          enemy.phaseTimer = ATTACK_DURATION;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 1;
-          enemy.attackSeq += 1;
-          enemy.attackHitPlayer = false;
-          enemy.vx = enemy.attackDirX * ATTACK_LUNGE_SPEED;
-          enemy.vz = enemy.attackDirZ * ATTACK_LUNGE_SPEED;
-        }
-      } else if (enemy.phase === "attack") {
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-        const t = 1 - enemy.phaseTimer / ATTACK_DURATION;
-        const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
-        enemy.vx = enemy.attackDirX * lungeSpeed;
-        enemy.vz = enemy.attackDirZ * lungeSpeed;
-        if (!enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < ATTACK_HIT_DIST && Math.abs(player.y - enemy.y) < 1.85) {
-          enemy.attackHitPlayer = true;
-          const pushX = distEP > 1e-3 ? toPX / distEP : enemy.attackDirX;
-          const pushZ = distEP > 1e-3 ? toPZ / distEP : enemy.attackDirZ;
-          player.vx += pushX * 9.5;
-          player.vz += pushZ * 9.5;
-          player.hitFlashTimer = 0.2;
-          player.invulnTimer = 0.45;
-          if (player.skillPhase !== "none") {
-            player.skillPhase = "none";
-            player.skillType = "none";
-            player.skillHitKind = "none";
-            player.skillTimer = 0;
-            player.hasAttackTarget = false;
-            if (player.y > 0) {
-              player.vy = Math.min(player.vy, 0);
+            enemy.vy -= 28 * worldDt;
+            enemy.y += enemy.vy * worldDt;
+            if (enemy.y <= enemy.groundY) {
+              enemy.y = enemy.groundY;
+              enemy.vy = 0;
             }
           }
-          feedback.playerHitSeq += 1;
+        } else if (enemy.y < enemy.groundY) {
+          enemy.y = enemy.groundY;
+          if (enemy.vy < 0) enemy.vy = 0;
         }
-        if (enemy.phaseTimer <= 0) {
-          armoredWindupActive = false;
-          enemy.phase = "recover";
-          enemy.phaseDuration = RECOVER_DURATION;
-          enemy.phaseTimer = RECOVER_DURATION;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-        }
-      } else if (enemy.phase === "recover") {
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-        const damp = Math.max(0, 1 - 14 * worldDt);
-        enemy.vx *= damp;
-        enemy.vz *= damp;
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "chase";
-          enemy.attackCooldown = ATTACK_COOLDOWN;
-        }
-      } else if (enemy.phase === "airborne") {
-        const airDt = player.skillPhase === "plunge" ? dt : worldDt;
-        if (enemy.airSuspendTimer > 0) {
-          enemy.airSuspendTimer = Math.max(0, enemy.airSuspendTimer - dt);
-          enemy.vy = 0;
-          const suspDamp = Math.max(0, 1 - 12 * dt);
-          enemy.vx *= suspDamp;
-          enemy.vz *= suspDamp;
-        } else {
-          const airDrag = Math.max(0, 1 - 1.4 * airDt);
-          enemy.vx *= airDrag;
-          enemy.vz *= airDrag;
-          enemy.vy -= 28 * airDt;
-          enemy.y += enemy.vy * airDt;
-        }
-        if (enemy.y <= enemyGroundY) {
-          enemy.y = enemyGroundY;
-          if (enemy.vy < -6 && player.skillPhase !== "plunge") {
-            enemy.vy = -enemy.vy * 0.28;
-            enemy.vx *= 0.65;
-            enemy.vz *= 0.65;
-          } else {
-            enemy.vy = 0;
-            if (player.skillPhase !== "plunge") {
-              enemy.phase = "stagger";
-              enemy.phaseDuration = 0.38;
-              enemy.phaseTimer = 0.38;
-            }
-          }
-        }
-      } else if (enemy.phase === "stagger") {
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-        const damp = Math.max(0, 1 - 10 * worldDt);
-        enemy.vx *= damp;
-        enemy.vz *= damp;
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "chase";
-          enemy.attackCooldown = Math.max(enemy.attackCooldown, 0.35);
-        }
-      } else if (enemy.phase === "dying") {
-        const dyingDt = Math.max(worldDt, dt * 0.62);
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - dyingDt);
-        const skidDamp = Math.max(0, 1 - 3.6 * dyingDt);
-        enemy.vx *= skidDamp;
-        enemy.vz *= skidDamp;
-        enemy.x += enemy.vx * dyingDt;
-        enemy.z += enemy.vz * dyingDt;
-        if (enemy.y > enemyGroundY || enemy.vy !== 0) {
-          enemy.vy -= 28 * dyingDt;
-          enemy.y += enemy.vy * dyingDt;
-          if (enemy.y <= enemyGroundY) {
-            enemy.y = enemyGroundY;
-            enemy.vy = enemy.vy < -4 ? -enemy.vy * 0.35 : 0;
-          }
-        }
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "respawn";
-          enemy.phaseDuration = RESPAWN_DURATION;
-          enemy.phaseTimer = RESPAWN_DURATION;
-          enemy.vx = 0;
-          enemy.vy = 0;
-          enemy.vz = 0;
-          enemy.y = enemyGroundY;
-          feedback.deathBurstSeq += 1;
-        }
-      } else if (enemy.phase === "respawn") {
-        const respawnDt = Math.max(worldDt, dt * 0.65);
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - respawnDt);
-        enemy.vx = 0;
-        enemy.vy = 0;
-        enemy.vz = 0;
-        if (enemy.phaseTimer <= 0) {
-          const halfCube = enemy.cubeSize * 0.5;
-          const candX1 = player.x + Math.sin(player.yaw) * 6;
-          const candZ1 = player.z + Math.cos(player.yaw) * 6;
-          resolveMapPosition(player.x, player.z, candX1, candZ1, halfCube, enemyMapOut);
-          if (Math.hypot(enemyMapOut.x - player.x, enemyMapOut.z - player.z) < 2.8) {
-            const candX2 = player.x - Math.sin(player.yaw) * 6;
-            const candZ2 = player.z - Math.cos(player.yaw) * 6;
-            resolveMapPosition(player.x, player.z, candX2, candZ2, halfCube, enemyMapOut);
-          }
-          const spawnX = enemyMapOut.x;
-          const spawnY = enemyMapOut.floorY;
-          const spawnZ = enemyMapOut.z;
-          enemyGroundY = spawnY;
-          enemy.x = spawnX;
-          enemy.y = spawnY;
-          enemy.z = spawnZ;
-          enemy.prevX = spawnX;
-          enemy.prevY = spawnY;
-          enemy.prevZ = spawnZ;
-          enemy.vx = 0;
-          enemy.vy = 0;
-          enemy.vz = 0;
-          enemy.yaw = Math.atan2(player.x - spawnX, player.z - spawnZ);
-          enemy.prevYaw = enemy.yaw;
-          enemy.hp = enemy.maxHp;
-          enemy.phase = "chase";
-          enemy.phaseTimer = 0;
-          enemy.phaseDuration = 0;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-          enemy.microDelayTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.hitFlashTimer = 0;
-          enemy.attackCooldown = 0.85;
-          consecutiveStaggers = 0;
-          poiseAttackTimer = 2.6;
-          armoredWindupActive = false;
-          resetTacticalState();
-        }
-      }
-      if (enemy.phase !== "dying" && enemy.phase !== "respawn") {
-        enemy.x += enemy.vx * worldDt;
-        enemy.z += enemy.vz * worldDt;
       }
     }
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer <= 0 && Math.abs(player.y - enemy.y) < 1.15) {
-      const sx = enemy.x - player.x;
-      const sz = enemy.z - player.z;
-      const sDist = Math.hypot(sx, sz);
-      const minSep = (player.cubeSize + enemy.cubeSize) * 0.56;
-      if (sDist > 1e-4 && sDist < minSep) {
-        const push = (minSep - sDist) * 0.5;
-        const nx = sx / sDist;
-        const nz = sz / sDist;
-        enemy.x += nx * push;
-        enemy.z += nz * push;
-        player.x -= nx * push;
-        player.z -= nz * push;
-      }
-    }
-    if (enemy.phase !== "respawn") {
-      const halfCube = enemy.cubeSize * 0.5;
-      const isDying = enemy.phase === "dying";
-      resolveMapPosition(
-        enemy.prevX,
-        enemy.prevZ,
-        enemy.x,
-        enemy.z,
-        halfCube,
-        enemyMapOut
-      );
-      enemy.x = enemyMapOut.x;
-      enemy.z = enemyMapOut.z;
-      enemyGroundY = enemyMapOut.floorY;
-      if (enemyMapOut.clampedX) {
-        enemy.vx = isDying ? -enemy.vx * 0.55 : 0;
-      }
-      if (enemyMapOut.clampedZ) {
-        enemy.vz = isDying ? -enemy.vz * 0.55 : 0;
-      }
-      if (enemy.phase !== "airborne" && enemy.phase !== "dying") {
-        if (enemy.y <= enemyGroundY + 0.45 && enemy.vy <= 0) {
-          enemy.y = enemyGroundY;
-          enemy.vy = 0;
-        } else {
-          enemy.vy -= 28 * worldDt;
-          enemy.y += enemy.vy * worldDt;
-          if (enemy.y <= enemyGroundY) {
-            enemy.y = enemyGroundY;
-            enemy.vy = 0;
-          }
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (!isEnemyAlive(a)) continue;
+      for (let j = i + 1; j < enemies.length; j++) {
+        const b = enemies[j];
+        if (!isEnemyAlive(b) || Math.abs(a.y - b.y) > 1.5) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const minSep = (a.cubeSize + b.cubeSize) * 0.65;
+        const dSq = dx * dx + dz * dz;
+        if (dSq > 1e-4 && dSq < minSep * minSep) {
+          const d = Math.sqrt(dSq);
+          const push = (minSep - d) * 0.45;
+          const nx = dx / d;
+          const nz = dz / d;
+          a.x -= nx * push;
+          a.z -= nz * push;
+          b.x += nx * push;
+          b.z += nz * push;
         }
-      } else if (enemy.y < enemyGroundY) {
-        enemy.y = enemyGroundY;
-        if (enemy.vy < 0) enemy.vy = 0;
       }
     }
   }
@@ -31275,20 +31351,7 @@ void main() {
   function createStarBladeGeometry(length, width) {
     const hl = length * 0.5;
     const hw = width * 0.5;
-    const positions = new Float32Array([
-      0,
-      hl,
-      0,
-      hw,
-      0,
-      0,
-      0,
-      -hl,
-      0,
-      -hw,
-      0,
-      0
-    ]);
+    const positions = new Float32Array([0, hl, 0, hw, 0, 0, 0, -hl, 0, -hw, 0, 0]);
     const indices = [0, 1, 2, 0, 2, 3];
     const geom = new BufferGeometry();
     geom.setAttribute("position", new BufferAttribute(positions, 3));
@@ -31315,154 +31378,184 @@ void main() {
     tex.colorSpace = SRGBColorSpace;
     return tex;
   }
-  function createEnemyVisuals(cubeSize) {
+  function createEnemyPoolVisuals(enemies) {
     const root = new Group();
-    root.name = "Enemy3DRoot";
-    const halfCube = cubeSize * 0.5;
-    const cubeGeo = new BoxGeometry(cubeSize, cubeSize, cubeSize);
-    const cubeMat = new MeshStandardMaterial({
-      color: 1181983,
-      emissive: 1706286,
-      emissiveIntensity: 0.72,
-      metalness: 0.78,
-      roughness: 0.24
-    });
-    const cubeMesh = new Mesh(cubeGeo, cubeMat);
-    cubeMesh.position.y = halfCube;
-    root.add(cubeMesh);
-    const edgesGeo = new EdgesGeometry(cubeGeo);
-    const edgesMat = new LineBasicMaterial({ color: 9133302 });
-    const edgeLines = new LineSegments(edgesGeo, edgesMat);
-    edgeLines.scale.setScalar(1.005);
-    cubeMesh.add(edgeLines);
-    const glowDiscTex = createEnemyGlowDiscTexture();
-    const glowDiscGeo = new PlaneGeometry(cubeSize * 2.6, cubeSize * 2.6);
-    const glowDiscMat = new MeshBasicMaterial({
-      map: glowDiscTex,
-      transparent: true,
-      opacity: 0.75,
-      blending: AdditiveBlending,
-      depthWrite: false
-    });
-    const glowDisc = new Mesh(glowDiscGeo, glowDiscMat);
-    glowDisc.rotation.x = -Math.PI * 0.5;
-    glowDisc.position.y = 0.016;
-    root.add(glowDisc);
-    const shardGeo = new OctahedronGeometry(1, 0);
-    const shardMaterials = [];
-    for (let i = 0; i < CRYSTAL_SHARDS.length; i++) {
-      const spec = CRYSTAL_SHARDS[i];
-      const mat = new MeshStandardMaterial({
-        color: 16777215,
-        emissive: 16777215,
-        emissiveIntensity: 1.35,
-        metalness: 0.52,
-        roughness: 0.14,
-        flatShading: true
-      });
-      shardMaterials.push(mat);
-      const shard = new Mesh(shardGeo, mat);
-      shard.position.set(spec.px * cubeSize, spec.py * cubeSize, spec.pz * cubeSize);
-      shard.rotation.set(spec.rx, spec.ry, spec.rz);
-      shard.scale.set(spec.sx * cubeSize, spec.sy * cubeSize, spec.sz * cubeSize);
-      cubeMesh.add(shard);
-    }
-    const telegraphGroup = new Group();
-    telegraphGroup.visible = false;
-    root.add(telegraphGroup);
-    const mainBladeGeo = createStarBladeGeometry(cubeSize * 3.1, cubeSize * 0.24);
-    const diagBladeGeo = createStarBladeGeometry(cubeSize * 1.9, cubeSize * 0.15);
-    const coreStarGeo = new OctahedronGeometry(cubeSize * 0.24, 0);
-    const starRingGeo = new RingGeometry(cubeSize * 0.72, cubeSize * 0.84, 32);
-    const starMainMat = new MeshBasicMaterial({
-      color: 16774338,
-      transparent: true,
-      opacity: 0.96,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const starAccentMat = new MeshBasicMaterial({
-      color: 16722565,
-      transparent: true,
-      opacity: 0.88,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const starRingMat = new MeshBasicMaterial({
-      color: 16762941,
-      transparent: true,
-      opacity: 0.85,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const starFace = new Group();
-    starFace.rotation.x = -0.58;
-    telegraphGroup.add(starFace);
-    const vBlade = new Mesh(mainBladeGeo, starMainMat);
-    starFace.add(vBlade);
-    const hBlade = new Mesh(mainBladeGeo, starMainMat);
-    hBlade.rotation.z = Math.PI * 0.5;
-    starFace.add(hBlade);
-    const dBlade1 = new Mesh(diagBladeGeo, starAccentMat);
-    dBlade1.rotation.z = Math.PI * 0.25;
-    starFace.add(dBlade1);
-    const dBlade2 = new Mesh(diagBladeGeo, starAccentMat);
-    dBlade2.rotation.z = -Math.PI * 0.25;
-    starFace.add(dBlade2);
-    const starRing = new Mesh(starRingGeo, starRingMat);
-    starFace.add(starRing);
-    const starCore = new Mesh(coreStarGeo, starMainMat);
-    starFace.add(starCore);
-    const attackArcGroup = new Group();
-    attackArcGroup.visible = false;
-    root.add(attackArcGroup);
-    const enemyArcGeo = createEnemyAttackArcGeometry(
-      cubeSize * 0.78,
-      cubeSize * 1.95,
-      Math.PI * 0.86,
-      24
-    );
-    const enemyArcMat = new MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.92,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const enemyArcMesh = new Mesh(enemyArcGeo, enemyArcMat);
-    attackArcGroup.add(enemyArcMesh);
-    const hpGroup = new Group();
-    hpGroup.rotation.x = -0.62;
-    root.add(hpGroup);
-    const hpBarWidth = cubeSize * 1.25;
-    const hpBarHeight = 0.095;
-    const hpBgGeo = new PlaneGeometry(hpBarWidth + 0.06, hpBarHeight + 0.05);
-    const hpBgMat = new MeshBasicMaterial({
+    root.name = "HollowEnemyPoolRoot";
+    const sharedCubeGeo = new BoxGeometry(1, 1, 1);
+    const sharedEdgesGeo = new EdgesGeometry(sharedCubeGeo);
+    const sharedShardGeo = new OctahedronGeometry(1, 0);
+    const sharedGlowDiscGeo = new PlaneGeometry(2.5, 2.5);
+    const sharedGlowDiscTex = createEnemyGlowDiscTexture();
+    const sharedMainBladeGeo = createStarBladeGeometry(3.1, 0.24);
+    const sharedDiagBladeGeo = createStarBladeGeometry(1.9, 0.15);
+    const sharedCoreStarGeo = new OctahedronGeometry(0.24, 0);
+    const sharedStarRingGeo = new RingGeometry(0.72, 0.84, 24);
+    const sharedEnemyArcGeo = createEnemyAttackArcGeometry(0.78, 1.95, Math.PI * 0.86, 20);
+    const sharedHpBgGeo = new PlaneGeometry(1.32, 0.14);
+    const sharedHpFillGeo = new PlaneGeometry(1.25, 0.095);
+    sharedHpFillGeo.translate(0.625, 0, 0);
+    const sharedHpBgMat = new MeshBasicMaterial({
       color: 592664,
       transparent: true,
       opacity: 0.72,
       depthWrite: false,
       side: DoubleSide
     });
-    const hpBgMesh = new Mesh(hpBgGeo, hpBgMat);
-    hpGroup.add(hpBgMesh);
-    const hpFillGeo = new PlaneGeometry(hpBarWidth, hpBarHeight);
-    hpFillGeo.translate(hpBarWidth * 0.5, 0, 0);
-    const hpFillMat = new MeshBasicMaterial({
+    const sharedHpFillMat = new MeshBasicMaterial({
       color: 16007054,
       transparent: true,
       opacity: 0.94,
       depthWrite: false,
       side: DoubleSide
     });
-    const hpFillMesh = new Mesh(hpFillGeo, hpFillMat);
-    hpFillMesh.position.set(-hpBarWidth * 0.5, 0, 6e-3);
-    hpGroup.add(hpFillMesh);
-    const pulseRingGeo = new RingGeometry(0.68, 1, 48);
+    const sharedBossHpFillMat = new MeshBasicMaterial({
+      color: 16722565,
+      transparent: true,
+      opacity: 0.98,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const sharedRainbowMats = [];
+    for (let i = 0; i < CRYSTAL_SHARDS.length; i++) {
+      sharedRainbowMats.push(
+        new MeshLambertMaterial({
+          color: 16777215,
+          emissive: 16777215,
+          emissiveIntensity: 1.35
+        })
+      );
+    }
+    const sharedHitWhiteShardMat = new MeshBasicMaterial({ color: 16777215 });
+    const units = [];
+    for (let idx = 0; idx < enemies.length; idx++) {
+      const e = enemies[idx];
+      const unitGroup = new Group();
+      root.add(unitGroup);
+      const cubeMat = new MeshLambertMaterial({
+        color: e.isBoss ? 1705512 : 1181983,
+        emissive: e.isBoss ? 2754629 : 1706286,
+        emissiveIntensity: 0.8
+      });
+      const cubeMesh = new Mesh(sharedCubeGeo, cubeMat);
+      unitGroup.add(cubeMesh);
+      const edgesMat = new LineBasicMaterial({
+        color: e.isBoss ? 16722565 : 9133302
+      });
+      const edgeLines = new LineSegments(sharedEdgesGeo, edgesMat);
+      edgeLines.scale.setScalar(1.006);
+      cubeMesh.add(edgeLines);
+      const shardCount = e.cubeSize >= 1.4 ? CRYSTAL_SHARDS.length : 8;
+      const shardMeshes = [];
+      for (let s = 0; s < shardCount; s++) {
+        const spec = CRYSTAL_SHARDS[s];
+        const shard = new Mesh(sharedShardGeo, sharedRainbowMats[s]);
+        shard.position.set(spec.px, spec.py, spec.pz);
+        shard.rotation.set(spec.rx, spec.ry, spec.rz);
+        shard.scale.set(spec.sx, spec.sy, spec.sz);
+        cubeMesh.add(shard);
+        shardMeshes.push(shard);
+      }
+      const glowDiscMat = new MeshBasicMaterial({
+        map: sharedGlowDiscTex,
+        transparent: true,
+        opacity: 0.72,
+        blending: AdditiveBlending,
+        depthWrite: false
+      });
+      const glowDisc = new Mesh(sharedGlowDiscGeo, glowDiscMat);
+      glowDisc.rotation.x = -Math.PI * 0.5;
+      unitGroup.add(glowDisc);
+      const telegraphGroup = new Group();
+      telegraphGroup.visible = false;
+      unitGroup.add(telegraphGroup);
+      const starFace = new Group();
+      starFace.rotation.x = -0.58;
+      telegraphGroup.add(starFace);
+      const starMainMat = new MeshBasicMaterial({
+        color: 16774338,
+        transparent: true,
+        opacity: 0.96,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      const starAccentMat = new MeshBasicMaterial({
+        color: 16722565,
+        transparent: true,
+        opacity: 0.88,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      const starRingMat = new MeshBasicMaterial({
+        color: 16762941,
+        transparent: true,
+        opacity: 0.85,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      const vBlade = new Mesh(sharedMainBladeGeo, starMainMat);
+      starFace.add(vBlade);
+      const hBlade = new Mesh(sharedMainBladeGeo, starMainMat);
+      hBlade.rotation.z = Math.PI * 0.5;
+      starFace.add(hBlade);
+      const dBlade1 = new Mesh(sharedDiagBladeGeo, starAccentMat);
+      dBlade1.rotation.z = Math.PI * 0.25;
+      starFace.add(dBlade1);
+      const dBlade2 = new Mesh(sharedDiagBladeGeo, starAccentMat);
+      dBlade2.rotation.z = -Math.PI * 0.25;
+      starFace.add(dBlade2);
+      const starRing = new Mesh(sharedStarRingGeo, starRingMat);
+      starFace.add(starRing);
+      const starCore = new Mesh(sharedCoreStarGeo, starMainMat);
+      starFace.add(starCore);
+      const attackArcGroup = new Group();
+      attackArcGroup.visible = false;
+      unitGroup.add(attackArcGroup);
+      const enemyArcMat = new MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      const enemyArcMesh = new Mesh(sharedEnemyArcGeo, enemyArcMat);
+      attackArcGroup.add(enemyArcMesh);
+      const hpGroup = new Group();
+      hpGroup.rotation.x = -0.62;
+      unitGroup.add(hpGroup);
+      const hpBgMesh = new Mesh(sharedHpBgGeo, sharedHpBgMat);
+      hpGroup.add(hpBgMesh);
+      const hpFillMesh = new Mesh(
+        sharedHpFillGeo,
+        e.isBoss ? sharedBossHpFillMat : sharedHpFillMat
+      );
+      hpFillMesh.position.set(-0.625, 0, 6e-3);
+      hpGroup.add(hpFillMesh);
+      units.push({
+        unitGroup,
+        cubeMesh,
+        cubeMat,
+        edgesMat,
+        shardMeshes,
+        glowDisc,
+        glowDiscMat,
+        telegraphGroup,
+        starFace,
+        starRing,
+        starMainMat,
+        starAccentMat,
+        starRingMat,
+        attackArcGroup,
+        enemyArcMat,
+        hpGroup,
+        hpFillMesh,
+        wasBursting: false
+      });
+    }
+    const pulseRingGeo = new RingGeometry(0.68, 1, 40);
     const pulseRingMat = new MeshBasicMaterial({
       color: 6813951,
       transparent: true,
@@ -31473,10 +31566,9 @@ void main() {
     });
     const pulseRing = new Mesh(pulseRingGeo, pulseRingMat);
     pulseRing.rotation.x = -Math.PI * 0.5;
-    pulseRing.position.y = 0.045;
     pulseRing.visible = false;
     root.add(pulseRing);
-    const innerPulseGeo = new RingGeometry(0.86, 0.94, 48);
+    const innerPulseGeo = new RingGeometry(0.86, 0.94, 40);
     const innerPulseMat = new MeshBasicMaterial({
       color: 16777215,
       transparent: true,
@@ -31493,7 +31585,7 @@ void main() {
     const dataSquareGeo = new PlaneGeometry(0.32, 0.32);
     const dataBarGeo = new BoxGeometry(0.46, 0.075, 0.075);
     const dataCubeGeo = new BoxGeometry(0.21, 0.21, 0.21);
-    const burstRingGeo = new RingGeometry(0.45, 0.92, 40);
+    const burstRingGeo = new RingGeometry(0.45, 0.92, 32);
     const burstRingMat = new MeshBasicMaterial({
       color: 16731634,
       transparent: true,
@@ -31515,26 +31607,19 @@ void main() {
       depthWrite: false
     });
     const burstCoreMesh = new Mesh(burstCoreGeo, burstCoreMat);
-    burstCoreMesh.position.y = halfCube;
+    burstCoreMesh.position.y = 0.65;
     shardBurstGroup.add(burstCoreMesh);
     const shardHexPalette = [
       2290687,
-      // electric cyan
       16719828,
-      // hot magenta
       16777215,
-      // blinding white
       16770560,
-      // neon yellow
       11032055,
-      // hyper violet
       3735452
-      // neon mint
     ];
     const dataShards = [];
     for (let i = 0; i < DATA_SHARD_COUNT; i++) {
-      const geomKind = i % 3;
-      const geom = geomKind === 0 ? dataSquareGeo : geomKind === 1 ? dataBarGeo : dataCubeGeo;
+      const geom = i % 3 === 0 ? dataSquareGeo : i % 3 === 1 ? dataBarGeo : dataCubeGeo;
       const mat = new MeshBasicMaterial({
         color: shardHexPalette[i % shardHexPalette.length],
         transparent: true,
@@ -31564,6 +31649,12 @@ void main() {
         life: 0.74 + i * 41 % 100 * 48e-4
       });
     }
+    let burstTimer = 0;
+    let burstDuration = DEAD_BURST_DURATION;
+    let burstOriginX = 0;
+    let burstOriginY = 0;
+    let burstOriginZ = 0;
+    let burstScaleMult = 1;
     const impactSparksGroup = new Group();
     root.add(impactSparksGroup);
     const sparkNeedleGeo = new OctahedronGeometry(1, 0);
@@ -31628,7 +31719,7 @@ void main() {
     cutFlashFace.add(cutSecondaryMesh);
     const cutCoreMesh = new Mesh(cutCoreGeo, cutPrimaryMat);
     cutFlashFace.add(cutCoreMesh);
-    const impactRingGeo = new RingGeometry(0.45, 0.72, 32);
+    const impactRingGeo = new RingGeometry(0.45, 0.72, 28);
     const impactRingMat = new MeshBasicMaterial({
       color: 2290687,
       transparent: true,
@@ -31647,24 +31738,13 @@ void main() {
     const sparkColorMagenta = new Color(16723701);
     const sparkColorGold = new Color(16765503);
     const sparkColorGoldWhite = new Color(16774584);
-    let lastSparkHitSeq = 0;
-    let cutFlashTimer = 0;
-    let cutFlashDuration = 0.14;
-    let cutFlashBaseScale = 1;
-    let cutFlashAngle = 0.45;
-    let impactRingTimer = 0;
-    const impactRingDuration = 0.16;
-    let impactRingBaseScale = 1;
-    let sparkFloorY = 0;
-    let lastRenderTimeSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : 0;
-    let wasRespawning = false;
-    let burstOriginX = 0;
-    let burstOriginY = 0;
-    let burstOriginZ = 0;
     const baseBodyColor = new Color(1181983);
+    const bossBodyColor = new Color(1705512);
     const baseBodyEmissive = new Color(1706286);
+    const bossBodyEmissive = new Color(2754629);
     const hitBodyEmissive = new Color(16773112);
     const baseEdgeColor = new Color(9133302);
+    const bossEdgeColor = new Color(16722565);
     const armoredEdgeColor = new Color(16762941);
     const hitEdgeColor = new Color(16777215);
     const strobePalette = [
@@ -31675,6 +31755,16 @@ void main() {
       new Color(10289407),
       new Color(16718411)
     ];
+    let lastSparkHitSeq = 0;
+    let cutFlashTimer = 0;
+    let cutFlashDuration = 0.14;
+    let cutFlashBaseScale = 1;
+    let cutFlashAngle = 0.45;
+    let impactRingTimer = 0;
+    const impactRingDuration = 0.16;
+    let impactRingBaseScale = 1;
+    let sparkFloorY = 0;
+    let lastRenderTimeSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : 0;
     function triggerImpactBurst(fb, hitHeightY) {
       const w = fb.hitWeight;
       const baseYaw = Math.atan2(fb.hitDirX, fb.hitDirZ);
@@ -31748,11 +31838,7 @@ void main() {
         cutPrimaryMat.color.copy(sparkColorGoldWhite);
         cutAccentMat.color.copy(sparkColorGold);
         impactRingMat.color.copy(sparkColorGold);
-      } else if (w === 5) {
-        cutPrimaryMat.color.copy(sparkColorWhite);
-        cutAccentMat.color.copy(sparkColorMagenta);
-        impactRingMat.color.copy(sparkColorMagenta);
-      } else if (w === 3) {
+      } else if (w === 5 || w === 3) {
         cutPrimaryMat.color.copy(sparkColorWhite);
         cutAccentMat.color.copy(sparkColorMagenta);
         impactRingMat.color.copy(sparkColorMagenta);
@@ -31766,17 +31852,37 @@ void main() {
         impactRingMat.color.copy(sparkColorCyan);
       }
     }
-    function updateVisuals(enemy, time, alpha, feedback) {
+    function updateVisuals(enemyList, time, alpha, feedback) {
       const nowSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : lastRenderTimeSec;
       const vfxDt = Math.min(0.05, Math.max(0, nowSec - lastRenderTimeSec));
       lastRenderTimeSec = nowSec;
-      const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
-      const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
-      const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
-      const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
+      let refClock = 0;
+      for (let i = 0; i < enemyList.length; i++) {
+        if (isEnemyAlive(enemyList[i])) {
+          refClock = enemyList[i].worldClock;
+          break;
+        }
+      }
+      const hueBase = refClock * 0.38 % 1;
+      for (let s = 0; s < sharedRainbowMats.length; s++) {
+        const mat = sharedRainbowMats[s];
+        const hue = (hueBase + CRYSTAL_SHARDS[s].hueOffset) % 1;
+        const emHue = (hue + 0.09) % 1;
+        mat.color.setHSL(hue, 0.95, 0.58);
+        mat.emissive.setHSL(emHue, 1, 0.52);
+      }
       if (feedback && feedback.hitSeq !== lastSparkHitSeq) {
         lastSparkHitSeq = feedback.hitSeq;
-        triggerImpactBurst(feedback, iy);
+        const hitFloor = sampleFloorY(feedback.hitX, feedback.hitZ);
+        let hitY = hitFloor > -1.5 ? hitFloor : 0;
+        for (let i = 0; i < enemyList.length; i++) {
+          const e = enemyList[i];
+          if (e.hitFlashTimer >= 0.12 && Math.hypot(e.x - feedback.hitX, e.z - feedback.hitZ) < 2.2) {
+            hitY = e.y;
+            break;
+          }
+        }
+        triggerImpactBurst(feedback, hitY);
       }
       for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
         const s = impactSparks[i];
@@ -31861,32 +31967,196 @@ void main() {
       } else {
         pulseRing.visible = false;
       }
-      if (enemy.phase === "respawn") {
-        if (!wasRespawning) {
-          wasRespawning = true;
-          burstOriginX = enemy.x;
-          const bFloor = sampleFloorY(enemy.x, enemy.z);
-          burstOriginY = bFloor > -1.5 ? bFloor : 0;
-          burstOriginZ = enemy.z;
+      const count = Math.min(enemyList.length, units.length);
+      for (let i = 0; i < count; i++) {
+        const enemy = enemyList[i];
+        const u = units[i];
+        if (enemy.phase === "dead") {
+          u.unitGroup.visible = false;
+          u.wasBursting = false;
+          continue;
         }
-        cubeMesh.visible = false;
-        glowDisc.visible = false;
-        hpGroup.visible = false;
-        telegraphGroup.visible = false;
-        attackArcGroup.visible = false;
-        const burstElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
-        shardBurstGroup.visible = true;
+        if (enemy.phase === "dead_burst") {
+          u.unitGroup.visible = false;
+          if (!u.wasBursting) {
+            u.wasBursting = true;
+            burstOriginX = enemy.x;
+            burstOriginY = enemy.groundY;
+            burstOriginZ = enemy.z;
+            burstDuration = DEAD_BURST_DURATION;
+            burstTimer = DEAD_BURST_DURATION;
+            burstScaleMult = enemy.isBoss ? 1.55 : enemy.cubeSize >= 1.4 ? 1.25 : 1;
+          }
+          continue;
+        }
+        u.wasBursting = false;
+        u.unitGroup.visible = true;
+        const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
+        const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
+        const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
+        const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
+        const cs = enemy.cubeSize;
+        const halfCube = cs * 0.5;
+        const heightAboveGround = Math.max(0, iy - enemy.groundY);
+        if (enemy.phase === "dying") {
+          u.hpGroup.visible = false;
+          u.telegraphGroup.visible = false;
+          u.attackArcGroup.visible = false;
+          const dyingElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
+          const dyingT = enemy.phaseDuration > 0 ? Math.min(1, dyingElapsed / enemy.phaseDuration) : 1;
+          const amp = (0.08 + 0.24 * dyingT) * (cs / ENEMY_CUBE_SIZE);
+          const jx = (Math.sin(dyingElapsed * 173) + Math.cos(dyingElapsed * 293) * 0.6) * amp;
+          const jy = Math.abs(Math.sin(dyingElapsed * 137)) * (0.14 + 0.24 * dyingT);
+          const jz = (Math.cos(dyingElapsed * 197) + Math.sin(dyingElapsed * 251) * 0.6) * amp;
+          u.cubeMesh.position.set(ix + jx, iy + halfCube + jy, iz + jz);
+          u.cubeMesh.rotation.set(
+            Math.sin(dyingElapsed * 95) * 0.38 * (0.35 + dyingT),
+            iYaw + dyingElapsed * 9.5,
+            Math.cos(dyingElapsed * 113) * 0.38 * (0.35 + dyingT)
+          );
+          u.cubeMesh.scale.set(
+            cs * (1 + Math.sin(dyingElapsed * 160) * 0.38 * (0.3 + dyingT)),
+            cs * (1 + Math.cos(dyingElapsed * 190) * 0.42 * (0.3 + dyingT)),
+            cs * (1 + Math.sin(dyingElapsed * 145 + 1.4) * 0.38 * (0.3 + dyingT))
+          );
+          u.glowDisc.position.set(ix, enemy.groundY + 0.02, iz);
+          u.glowDisc.scale.setScalar(cs * Math.max(0.45, 1 - heightAboveGround * 0.14));
+          const strobeIdx = Math.floor(dyingElapsed * 42) % strobePalette.length;
+          u.cubeMat.color.copy(strobePalette[(strobeIdx + 1) % strobePalette.length]);
+          u.cubeMat.emissive.copy(strobePalette[strobeIdx]);
+          u.cubeMat.emissiveIntensity = 2.6 + 2 * dyingT;
+          u.edgesMat.color.copy(strobePalette[(strobeIdx + 2) % strobePalette.length]);
+          for (let s = 0; s < u.shardMeshes.length; s++) {
+            u.shardMeshes[s].material = sharedHitWhiteShardMat;
+          }
+          continue;
+        }
+        u.hpGroup.visible = true;
+        let jitterX = 0;
+        let jitterZ = 0;
+        let squashAmp = 0;
+        if (enemy.microDelayTimer > 0) {
+          const jPhase = enemy.microDelayTimer * 180;
+          jitterX += Math.sin(jPhase) * 0.065;
+          jitterZ += Math.cos(jPhase * 1.3) * 0.065;
+        }
+        if (feedback && enemy.hitFlashTimer > 0 && (feedback.hitstopTimer > 0 || enemy.hitFlashTimer > 0)) {
+          const w = feedback.hitWeight;
+          const weightAmp = w === 1 ? 0.68 : w === 2 ? 0.95 : w === 3 ? 1.55 : w === 4 ? 1.45 : 1.8;
+          const inHitstop = feedback.hitstopTimer > 0;
+          const decay = inHitstop ? 1 : Math.min(1, enemy.hitFlashTimer / 0.14) * 0.65;
+          const perpX = -feedback.hitDirZ;
+          const perpZ = feedback.hitDirX;
+          const vibWave = Math.sin(nowSec * 165) * (inHitstop ? 0.15 : 0.085) * weightAmp * decay;
+          jitterX += perpX * vibWave;
+          jitterZ += perpZ * vibWave;
+          squashAmp = 0.18 * weightAmp * decay;
+        }
+        u.cubeMesh.position.set(ix + jitterX, iy + halfCube, iz + jitterZ);
+        u.cubeMesh.rotation.set(0, iYaw, 0);
+        u.glowDisc.position.set(ix, enemy.groundY + 0.02, iz);
+        u.glowDisc.scale.setScalar(cs * Math.max(0.45, 1 - heightAboveGround * 0.14));
+        u.glowDiscMat.opacity = Math.max(0.2, 0.72 - heightAboveGround * 0.16);
+        let sx = 1;
+        let sy = 1;
+        let sz = 1;
+        if (enemy.phase === "airborne") {
+          u.cubeMesh.rotation.x = Math.max(-0.55, Math.min(0.55, -enemy.vy * 0.04));
+          u.cubeMesh.rotation.z = Math.sin(enemy.worldClock * 11) * 0.22;
+          sx = 0.94;
+          sy = 1.08;
+          sz = 0.94;
+        } else if (enemy.phase === "windup") {
+          const p = enemy.telegraphFlashActive ? 0.5 + 0.5 * enemy.telegraphProgress : 0.35;
+          sx = 1 + 0.08 * p;
+          sy = 1 - 0.1 * p;
+          sz = 1 + 0.08 * p;
+        } else if (enemy.phase === "attack") {
+          sx = 0.88;
+          sy = 0.92;
+          sz = 1.24;
+        } else if (enemy.phase === "stagger") {
+          const st = enemy.phaseDuration > 0 ? enemy.phaseTimer / enemy.phaseDuration : 0;
+          sx = 1 + 0.08 * st;
+          sy = 1 - 0.06 * st;
+          sz = 1 - 0.08 * st;
+          u.cubeMesh.rotation.z = Math.sin(st * Math.PI * 3) * 0.14 * st;
+        }
+        if (squashAmp > 0) {
+          sx *= 1 + squashAmp * 0.85;
+          sy *= 1 + squashAmp * 0.55;
+          sz *= Math.max(0.62, 1 - squashAmp * 1.15);
+        }
+        u.cubeMesh.scale.set(cs * sx, cs * sy, cs * sz);
+        const isHitFlashing = enemy.hitFlashTimer > 0;
+        if (isHitFlashing) {
+          u.cubeMat.color.copy(enemy.isBoss ? bossBodyColor : baseBodyColor);
+          u.cubeMat.emissive.copy(hitBodyEmissive);
+          u.cubeMat.emissiveIntensity = 1.9;
+          u.edgesMat.color.copy(hitEdgeColor);
+          for (let s = 0; s < u.shardMeshes.length; s++) {
+            u.shardMeshes[s].material = sharedHitWhiteShardMat;
+          }
+        } else {
+          u.cubeMat.color.copy(enemy.isBoss ? bossBodyColor : baseBodyColor);
+          u.cubeMat.emissive.copy(enemy.isBoss ? bossBodyEmissive : baseBodyEmissive);
+          u.cubeMat.emissiveIntensity = enemy.telegraphFlashActive || enemy.armoredWindupActive ? 1.2 : 0.8;
+          u.edgesMat.color.copy(
+            enemy.telegraphFlashActive || enemy.armoredWindupActive ? armoredEdgeColor : enemy.isBoss ? bossEdgeColor : baseEdgeColor
+          );
+          for (let s = 0; s < u.shardMeshes.length; s++) {
+            u.shardMeshes[s].material = sharedRainbowMats[s];
+          }
+        }
+        if (enemy.telegraphFlashActive) {
+          const p = enemy.telegraphProgress;
+          u.telegraphGroup.visible = true;
+          u.telegraphGroup.position.set(ix, iy + cs * 1.08, iz);
+          const flareScale = (p < 0.22 ? 0.35 + p / 0.22 * 0.95 : 1.3 - (p - 0.22) * 0.35) * cs;
+          const pulse = 1 + Math.sin(p * Math.PI * 3) * 0.12;
+          u.starFace.scale.setScalar(flareScale * pulse);
+          u.starFace.rotation.z = p * 0.65;
+          u.starRing.scale.setScalar(Math.max(0.3, 1.65 - p * 1.15));
+          const flashAlpha = p < 0.12 ? p / 0.12 : 1;
+          u.starMainMat.opacity = 0.96 * flashAlpha;
+          u.starAccentMat.opacity = (0.75 + 0.25 * p) * flashAlpha;
+          u.starRingMat.opacity = (0.55 + 0.45 * p) * flashAlpha;
+        } else {
+          u.telegraphGroup.visible = false;
+        }
+        if (enemy.phase === "attack" && enemy.phaseDuration > 0) {
+          const t = Math.min(1, Math.max(0, 1 - enemy.phaseTimer / enemy.phaseDuration));
+          const inv = 1 - t;
+          const easeOut = 1 - inv * inv * inv;
+          u.attackArcGroup.visible = true;
+          u.attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
+          u.attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
+          const arcScale = (0.8 + easeOut * 0.35) * cs;
+          u.attackArcGroup.scale.set(arcScale, cs, arcScale);
+          u.enemyArcMat.opacity = 0.95 * (1 - t * 0.8);
+        } else {
+          u.attackArcGroup.visible = false;
+        }
+        const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+        u.hpGroup.position.set(ix, iy + cs + 0.72, iz);
+        u.hpGroup.scale.setScalar(enemy.isBoss ? 1.55 : enemy.cubeSize >= 1.4 ? 1.2 : 1);
+        u.hpFillMesh.scale.x = Math.max(1e-3, hpRatio);
+        u.hpFillMesh.visible = hpRatio > 0;
+      }
+      if (burstTimer > 0) {
+        burstTimer = Math.max(0, burstTimer - vfxDt);
+        const burstElapsed = burstDuration - burstTimer;
+        shardBurstGroup.visible = burstTimer > 0;
         shardBurstGroup.position.set(burstOriginX, burstOriginY, burstOriginZ);
         if (burstElapsed < 0.32) {
           const bt = burstElapsed / 0.32;
           const bEase = 1 - Math.pow(1 - bt, 3);
           burstRingMesh.visible = true;
-          const rScale = 0.55 + bEase * 4.9;
+          const rScale = (0.55 + bEase * 4.9) * burstScaleMult;
           burstRingMesh.scale.set(rScale, rScale, 1);
           burstRingMat.opacity = (1 - bt) * 0.92;
           burstCoreMesh.visible = true;
-          const cScale = 0.75 + bEase * 1.9;
-          burstCoreMesh.scale.setScalar(cScale);
+          burstCoreMesh.scale.setScalar((0.75 + bEase * 1.9) * burstScaleMult);
           burstCoreMesh.rotation.set(bt * 4, bt * 6, 0);
           burstCoreMat.opacity = Math.pow(1 - bt, 1.8) * 0.95;
         } else {
@@ -31894,7 +32164,7 @@ void main() {
           burstCoreMesh.visible = false;
         }
         const gravity = 22;
-        const startY = halfCube * 0.95;
+        const startY = 0.65 * burstScaleMult;
         const floorY = 0.08;
         for (let i = 0; i < dataShards.length; i++) {
           const s = dataShards[i];
@@ -31912,15 +32182,15 @@ void main() {
           let pz;
           if (t <= tHit) {
             py = startY + s.vy * t - 0.5 * gravity * t * t;
-            px = s.vx * t;
-            pz = s.vz * t;
+            px = s.vx * t * burstScaleMult;
+            pz = s.vz * t * burstScaleMult;
           } else {
             const dtAfter = t - tHit;
             const vImpact = gravity * tHit - s.vy;
             const vBounce = vImpact * 0.48;
             py = Math.max(floorY, floorY + vBounce * dtAfter - 0.5 * gravity * dtAfter * dtAfter);
-            px = s.vx * tHit + s.vx * 0.62 * dtAfter;
-            pz = s.vz * tHit + s.vz * 0.62 * dtAfter;
+            px = (s.vx * tHit + s.vx * 0.62 * dtAfter) * burstScaleMult;
+            pz = (s.vz * tHit + s.vz * 0.62 * dtAfter) * burstScaleMult;
           }
           s.mesh.position.set(px, py, pz);
           s.mesh.rotation.set(
@@ -31929,207 +32199,43 @@ void main() {
             s.rz0 + s.rzRate * t
           );
           const shrink = lifeNorm < 0.62 ? 1 : Math.max(0.01, 1 - (lifeNorm - 0.62) / 0.38);
-          s.mesh.scale.setScalar(s.baseScale * shrink);
+          s.mesh.scale.setScalar(s.baseScale * shrink * burstScaleMult);
           s.mat.opacity = Math.pow(Math.max(0, 1 - lifeNorm), 1.35);
         }
-        return;
-      }
-      wasRespawning = false;
-      shardBurstGroup.visible = false;
-      if (enemy.phase === "dying") {
-        cubeMesh.visible = true;
-        glowDisc.visible = true;
-        hpGroup.visible = false;
-        telegraphGroup.visible = false;
-        attackArcGroup.visible = false;
-        const dyingElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
-        const dyingT = enemy.phaseDuration > 0 ? Math.min(1, dyingElapsed / enemy.phaseDuration) : 1;
-        const amp = 0.08 + 0.24 * dyingT;
-        const jx = (Math.sin(dyingElapsed * 173) + Math.cos(dyingElapsed * 293) * 0.6) * amp;
-        const jy = Math.abs(Math.sin(dyingElapsed * 137)) * (0.14 + 0.24 * dyingT);
-        const jz = (Math.cos(dyingElapsed * 197) + Math.sin(dyingElapsed * 251) * 0.6) * amp;
-        cubeMesh.position.set(ix + jx, iy + halfCube + jy, iz + jz);
-        cubeMesh.rotation.set(
-          Math.sin(dyingElapsed * 95) * 0.38 * (0.35 + dyingT),
-          iYaw + dyingElapsed * 9.5,
-          Math.cos(dyingElapsed * 113) * 0.38 * (0.35 + dyingT)
-        );
-        cubeMesh.scale.set(
-          1 + Math.sin(dyingElapsed * 160) * 0.38 * (0.3 + dyingT),
-          1 + Math.cos(dyingElapsed * 190) * 0.42 * (0.3 + dyingT),
-          1 + Math.sin(dyingElapsed * 145 + 1.4) * 0.38 * (0.3 + dyingT)
-        );
-        const dyingFloor = sampleFloorY(ix, iz);
-        const dyingGround = dyingFloor > -1.5 ? dyingFloor : 0;
-        const dyingAbove = Math.max(0, iy - dyingGround);
-        glowDisc.position.set(ix, dyingGround + 0.02, iz);
-        glowDisc.scale.setScalar(Math.max(0.45, 1 - dyingAbove * 0.14));
-        glowDiscMat.opacity = Math.max(0.2, 0.75 - dyingAbove * 0.16);
-        const strobeIdx = Math.floor(dyingElapsed * 42) % strobePalette.length;
-        cubeMat.color.copy(strobePalette[(strobeIdx + 1) % strobePalette.length]);
-        cubeMat.emissive.copy(strobePalette[strobeIdx]);
-        cubeMat.emissiveIntensity = 2.6 + 2 * dyingT;
-        edgesMat.color.copy(strobePalette[(strobeIdx + 2) % strobePalette.length]);
-        for (let i = 0; i < shardMaterials.length; i++) {
-          const mat = shardMaterials[i];
-          const sColor = strobePalette[(strobeIdx + i) % strobePalette.length];
-          mat.color.copy(sColor);
-          mat.emissive.copy(sColor);
-          mat.emissiveIntensity = 3.2;
-        }
-        return;
-      }
-      cubeMesh.visible = true;
-      glowDisc.visible = true;
-      hpGroup.visible = true;
-      let jitterX = 0;
-      let jitterZ = 0;
-      let squashAmp = 0;
-      if (enemy.microDelayTimer > 0) {
-        const jPhase = enemy.microDelayTimer * 180;
-        jitterX += Math.sin(jPhase) * 0.065;
-        jitterZ += Math.cos(jPhase * 1.3) * 0.065;
-      }
-      if (feedback && (feedback.hitstopTimer > 0 || enemy.hitFlashTimer > 0)) {
-        const w = feedback.hitWeight;
-        const weightAmp = w === 1 ? 0.68 : w === 2 ? 0.95 : w === 3 ? 1.55 : w === 4 ? 1.45 : 1.8;
-        const inHitstop = feedback.hitstopTimer > 0;
-        const decay = inHitstop ? 1 : Math.min(1, enemy.hitFlashTimer / 0.14) * 0.65;
-        const perpX = -feedback.hitDirZ;
-        const perpZ = feedback.hitDirX;
-        const vibWave = Math.sin(nowSec * 165) * (inHitstop ? 0.15 : 0.085) * weightAmp * decay;
-        jitterX += perpX * vibWave;
-        jitterZ += perpZ * vibWave;
-        squashAmp = 0.18 * weightAmp * decay;
-      }
-      const curFloor = sampleFloorY(ix, iz);
-      const curGround = curFloor > -1.5 ? curFloor : 0;
-      const heightAboveGround = Math.max(0, iy - curGround);
-      cubeMesh.position.set(ix + jitterX, iy + halfCube, iz + jitterZ);
-      cubeMesh.rotation.set(0, iYaw, 0);
-      glowDisc.position.set(ix, curGround + 0.02, iz);
-      glowDisc.scale.setScalar(Math.max(0.45, 1 - heightAboveGround * 0.14));
-      glowDiscMat.opacity = Math.max(0.2, 0.75 - heightAboveGround * 0.16);
-      let sx = 1;
-      let sy = 1;
-      let sz = 1;
-      if (enemy.phase === "airborne") {
-        cubeMesh.rotation.x = Math.max(-0.55, Math.min(0.55, -enemy.vy * 0.04));
-        cubeMesh.rotation.z = Math.sin(enemy.worldClock * 11) * 0.22;
-        sx = 0.94;
-        sy = 1.08;
-        sz = 0.94;
-      } else if (enemy.phase === "windup") {
-        const p = enemy.telegraphFlashActive ? 0.5 + 0.5 * enemy.telegraphProgress : 0.35;
-        sx = 1 + 0.08 * p;
-        sy = 1 - 0.1 * p;
-        sz = 1 + 0.08 * p;
-      } else if (enemy.phase === "attack") {
-        sx = 0.88;
-        sy = 0.92;
-        sz = 1.24;
-      } else if (enemy.phase === "stagger") {
-        const st = enemy.phaseDuration > 0 ? enemy.phaseTimer / enemy.phaseDuration : 0;
-        sx = 1 + 0.08 * st;
-        sy = 1 - 0.06 * st;
-        sz = 1 - 0.08 * st;
-        cubeMesh.rotation.z = Math.sin(st * Math.PI * 3) * 0.14 * st;
-      }
-      if (squashAmp > 0) {
-        sx *= 1 + squashAmp * 0.85;
-        sy *= 1 + squashAmp * 0.55;
-        sz *= Math.max(0.62, 1 - squashAmp * 1.15);
-      }
-      cubeMesh.scale.set(sx, sy, sz);
-      const isHitFlashing = enemy.hitFlashTimer > 0;
-      const hueBase = enemy.worldClock * 0.38 % 1;
-      if (isHitFlashing) {
-        cubeMat.color.copy(baseBodyColor);
-        cubeMat.emissive.copy(hitBodyEmissive);
-        cubeMat.emissiveIntensity = 1.9;
-        edgesMat.color.copy(hitEdgeColor);
       } else {
-        cubeMat.color.copy(baseBodyColor);
-        cubeMat.emissive.copy(baseBodyEmissive);
-        cubeMat.emissiveIntensity = enemy.telegraphFlashActive || armoredWindupActive ? 1.15 : 0.72;
-        edgesMat.color.copy(
-          enemy.telegraphFlashActive || armoredWindupActive ? armoredEdgeColor : baseEdgeColor
-        );
+        shardBurstGroup.visible = false;
       }
-      for (let i = 0; i < shardMaterials.length; i++) {
-        const mat = shardMaterials[i];
-        if (isHitFlashing) {
-          mat.color.setRGB(1, 1, 1);
-          mat.emissive.setRGB(1, 0.92, 0.98);
-          mat.emissiveIntensity = 2.4;
-        } else {
-          const hue = (hueBase + CRYSTAL_SHARDS[i].hueOffset) % 1;
-          const emHue = (hue + 0.09) % 1;
-          mat.color.setHSL(hue, 0.95, 0.58);
-          mat.emissive.setHSL(emHue, 1, 0.52);
-          mat.emissiveIntensity = enemy.telegraphFlashActive ? 1.85 : 1.35;
-        }
-      }
-      if (enemy.telegraphFlashActive) {
-        const p = enemy.telegraphProgress;
-        telegraphGroup.visible = true;
-        telegraphGroup.position.set(ix, iy + cubeSize * 1.08, iz);
-        const flareScale = p < 0.22 ? 0.35 + p / 0.22 * 0.95 : 1.3 - (p - 0.22) * 0.35;
-        const pulse = 1 + Math.sin(p * Math.PI * 3) * 0.12;
-        starFace.scale.setScalar(flareScale * pulse);
-        starFace.rotation.z = p * 0.65;
-        const ringScale = 1.65 - p * 1.15;
-        starRing.scale.setScalar(Math.max(0.3, ringScale));
-        const flashAlpha = p < 0.12 ? p / 0.12 : 1;
-        starMainMat.opacity = 0.96 * flashAlpha;
-        starAccentMat.opacity = (0.75 + 0.25 * p) * flashAlpha;
-        starRingMat.opacity = (0.55 + 0.45 * p) * flashAlpha;
-      } else {
-        telegraphGroup.visible = false;
-      }
-      if (enemy.phase === "attack" && enemy.phaseDuration > 0) {
-        const t = Math.min(1, Math.max(0, 1 - enemy.phaseTimer / enemy.phaseDuration));
-        const inv = 1 - t;
-        const easeOut = 1 - inv * inv * inv;
-        attackArcGroup.visible = true;
-        attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
-        attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
-        const arcScale = 0.8 + easeOut * 0.35;
-        attackArcGroup.scale.set(arcScale, 1, arcScale);
-        enemyArcMat.opacity = 0.95 * (1 - t * 0.8);
-      } else {
-        attackArcGroup.visible = false;
-      }
-      const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-      hpGroup.position.set(ix, iy + cubeSize + 0.72, iz);
-      hpFillMesh.scale.x = Math.max(1e-3, hpRatio);
-      hpFillMesh.visible = hpRatio > 0;
     }
     function dispose() {
-      cubeGeo.dispose();
-      cubeMat.dispose();
-      edgesGeo.dispose();
-      edgesMat.dispose();
-      glowDiscGeo.dispose();
-      glowDiscMat.dispose();
-      glowDiscTex.dispose();
-      shardGeo.dispose();
-      for (let i = 0; i < shardMaterials.length; i++) {
-        shardMaterials[i].dispose();
+      sharedCubeGeo.dispose();
+      sharedEdgesGeo.dispose();
+      sharedShardGeo.dispose();
+      sharedGlowDiscGeo.dispose();
+      sharedGlowDiscTex.dispose();
+      sharedMainBladeGeo.dispose();
+      sharedDiagBladeGeo.dispose();
+      sharedCoreStarGeo.dispose();
+      sharedStarRingGeo.dispose();
+      sharedEnemyArcGeo.dispose();
+      sharedHpBgGeo.dispose();
+      sharedHpFillGeo.dispose();
+      sharedHpBgMat.dispose();
+      sharedHpFillMat.dispose();
+      sharedBossHpFillMat.dispose();
+      sharedHitWhiteShardMat.dispose();
+      for (let i = 0; i < sharedRainbowMats.length; i++) {
+        sharedRainbowMats[i].dispose();
       }
-      mainBladeGeo.dispose();
-      diagBladeGeo.dispose();
-      coreStarGeo.dispose();
-      starRingGeo.dispose();
-      starMainMat.dispose();
-      starAccentMat.dispose();
-      starRingMat.dispose();
-      enemyArcGeo.dispose();
-      enemyArcMat.dispose();
-      hpBgGeo.dispose();
-      hpBgMat.dispose();
-      hpFillGeo.dispose();
-      hpFillMat.dispose();
+      for (let i = 0; i < units.length; i++) {
+        const u = units[i];
+        u.cubeMat.dispose();
+        u.edgesMat.dispose();
+        u.glowDiscMat.dispose();
+        u.starMainMat.dispose();
+        u.starAccentMat.dispose();
+        u.starRingMat.dispose();
+        u.enemyArcMat.dispose();
+      }
       pulseRingGeo.dispose();
       pulseRingMat.dispose();
       innerPulseGeo.dispose();
@@ -32158,8 +32264,6 @@ void main() {
     }
     return {
       root,
-      cubeMesh,
-      pulseRing,
       updateVisuals,
       dispose
     };
@@ -32188,10 +32292,14 @@ void main() {
   var ATTACK_COOLDOWN2 = 0.24;
   var ATTACK_LUNGE_SPEED2 = 7.2;
   var ATTACK_BUFFER_TIME = 0.14;
-  var COMBO_DURATIONS = [0.19, 0.19, 0.23, 0.3];
-  var COMBO_COOLDOWNS = [0.2, 0.2, 0.24, 0.38];
-  var COMBO_RESET_WINDOWS = [0.65, 0.65, 0.72, 0];
-  var COMBO_LUNGE_SPEEDS = [6.8, 7.2, 9.8, 12.6];
+  var BLUE_COMBO_DURATIONS = [0.19, 0.19, 0.23, 0.3];
+  var BLUE_COMBO_COOLDOWNS = [0.2, 0.2, 0.24, 0.38];
+  var BLUE_COMBO_RESET_WINDOWS = [0.65, 0.65, 0.72, 0];
+  var BLUE_COMBO_LUNGE_SPEEDS = [6.8, 7.2, 9.8, 12.6];
+  var PURPLE_COMBO_DURATIONS = [0.23, 0.23, 0.34];
+  var PURPLE_COMBO_COOLDOWNS = [0.25, 0.25, 0.42];
+  var PURPLE_COMBO_RESET_WINDOWS = [0.74, 0.74, 0];
+  var PURPLE_COMBO_LUNGE_SPEEDS = [7.4, 7.8, 11.4];
   var SKILL_START_ENERGY = 60;
   var SKILL_MAX_ENERGY = 100;
   var SKILL_ENHANCED_COST = 60;
@@ -32199,6 +32307,10 @@ void main() {
   var SHOCKWAVE_VFX_DURATION = 0.48;
   var SWAP_COOLDOWN = 0.6;
   var SWAP_FLASH_DURATION = 0.28;
+  var SWAP_GHOST_DURATION = 0.28;
+  var SWAP_ENTRY_DURATION = 0.14;
+  var SWAP_BEHIND_DIST = 2.8;
+  var SWAP_ENTRY_SPEED = 20;
   var VELOCITY_SNAP_EPSILON = 0.02;
   var YAW_SNAP_EPSILON = 2e-3;
   function wrapAngle2(rad) {
@@ -32227,6 +32339,15 @@ void main() {
       swapCooldown: 0,
       swapFlashTimer: 0,
       swapSeq: 0,
+      swapGhostTimer: 0,
+      swapGhostChar: 0,
+      swapGhostX: PLAYER_SPAWN.x,
+      swapGhostY: PLAYER_SPAWN.y,
+      swapGhostZ: PLAYER_SPAWN.z,
+      swapGhostYaw: PLAYER_SPAWN.yaw,
+      swapEntryTimer: 0,
+      swapEntryDirX: Math.sin(PLAYER_SPAWN.yaw),
+      swapEntryDirZ: Math.cos(PLAYER_SPAWN.yaw),
       charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY],
       charSkillCooldowns: [0, 0],
       dashTimer: 0,
@@ -32277,6 +32398,7 @@ void main() {
     p.charEnergies[p.activeChar] = p.energy;
     if (p.swapCooldown > 0) p.swapCooldown = Math.max(0, p.swapCooldown - dt);
     if (p.swapFlashTimer > 0) p.swapFlashTimer = Math.max(0, p.swapFlashTimer - dt);
+    if (p.swapGhostTimer > 0) p.swapGhostTimer = Math.max(0, p.swapGhostTimer - dt);
     if (p.charSkillCooldowns[0] > 0) {
       p.charSkillCooldowns[0] = Math.max(0, p.charSkillCooldowns[0] - dt);
     }
@@ -32293,11 +32415,48 @@ void main() {
     if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
     if (p.dodgeCounterTimer > 0) p.dodgeCounterTimer = Math.max(0, p.dodgeCounterTimer - dt);
     if (input.swapPressed && p.swapCooldown <= 0) {
+      p.swapGhostChar = p.activeChar;
+      p.swapGhostX = p.x;
+      p.swapGhostY = p.y;
+      p.swapGhostZ = p.z;
+      p.swapGhostYaw = p.yaw;
+      p.swapGhostTimer = SWAP_GHOST_DURATION;
+      let fwdX = Math.sin(p.yaw);
+      let fwdZ = Math.cos(p.yaw);
+      if (target && target.active) {
+        const tdx = target.x - p.x;
+        const tdz = target.z - p.z;
+        const tDist = Math.hypot(tdx, tdz);
+        if (tDist > 1e-4 && tDist <= 14) {
+          fwdX = tdx / tDist;
+          fwdZ = tdz / tDist;
+        }
+      }
       p.charEnergies[p.activeChar] = p.energy;
       p.charSkillCooldowns[p.activeChar] = p.skillCooldown;
       p.activeChar = p.activeChar === 0 ? 1 : 0;
       p.energy = p.charEnergies[p.activeChar];
       p.skillCooldown = p.charSkillCooldowns[p.activeChar];
+      const behindX = p.x - fwdX * SWAP_BEHIND_DIST;
+      const behindZ = p.z - fwdZ * SWAP_BEHIND_DIST;
+      resolveMapPosition(p.x, p.z, behindX, behindZ, p.cubeSize * 0.5, mapOut);
+      p.x = mapOut.x;
+      p.z = mapOut.z;
+      p.prevX = mapOut.x;
+      p.prevZ = mapOut.z;
+      p.groundY = mapOut.floorY;
+      p.y = mapOut.floorY;
+      p.prevY = mapOut.floorY;
+      p.vy = 0;
+      p.zoneGroupId = mapOut.groupId;
+      const entryYaw = Math.atan2(fwdX, fwdZ);
+      p.yaw = entryYaw;
+      p.prevYaw = entryYaw;
+      p.swapEntryTimer = SWAP_ENTRY_DURATION;
+      p.swapEntryDirX = fwdX;
+      p.swapEntryDirZ = fwdZ;
+      p.vx = fwdX * SWAP_ENTRY_SPEED;
+      p.vz = fwdZ * SWAP_ENTRY_SPEED;
       p.skillPhase = "none";
       p.skillType = "none";
       p.skillHitKind = "none";
@@ -32311,27 +32470,10 @@ void main() {
       p.hasAttackTarget = false;
       p.dashTimer = 0;
       p.isSprinting = false;
-      if (p.y > p.groundY) {
-        p.vy = Math.min(p.vy, 0);
-      }
       p.swapCooldown = SWAP_COOLDOWN;
       p.swapFlashTimer = SWAP_FLASH_DURATION;
       p.swapSeq += 1;
       p.invulnTimer = Math.max(p.invulnTimer, 0.25);
-      if (target && target.active) {
-        const dx = target.x - p.x;
-        const dz = target.z - p.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 1e-4) {
-          p.yaw = Math.atan2(dx, dz);
-          const tagSpeed = dist > 2.2 ? 12.5 : 4.5;
-          p.vx = dx / dist * tagSpeed;
-          p.vz = dz / dist * tagSpeed;
-        }
-      } else {
-        p.vx = Math.sin(p.yaw) * 10.5;
-        p.vz = Math.cos(p.yaw) * 10.5;
-      }
     }
     if (input.skillPressed && p.skillPhase === "none" && p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK) {
       let triggeredType = "none";
@@ -32346,10 +32488,8 @@ void main() {
       }
       if (triggeredType !== "none") {
         p.dashTimer = 0;
+        p.swapEntryTimer = 0;
         p.skillType = triggeredType;
-        p.skillPhase = "launch";
-        p.skillDuration = 0.2;
-        p.skillTimer = 0.2;
         p.comboStep = 0;
         p.comboResetTimer = 0;
         p.attackBufferTimer = 0;
@@ -32366,8 +32506,8 @@ void main() {
             p.hasAttackTarget = true;
             p.attackTargetX = target.x;
             p.attackTargetZ = target.z;
-            if (dist > 1.55) {
-              const closingSpeed = Math.min(24, Math.max(10, (dist - 1.35) / 0.14));
+            if (dist > 1.65) {
+              const closingSpeed = Math.min(24, Math.max(10, (dist - 1.45) / 0.14));
               p.vx = dx / dist * closingSpeed;
               p.vz = dz / dist * closingSpeed;
             } else {
@@ -32384,15 +32524,39 @@ void main() {
           p.vx = Math.sin(p.yaw) * 7.5;
           p.vz = Math.cos(p.yaw) * 7.5;
         }
-        p.vy = 2;
-        p.skillHitSeq += 1;
-        p.skillHitKind = "launch";
         p.slashYaw = p.yaw;
         p.slashOriginX = p.x;
         p.slashOriginZ = p.z;
-        p.attackDuration = 0.2;
-        p.attackTimer = 0.2;
-        p.attackCooldown = 0.2;
+        p.skillHitSeq += 1;
+        if (p.activeChar === 1) {
+          p.vy = 0;
+          if (triggeredType === "basic") {
+            p.skillPhase = "launch";
+            p.skillDuration = 0.22;
+            p.skillTimer = 0.22;
+            p.skillHitKind = "launch";
+            p.attackDuration = 0.22;
+            p.attackTimer = 0.22;
+            p.attackCooldown = 0.22;
+          } else {
+            p.skillPhase = "upper1";
+            p.skillDuration = 0.18;
+            p.skillTimer = 0.18;
+            p.skillHitKind = "upper1";
+            p.attackDuration = 0.18;
+            p.attackTimer = 0.18;
+            p.attackCooldown = 0.18;
+          }
+        } else {
+          p.skillPhase = "launch";
+          p.skillDuration = 0.2;
+          p.skillTimer = 0.2;
+          p.vy = 2;
+          p.skillHitKind = "launch";
+          p.attackDuration = 0.2;
+          p.attackTimer = 0.2;
+          p.attackCooldown = 0.2;
+        }
       }
     }
     if (p.skillPhase !== "none") {
@@ -32404,7 +32568,7 @@ void main() {
         p.skillTimer = Math.max(0, p.skillTimer - dt);
         if (p.hasAttackTarget) {
           const dT = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
-          if (dT <= 1.45) {
+          if (dT <= 1.55) {
             p.vx *= 0.2;
             p.vz *= 0.2;
           }
@@ -32413,34 +32577,128 @@ void main() {
           p.vx *= damp;
           p.vz *= damp;
         }
-        p.y = Math.max(p.groundY, p.y + p.vy * dt);
-        p.vy = Math.max(0, p.vy - 10 * dt);
+        if (p.activeChar === 0) {
+          p.y = Math.max(p.groundY, p.y + p.vy * dt);
+          p.vy = Math.max(0, p.vy - 10 * dt);
+        } else {
+          p.y = p.groundY;
+          p.vy = 0;
+        }
         if (p.skillTimer <= 0) {
-          const isEnh = p.skillType === "enhanced";
-          const jumpDur = isEnh ? 0.18 : 0.2;
-          p.skillPhase = "jump";
-          p.skillDuration = jumpDur;
-          p.skillTimer = jumpDur;
-          p.vy = isEnh ? 16.5 : 14.5;
           if (target && target.active) {
             const dx = target.x - p.x;
             const dz = target.z - p.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist > 1e-4) {
+            if (Math.hypot(dx, dz) > 1e-4) {
               p.yaw = Math.atan2(dx, dz);
             }
-            if (dist > 1.35 && dist <= 6.5) {
-              const closeV = Math.min(18, (dist - 1.25) / jumpDur);
-              p.vx = dx / dist * closeV;
-              p.vz = dz / dist * closeV;
-            } else {
-              p.vx *= 0.3;
-              p.vz *= 0.3;
-            }
-          } else {
-            p.vx = Math.sin(p.yaw) * 4;
-            p.vz = Math.cos(p.yaw) * 4;
           }
+          if (p.activeChar === 1) {
+            p.skillPhase = "hammer_slam";
+            p.skillDuration = 0.28;
+            p.skillTimer = 0.28;
+            p.vy = 0;
+            p.vx = Math.sin(p.yaw) * 4.5;
+            p.vz = Math.cos(p.yaw) * 4.5;
+            p.skillHitSeq += 1;
+            p.skillHitKind = "hammer_slam";
+            p.slashYaw = p.yaw;
+            p.slashOriginX = p.x;
+            p.slashOriginZ = p.z;
+            p.attackDuration = 0.28;
+            p.attackTimer = 0.28;
+          } else {
+            const isEnh = p.skillType === "enhanced";
+            const jumpDur = isEnh ? 0.18 : 0.2;
+            p.skillPhase = "jump";
+            p.skillDuration = jumpDur;
+            p.skillTimer = jumpDur;
+            p.vy = isEnh ? 16.5 : 14.5;
+            if (target && target.active) {
+              const dx = target.x - p.x;
+              const dz = target.z - p.z;
+              const dist = Math.hypot(dx, dz);
+              if (dist > 1.35 && dist <= 6.5) {
+                const closeV = Math.min(18, (dist - 1.25) / jumpDur);
+                p.vx = dx / dist * closeV;
+                p.vz = dz / dist * closeV;
+              } else {
+                p.vx *= 0.3;
+                p.vz *= 0.3;
+              }
+            } else {
+              p.vx = Math.sin(p.yaw) * 4;
+              p.vz = Math.cos(p.yaw) * 4;
+            }
+          }
+        }
+      } else if (p.skillPhase === "upper1" || p.skillPhase === "upper2" || p.skillPhase === "upper3") {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+        p.y = p.groundY;
+        p.vy = 0;
+        if (p.hasAttackTarget) {
+          const dT = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
+          if (dT <= 1.6) {
+            p.vx *= 0.2;
+            p.vz *= 0.2;
+          }
+        } else {
+          const damp = Math.max(0, 1 - 8 * dt);
+          p.vx *= damp;
+          p.vz *= damp;
+        }
+        if (p.skillTimer <= 0) {
+          if (target && target.active) {
+            const dx = target.x - p.x;
+            const dz = target.z - p.z;
+            if (Math.hypot(dx, dz) > 1e-4) {
+              p.yaw = Math.atan2(dx, dz);
+            }
+          }
+          p.slashYaw = p.yaw;
+          p.slashOriginX = p.x;
+          p.slashOriginZ = p.z;
+          p.skillHitSeq += 1;
+          if (p.skillPhase === "upper1") {
+            p.skillPhase = "upper2";
+            p.skillDuration = 0.18;
+            p.skillTimer = 0.18;
+            p.skillHitKind = "upper2";
+            p.attackDuration = 0.18;
+            p.attackTimer = 0.18;
+            p.vx = Math.sin(p.yaw) * 3.5;
+            p.vz = Math.cos(p.yaw) * 3.5;
+          } else if (p.skillPhase === "upper2") {
+            p.skillPhase = "upper3";
+            p.skillDuration = 0.18;
+            p.skillTimer = 0.18;
+            p.skillHitKind = "upper3";
+            p.attackDuration = 0.18;
+            p.attackTimer = 0.18;
+            p.vx = Math.sin(p.yaw) * 3.5;
+            p.vz = Math.cos(p.yaw) * 3.5;
+          } else {
+            p.skillPhase = "hammer_send";
+            p.skillDuration = 0.28;
+            p.skillTimer = 0.28;
+            p.skillHitKind = "hammer_send";
+            p.attackDuration = 0.28;
+            p.attackTimer = 0.28;
+            p.vx = Math.sin(p.yaw) * 7.5;
+            p.vz = Math.cos(p.yaw) * 7.5;
+          }
+        }
+      } else if (p.skillPhase === "hammer_slam" || p.skillPhase === "hammer_send") {
+        p.skillTimer = Math.max(0, p.skillTimer - dt);
+        p.y = p.groundY;
+        p.vy = 0;
+        const damp = Math.max(0, 1 - 10 * dt);
+        p.vx *= damp;
+        p.vz *= damp;
+        if (p.skillTimer <= 0) {
+          p.skillPhase = "none";
+          p.skillType = "none";
+          p.skillHitKind = "none";
+          p.hasAttackTarget = false;
         }
       } else if (p.skillPhase === "jump") {
         p.skillTimer = Math.max(0, p.skillTimer - dt);
@@ -32464,28 +32722,7 @@ void main() {
           p.slashYaw = p.yaw;
           p.slashOriginX = p.x;
           p.slashOriginZ = p.z;
-          if (p.activeChar === 1) {
-            if (p.skillType === "basic") {
-              p.skillPhase = "plunge";
-              p.skillDuration = 0.45;
-              p.skillTimer = 0.45;
-              p.vx = 0;
-              p.vz = 0;
-              p.vy = -27;
-              p.skillHitKind = "none";
-            } else {
-              p.skillPhase = "air_hit1";
-              p.skillDuration = 0.2;
-              p.skillTimer = 0.2;
-              p.vx = 0;
-              p.vy = 0;
-              p.vz = 0;
-              p.skillHitSeq += 1;
-              p.skillHitKind = "air_hit1";
-              p.attackDuration = 0.2;
-              p.attackTimer = 0.2;
-            }
-          } else if (p.skillType === "basic") {
+          if (p.skillType === "basic") {
             p.skillPhase = "diag_send";
             p.skillDuration = 0.24;
             p.skillTimer = 0.24;
@@ -32515,33 +32752,23 @@ void main() {
         p.vy = 0;
         p.vz = 0;
         if (p.skillTimer <= 0) {
-          if (p.activeChar === 1) {
-            p.skillPhase = "plunge";
-            p.skillDuration = 0.45;
-            p.skillTimer = 0.45;
-            p.vx = 0;
-            p.vz = 0;
-            p.vy = -30;
-            p.skillHitKind = "none";
-          } else {
-            if (target && target.active) {
-              const dx = target.x - p.x;
-              const dz = target.z - p.z;
-              if (Math.hypot(dx, dz) > 1e-4) {
-                p.yaw = Math.atan2(dx, dz);
-              }
+          if (target && target.active) {
+            const dx = target.x - p.x;
+            const dz = target.z - p.z;
+            if (Math.hypot(dx, dz) > 1e-4) {
+              p.yaw = Math.atan2(dx, dz);
             }
-            p.skillPhase = "air_hit2";
-            p.skillDuration = 0.16;
-            p.skillTimer = 0.16;
-            p.skillHitSeq += 1;
-            p.skillHitKind = "air_hit2";
-            p.slashYaw = p.yaw;
-            p.slashOriginX = p.x;
-            p.slashOriginZ = p.z;
-            p.attackDuration = 0.16;
-            p.attackTimer = 0.16;
           }
+          p.skillPhase = "air_hit2";
+          p.skillDuration = 0.16;
+          p.skillTimer = 0.16;
+          p.skillHitSeq += 1;
+          p.skillHitKind = "air_hit2";
+          p.slashYaw = p.yaw;
+          p.slashOriginX = p.x;
+          p.slashOriginZ = p.z;
+          p.attackDuration = 0.16;
+          p.attackTimer = 0.16;
         }
       } else if (p.skillPhase === "air_hit2") {
         p.skillTimer = Math.max(0, p.skillTimer - dt);
@@ -32657,6 +32884,7 @@ void main() {
       p.dashTimer = DASH_DURATION;
       p.dashCooldown = DASH_COOLDOWN;
       p.dashSeq += 1;
+      p.swapEntryTimer = 0;
       p.isSprinting = true;
       p.comboStep = 0;
       p.comboResetTimer = 0;
@@ -32673,28 +32901,37 @@ void main() {
     if (p.attackBufferTimer > 0 && p.attackCooldown <= 0 && p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK) {
       p.attackBufferTimer = 0;
       p.isSprinting = false;
+      p.swapEntryTimer = 0;
+      const isPurple = p.activeChar === 1;
+      const maxCombo = isPurple ? 3 : 4;
       let lungeSpeed = ATTACK_LUNGE_SPEED2;
-      const isAmber = p.activeChar === 1;
-      const heavyAdd = isAmber ? 0.04 : 0;
       if (p.dodgeCounterTimer > 0) {
         p.dodgeCounterTimer = 0;
         p.attackIsCounter = true;
         p.comboStep = 1;
-        p.attackDuration = ATTACK_DURATION2 + heavyAdd;
-        p.attackTimer = ATTACK_DURATION2 + heavyAdd;
-        p.attackCooldown = ATTACK_COOLDOWN2 + heavyAdd;
-        p.comboResetTimer = COMBO_RESET_WINDOWS[0];
-        lungeSpeed = isAmber ? 11.8 : 10.5;
+        p.attackDuration = isPurple ? 0.26 : ATTACK_DURATION2;
+        p.attackTimer = p.attackDuration;
+        p.attackCooldown = isPurple ? 0.28 : ATTACK_COOLDOWN2;
+        p.comboResetTimer = isPurple ? PURPLE_COMBO_RESET_WINDOWS[0] : BLUE_COMBO_RESET_WINDOWS[0];
+        lungeSpeed = isPurple ? 11.5 : 10.5;
       } else {
         p.attackIsCounter = false;
-        const nextStep = p.comboStep >= 4 || p.comboResetTimer <= 0 ? 1 : p.comboStep + 1;
+        const nextStep = p.comboStep >= maxCombo || p.comboResetTimer <= 0 ? 1 : p.comboStep + 1;
         const idx = nextStep - 1;
         p.comboStep = nextStep;
-        p.attackDuration = COMBO_DURATIONS[idx] + heavyAdd;
-        p.attackTimer = COMBO_DURATIONS[idx] + heavyAdd;
-        p.attackCooldown = COMBO_COOLDOWNS[idx] + heavyAdd;
-        p.comboResetTimer = COMBO_RESET_WINDOWS[idx];
-        lungeSpeed = COMBO_LUNGE_SPEEDS[idx] * (isAmber ? 1.12 : 1);
+        if (isPurple) {
+          p.attackDuration = PURPLE_COMBO_DURATIONS[idx];
+          p.attackTimer = PURPLE_COMBO_DURATIONS[idx];
+          p.attackCooldown = PURPLE_COMBO_COOLDOWNS[idx];
+          p.comboResetTimer = PURPLE_COMBO_RESET_WINDOWS[idx];
+          lungeSpeed = PURPLE_COMBO_LUNGE_SPEEDS[idx];
+        } else {
+          p.attackDuration = BLUE_COMBO_DURATIONS[idx];
+          p.attackTimer = BLUE_COMBO_DURATIONS[idx];
+          p.attackCooldown = BLUE_COMBO_COOLDOWNS[idx];
+          p.comboResetTimer = BLUE_COMBO_RESET_WINDOWS[idx];
+          lungeSpeed = BLUE_COMBO_LUNGE_SPEEDS[idx];
+        }
       }
       p.attackSeq += 1;
       p.slashOriginX = p.x;
@@ -32706,7 +32943,8 @@ void main() {
         if (dist > 1e-4) {
           p.yaw = Math.atan2(dx, dz);
         }
-        const dashSlashRange = p.attackIsCounter ? 6.8 : p.comboStep === 4 ? 6 : 5.5;
+        const isFinisher = p.comboStep === maxCombo;
+        const dashSlashRange = p.attackIsCounter ? 6.8 : isFinisher ? 6.2 : 5.5;
         if (dist <= dashSlashRange) {
           p.hasAttackTarget = true;
           p.attackTargetX = target.x;
@@ -32721,7 +32959,7 @@ void main() {
           } else {
             const fx = Math.sin(p.yaw);
             const fz = Math.cos(p.yaw);
-            const closeStep = p.comboStep === 4 ? 4.2 : 3;
+            const closeStep = isFinisher ? 4.2 : 3;
             p.vx = fx * closeStep;
             p.vz = fz * closeStep;
           }
@@ -32741,7 +32979,17 @@ void main() {
       }
       p.slashYaw = p.yaw;
     }
-    if (p.dashTimer > 0) {
+    if (p.swapEntryTimer > 0) {
+      p.swapEntryTimer = Math.max(0, p.swapEntryTimer - dt);
+      const entryRatio = p.swapEntryTimer / SWAP_ENTRY_DURATION;
+      const speed = SWAP_ENTRY_SPEED * (0.35 + 0.65 * entryRatio);
+      p.vx = p.swapEntryDirX * speed;
+      p.vz = p.swapEntryDirZ * speed;
+      if (p.swapEntryTimer <= 0 && !hasMoveInput) {
+        p.vx *= 0.25;
+        p.vz *= 0.25;
+      }
+    } else if (p.dashTimer > 0) {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.vx = p.dashDirX * DASH_SPEED;
       p.vz = p.dashDirZ * DASH_SPEED;
@@ -32757,10 +33005,10 @@ void main() {
       }
     } else if (p.attackTimer > 0 && p.hasAttackTarget) {
       const distToTarget = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
-      if (distToTarget <= 1.45) {
+      if (distToTarget <= 1.5) {
         p.vx *= 0.2;
         p.vz *= 0.2;
-      } else if (p.attackTimer <= ATTACK_DURATION2 * 0.4) {
+      } else if (p.attackTimer <= p.attackDuration * 0.4) {
         const decelDelta = MOVE_DECEL * 0.7 * dt;
         const speed = Math.hypot(p.vx, p.vz);
         if (speed <= decelDelta) {
@@ -32799,7 +33047,7 @@ void main() {
     } else {
       p.isSprinting = false;
       const speed = Math.hypot(p.vx, p.vz);
-      const decelRate = p.attackTimer > ATTACK_DURATION2 * 0.45 ? MOVE_DECEL * 0.6 : MOVE_DECEL;
+      const decelRate = p.attackTimer > p.attackDuration * 0.45 ? MOVE_DECEL * 0.6 : MOVE_DECEL;
       const decelDelta = decelRate * dt;
       if (speed <= decelDelta || speed < VELOCITY_SNAP_EPSILON) {
         p.vx = 0;
@@ -32835,13 +33083,13 @@ void main() {
         p.vy = 0;
       }
     }
-    if (!hasMoveInput && p.dashTimer <= 0 && Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
+    if (!hasMoveInput && p.dashTimer <= 0 && p.swapEntryTimer <= 0 && Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
       p.vx = 0;
       p.vz = 0;
     }
   }
   function isPlayer3DSettled(p) {
-    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === p.groundY && p.prevY === p.y && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.charSkillCooldowns[0] <= 0 && p.charSkillCooldowns[1] <= 0 && p.swapCooldown <= 0 && p.swapFlashTimer <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
+    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === p.groundY && p.prevY === p.y && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.charSkillCooldowns[0] <= 0 && p.charSkillCooldowns[1] <= 0 && p.swapCooldown <= 0 && p.swapFlashTimer <= 0 && p.swapGhostTimer <= 0 && p.swapEntryTimer <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
   }
   function createCrescentArcGeometry(innerRadius, outerRadius, arcAngle, segments) {
     const vertexCount = (segments + 1) * 2;
@@ -32915,21 +33163,20 @@ void main() {
   function createPlayerVisuals(cubeSize) {
     const root = new Group();
     root.name = "Player3DRoot";
+    const halfCube = cubeSize * 0.5;
     const cubeGeo = new BoxGeometry(cubeSize, cubeSize, cubeSize);
-    const cubeMat = new MeshStandardMaterial({
+    const cubeMat = new MeshLambertMaterial({
       color: 730429,
       emissive: 407640,
-      emissiveIntensity: 0.85,
-      metalness: 0.65,
-      roughness: 0.2
+      emissiveIntensity: 0.9
     });
     const cubeMesh = new Mesh(cubeGeo, cubeMat);
-    cubeMesh.position.y = cubeSize * 0.5;
+    cubeMesh.position.y = halfCube;
     root.add(cubeMesh);
     const edgesGeo = new EdgesGeometry(cubeGeo);
     const edgesMat = new LineBasicMaterial({ color: 5110271 });
     const edgeLines = new LineSegments(edgesGeo, edgesMat);
-    edgeLines.scale.setScalar(1.005);
+    edgeLines.scale.setScalar(1.006);
     cubeMesh.add(edgeLines);
     const auraGeo = new BoxGeometry(cubeSize * 1.08, cubeSize * 1.08, cubeSize * 1.08);
     const auraMat = new MeshBasicMaterial({
@@ -32941,6 +33188,86 @@ void main() {
     });
     const auraMesh = new Mesh(auraGeo, auraMat);
     cubeMesh.add(auraMesh);
+    const swordGroup = new Group();
+    swordGroup.position.set(cubeSize * 0.72, 0.06, cubeSize * 0.12);
+    cubeMesh.add(swordGroup);
+    const weaponDarkMat = new MeshLambertMaterial({ color: 1120300 });
+    const swordGuardMat = new MeshBasicMaterial({ color: 2290687 });
+    const swordBladeMat = new MeshBasicMaterial({ color: 6813951 });
+    const swordCoreMat = new MeshBasicMaterial({ color: 16777215 });
+    const swordHiltGeo = new BoxGeometry(0.08, 0.3, 0.08);
+    const swordHilt = new Mesh(swordHiltGeo, weaponDarkMat);
+    swordHilt.position.y = -0.18;
+    swordGroup.add(swordHilt);
+    const swordGuardGeo = new BoxGeometry(0.32, 0.07, 0.12);
+    const swordGuard = new Mesh(swordGuardGeo, swordGuardMat);
+    swordGuard.position.y = 0;
+    swordGroup.add(swordGuard);
+    const swordBladeGeo = new BoxGeometry(0.07, 1.32, 0.16);
+    const swordBlade = new Mesh(swordBladeGeo, swordBladeMat);
+    swordBlade.position.y = 0.68;
+    swordGroup.add(swordBlade);
+    const swordTipGeo = new ConeGeometry(0.1, 0.32, 4);
+    const swordTip = new Mesh(swordTipGeo, swordCoreMat);
+    swordTip.rotation.y = Math.PI * 0.25;
+    swordTip.position.y = 1.48;
+    swordGroup.add(swordTip);
+    const swordEdgeGeo = new BoxGeometry(0.03, 1.3, 0.2);
+    const swordEdge = new Mesh(swordEdgeGeo, swordCoreMat);
+    swordEdge.position.y = 0.68;
+    swordGroup.add(swordEdge);
+    const hammerGroup = new Group();
+    hammerGroup.position.set(cubeSize * 0.76, 0.08, cubeSize * 0.08);
+    hammerGroup.visible = false;
+    cubeMesh.add(hammerGroup);
+    const hammerHeadMat = new MeshLambertMaterial({
+      color: 2362175,
+      emissive: 8266446,
+      emissiveIntensity: 0.95
+    });
+    const hammerNeonMat = new MeshBasicMaterial({ color: 15235577 });
+    const hammerFaceMat = new MeshBasicMaterial({ color: 16109822 });
+    const hammerShaftGeo = new BoxGeometry(0.1, 1.62, 0.1);
+    const hammerShaft = new Mesh(hammerShaftGeo, weaponDarkMat);
+    hammerShaft.position.y = 0.56;
+    hammerGroup.add(hammerShaft);
+    const hammerPommelGeo = new BoxGeometry(0.16, 0.14, 0.16);
+    const hammerPommel = new Mesh(hammerPommelGeo, hammerNeonMat);
+    hammerPommel.position.y = -0.26;
+    hammerGroup.add(hammerPommel);
+    const hammerHeadGeo = new BoxGeometry(0.54, 0.5, 0.92);
+    const hammerHead = new Mesh(hammerHeadGeo, hammerHeadMat);
+    hammerHead.position.y = 1.42;
+    hammerGroup.add(hammerHead);
+    const hammerBandGeo = new BoxGeometry(0.58, 0.1, 0.96);
+    const hammerBand = new Mesh(hammerBandGeo, hammerNeonMat);
+    hammerBand.position.y = 1.42;
+    hammerGroup.add(hammerBand);
+    const hammerFaceGeo = new BoxGeometry(0.42, 0.38, 0.06);
+    const hammerFaceFront = new Mesh(hammerFaceGeo, hammerFaceMat);
+    hammerFaceFront.position.set(0, 1.42, 0.47);
+    hammerGroup.add(hammerFaceFront);
+    const hammerFaceBack = new Mesh(hammerFaceGeo, hammerFaceMat);
+    hammerFaceBack.position.set(0, 1.42, -0.47);
+    hammerGroup.add(hammerFaceBack);
+    const swapGhostMat = new MeshBasicMaterial({
+      color: 2290687,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false
+    });
+    const swapGhostMesh = new Mesh(cubeGeo, swapGhostMat);
+    swapGhostMesh.visible = false;
+    root.add(swapGhostMesh);
+    const swapGhostEdgeMat = new LineBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0
+    });
+    const swapGhostEdges = new LineSegments(edgesGeo, swapGhostEdgeMat);
+    swapGhostEdges.scale.setScalar(1.01);
+    swapGhostMesh.add(swapGhostEdges);
     const glowDiscTex = createCubeGlowDiscTexture();
     const glowDiscGeo = new PlaneGeometry(cubeSize * 2.5, cubeSize * 2.5);
     const glowDiscMat = new MeshBasicMaterial({
@@ -32952,7 +33279,7 @@ void main() {
     });
     const glowDisc = new Mesh(glowDiscGeo, glowDiscMat);
     glowDisc.rotation.x = -Math.PI * 0.5;
-    glowDisc.position.y = 0.018;
+    glowDisc.position.y = 0.02;
     root.add(glowDisc);
     const slashGroup = new Group();
     slashGroup.visible = false;
@@ -32961,7 +33288,7 @@ void main() {
       cubeSize * 0.85,
       cubeSize * 1.98,
       Math.PI * 0.82,
-      28
+      24
     );
     const mainArcMat = new MeshBasicMaterial({
       vertexColors: true,
@@ -32977,7 +33304,7 @@ void main() {
       cubeSize * 1.72,
       cubeSize * 2.02,
       Math.PI * 0.72,
-      24
+      20
     );
     const coreArcMat = new MeshBasicMaterial({
       color: 15400959,
@@ -32994,7 +33321,7 @@ void main() {
       cubeSize * 0.7,
       cubeSize * 2.18,
       Math.PI * 0.88,
-      24
+      20
     );
     const haloArcMat = new MeshBasicMaterial({
       color: 14239471,
@@ -33007,7 +33334,7 @@ void main() {
     const haloArcMesh = new Mesh(haloArcGeo, haloArcMat);
     haloArcMesh.position.y = -0.015;
     slashGroup.add(haloArcMesh);
-    const dashRingGeo = new RingGeometry(cubeSize * 0.42, cubeSize * 0.62, 32);
+    const dashRingGeo = new RingGeometry(cubeSize * 0.42, cubeSize * 0.62, 28);
     const dashRingMat = new MeshBasicMaterial({
       color: 3733759,
       transparent: true,
@@ -33024,7 +33351,7 @@ void main() {
     const shockwaveGroup = new Group();
     shockwaveGroup.visible = false;
     root.add(shockwaveGroup);
-    const swOuterRingGeo = new RingGeometry(0.64, 1, 48);
+    const swOuterRingGeo = new RingGeometry(0.64, 1, 40);
     const swOuterRingMat = new MeshBasicMaterial({
       color: 2290687,
       transparent: true,
@@ -33037,7 +33364,7 @@ void main() {
     swOuterRing.rotation.x = -Math.PI * 0.5;
     swOuterRing.position.y = 0.05;
     shockwaveGroup.add(swOuterRing);
-    const swMidRingGeo = new RingGeometry(0.76, 0.96, 48);
+    const swMidRingGeo = new RingGeometry(0.76, 0.96, 40);
     const swMidRingMat = new MeshBasicMaterial({
       color: 16007167,
       transparent: true,
@@ -33050,7 +33377,7 @@ void main() {
     swMidRing.rotation.x = -Math.PI * 0.5;
     swMidRing.position.y = 0.065;
     shockwaveGroup.add(swMidRing);
-    const swCoreDiscGeo = new RingGeometry(0.08, 0.92, 32);
+    const swCoreDiscGeo = new RingGeometry(0.08, 0.92, 28);
     const swCoreDiscMat = new MeshBasicMaterial({
       color: 16777215,
       transparent: true,
@@ -33063,7 +33390,7 @@ void main() {
     swCoreDisc.rotation.x = -Math.PI * 0.5;
     swCoreDisc.position.y = 0.08;
     shockwaveGroup.add(swCoreDisc);
-    const swPillarGeo = new CylinderGeometry(0.45, 0.85, 5.4, 20, 1, true);
+    const swPillarGeo = new CylinderGeometry(0.45, 0.85, 5.4, 16, 1, true);
     const swPillarMat = new MeshBasicMaterial({
       color: 5110271,
       transparent: true,
@@ -33075,20 +33402,19 @@ void main() {
     const swPillar = new Mesh(swPillarGeo, swPillarMat);
     swPillar.position.y = 2.7;
     shockwaveGroup.add(swPillar);
-    const halfCube = cubeSize * 0.5;
-    const cyanBodyColor = new Color(730429);
-    const cyanEmissiveColor = new Color(407640);
-    const cyanEdgeColor = new Color(5110271);
-    const cyanAuraColor = new Color(1632511);
-    const cyanGlowColor = new Color(2290687);
-    const amberBodyColor = new Color(2954246);
-    const amberEmissiveColor = new Color(16742912);
-    const amberEdgeColor = new Color(16761917);
-    const amberAuraColor = new Color(16733440);
-    const amberGlowColor = new Color(16747546);
+    const blueBodyColor = new Color(730429);
+    const blueEmissiveColor = new Color(407640);
+    const blueEdgeColor = new Color(5110271);
+    const blueAuraColor = new Color(1632511);
+    const blueGlowColor = new Color(2290687);
+    const purpleBodyColor = new Color(2033718);
+    const purpleEmissiveColor = new Color(8266446);
+    const purpleEdgeColor = new Color(14202110);
+    const purpleAuraColor = new Color(11032055);
+    const purpleGlowColor = new Color(11032055);
     const hitEmissiveColor = new Color(16727398);
     const hitEdgeColor = new Color(16766687);
-    const swapFlashColor = new Color(16777215);
+    const whiteColor = new Color(16777215);
     const normalCoreArcColor = new Color(15400959);
     const normalHaloArcColor = new Color(14239471);
     const hit3CoreArcColor = new Color(10943743);
@@ -33097,17 +33423,37 @@ void main() {
     const finisherHaloArcColor = new Color(16007167);
     const counterCoreArcColor = new Color(16774584);
     const counterHaloArcColor = new Color(16762941);
-    const amberCoreArcColor = new Color(16769154);
-    const amberHaloArcColor = new Color(16727425);
-    const amberMainTint = new Color(16752155);
-    const whiteTint = new Color(16777215);
+    const purpleCoreArcColor = new Color(15984895);
+    const purpleHaloArcColor = new Color(12592851);
+    const purpleMainTint = new Color(12616956);
     function updateVisuals(p, alpha) {
       const ix = p.prevX + (p.x - p.prevX) * alpha;
       const iy = p.prevY + (p.y - p.prevY) * alpha;
       const iz = p.prevZ + (p.z - p.prevZ) * alpha;
       const iYaw = p.prevYaw + wrapAngle2(p.yaw - p.prevYaw) * alpha;
-      const isAmber = p.activeChar === 1;
-      const charScale = isAmber ? 1.12 : 1;
+      const isPurple = p.activeChar === 1;
+      const charScale = isPurple ? 1.1 : 1;
+      swordGroup.visible = !isPurple;
+      hammerGroup.visible = isPurple;
+      if (p.swapGhostTimer > 0) {
+        const gt = 1 - p.swapGhostTimer / SWAP_GHOST_DURATION;
+        const ghostIsPurple = p.swapGhostChar === 1;
+        const ghostScale = (ghostIsPurple ? 1.1 : 1) * (1 - gt * 0.14);
+        swapGhostMesh.visible = true;
+        swapGhostMesh.position.set(
+          p.swapGhostX,
+          p.swapGhostY + halfCube * ghostScale,
+          p.swapGhostZ
+        );
+        swapGhostMesh.rotation.set(0, p.swapGhostYaw, 0);
+        swapGhostMesh.scale.setScalar(ghostScale);
+        swapGhostMat.color.copy(ghostIsPurple ? purpleAuraColor : blueGlowColor);
+        swapGhostMat.opacity = (1 - gt) * 0.45;
+        swapGhostEdgeMat.color.copy(ghostIsPurple ? purpleEdgeColor : blueEdgeColor);
+        swapGhostEdgeMat.opacity = (1 - gt) * 0.72;
+      } else {
+        swapGhostMesh.visible = false;
+      }
       cubeMesh.position.set(ix, iy + halfCube * charScale, iz);
       cubeMesh.rotation.set(0, iYaw, 0);
       const heightAboveFloor = Math.max(0, iy - p.groundY);
@@ -33115,9 +33461,9 @@ void main() {
       const heightScale = Math.max(0.45, 1 - heightAboveFloor * 0.14) * charScale;
       glowDisc.scale.setScalar(heightScale);
       glowDiscMat.opacity = Math.max(0.2, 0.82 - heightAboveFloor * 0.18);
-      glowDiscMat.color.copy(isAmber ? amberGlowColor : cyanGlowColor);
-      auraMat.color.copy(isAmber ? amberAuraColor : cyanAuraColor);
-      cubeMat.color.copy(isAmber ? amberBodyColor : cyanBodyColor);
+      glowDiscMat.color.copy(isPurple ? purpleGlowColor : blueGlowColor);
+      auraMat.color.copy(isPurple ? purpleAuraColor : blueAuraColor);
+      cubeMat.color.copy(isPurple ? purpleBodyColor : blueBodyColor);
       if (p.hitFlashTimer > 0) {
         const flashT = Math.min(1, p.hitFlashTimer / 0.2);
         cubeMat.emissive.copy(hitEmissiveColor);
@@ -33125,13 +33471,13 @@ void main() {
         edgesMat.color.copy(hitEdgeColor);
       } else if (p.swapFlashTimer > 0) {
         const swT = Math.min(1, p.swapFlashTimer / SWAP_FLASH_DURATION);
-        cubeMat.emissive.copy(isAmber ? amberEdgeColor : cyanEdgeColor);
-        cubeMat.emissiveIntensity = 1.1 + 1.6 * swT;
-        edgesMat.color.copy(swapFlashColor);
+        cubeMat.emissive.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
+        cubeMat.emissiveIntensity = 1.1 + 1.5 * swT;
+        edgesMat.color.copy(whiteColor);
       } else {
-        cubeMat.emissive.copy(isAmber ? amberEmissiveColor : cyanEmissiveColor);
-        cubeMat.emissiveIntensity = p.skillPhase !== "none" ? 1.35 : isAmber ? 0.95 : 0.85;
-        edgesMat.color.copy(isAmber ? amberEdgeColor : cyanEdgeColor);
+        cubeMat.emissive.copy(isPurple ? purpleEmissiveColor : blueEmissiveColor);
+        cubeMat.emissiveIntensity = p.skillPhase !== "none" ? 1.35 : isPurple ? 0.95 : 0.9;
+        edgesMat.color.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
       }
       if (p.skillPhase === "plunge") {
         cubeMesh.scale.set(0.76 * charScale, 1.42 * charScale, 0.76 * charScale);
@@ -33151,7 +33497,7 @@ void main() {
         );
         auraMat.opacity = 0.14 + 0.24 * stretch;
         dashRing.visible = true;
-        dashRingMat.color.copy(isAmber ? amberEdgeColor : cyanGlowColor);
+        dashRingMat.color.copy(isPurple ? purpleEdgeColor : blueGlowColor);
         const ringScale = 0.85 + dashProgress * 1.65;
         dashRing.scale.set(ringScale, ringScale, 1);
         dashRing.position.set(
@@ -33162,22 +33508,26 @@ void main() {
         dashRingMat.opacity = (1 - dashProgress) * 0.82;
       } else if (p.swapFlashTimer > 0) {
         const swProg = 1 - p.swapFlashTimer / SWAP_FLASH_DURATION;
-        const pop = 1 + Math.sin(swProg * Math.PI) * 0.14;
-        cubeMesh.scale.set(charScale * pop, charScale * pop, charScale * pop);
-        auraMat.opacity = 0.18 + (1 - swProg) * 0.38;
+        const stretch = p.swapEntryTimer > 0 ? 0.24 : 0;
+        cubeMesh.scale.set(
+          (1 - 0.12 * stretch) * charScale,
+          charScale,
+          (1 + stretch) * charScale
+        );
+        auraMat.opacity = 0.18 + (1 - swProg) * 0.36;
         dashRing.visible = true;
-        dashRingMat.color.copy(isAmber ? amberEdgeColor : cyanEdgeColor);
-        const ringScale = 0.9 + swProg * 2.8;
+        dashRingMat.color.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
+        const ringScale = 0.9 + swProg * 2.6;
         dashRing.scale.set(ringScale, ringScale, 1);
         dashRing.position.set(ix, p.groundY + 0.035, iz);
-        dashRingMat.opacity = (1 - swProg) * 0.92;
+        dashRingMat.opacity = (1 - swProg) * 0.9;
       } else if (p.isSprinting) {
         cubeMesh.scale.set(0.95 * charScale, 0.96 * charScale, 1.09 * charScale);
         auraMat.opacity = 0.22;
         dashRing.visible = false;
       } else {
         cubeMesh.scale.set(charScale, charScale, charScale);
-        auraMat.opacity = isAmber ? 0.18 : 0.14;
+        auraMat.opacity = isPurple ? 0.18 : 0.14;
         dashRing.visible = false;
       }
       if (p.shockwaveTimer > 0) {
@@ -33187,10 +33537,6 @@ void main() {
         );
         const easeOut = 1 - Math.pow(1 - swNorm, 3);
         const fade = Math.pow(Math.max(0, 1 - swNorm), 1.4);
-        const breakerScale = isAmber ? 1.22 : 1;
-        swOuterRingMat.color.copy(isAmber ? amberMainTint : cyanGlowColor);
-        swMidRingMat.color.copy(isAmber ? amberHaloArcColor : finisherHaloArcColor);
-        swPillarMat.color.copy(isAmber ? amberEdgeColor : cyanEdgeColor);
         shockwaveGroup.visible = true;
         const swFloorY = sampleFloorY(p.shockwaveX, p.shockwaveZ);
         shockwaveGroup.position.set(
@@ -33198,26 +33544,30 @@ void main() {
           (swFloorY > -1.5 ? swFloorY : p.groundY) + 0.03,
           p.shockwaveZ
         );
-        const outerScale = (0.65 + easeOut * 5.6) * breakerScale;
+        const outerScale = 0.65 + easeOut * 5.6;
         swOuterRing.scale.set(outerScale, outerScale, 1);
         swOuterRingMat.opacity = 0.94 * fade;
-        const midScale = (0.45 + easeOut * 4.7) * breakerScale;
+        const midScale = 0.45 + easeOut * 4.7;
         swMidRing.scale.set(midScale, midScale, 1);
         swMidRingMat.opacity = 0.86 * fade;
-        const coreScale = (0.4 + easeOut * 2.5) * breakerScale;
+        const coreScale = 0.4 + easeOut * 2.5;
         swCoreDisc.scale.set(coreScale, coreScale, 1);
         swCoreDiscMat.opacity = Math.pow(Math.max(0, 1 - swNorm * 1.8), 1.6) * 0.9;
-        const pillarWidth = Math.max(0.05, (1.15 - easeOut * 0.95) * breakerScale);
+        const pillarWidth = Math.max(0.05, 1.15 - easeOut * 0.95);
         swPillar.scale.set(pillarWidth, 0.8 + easeOut * 0.55, pillarWidth);
         swPillarMat.opacity = Math.pow(Math.max(0, 1 - swNorm * 1.45), 1.5) * 0.62;
       } else {
         shockwaveGroup.visible = false;
       }
+      swordGroup.position.set(cubeSize * 0.72, 0.06, cubeSize * 0.12);
+      swordGroup.rotation.set(0.32, 0.12, -0.22);
+      hammerGroup.position.set(cubeSize * 0.76, 0.08, cubeSize * 0.06);
+      hammerGroup.rotation.set(-0.35, -0.1, -0.26);
       if (p.attackTimer > 0 && p.attackDuration > 0) {
         const t = Math.min(1, Math.max(0, 1 - p.attackTimer / p.attackDuration));
         const inv = 1 - t;
         const easeOut = 1 - inv * inv * inv;
-        const step = p.comboStep >= 1 && p.comboStep <= 4 ? p.comboStep : 1;
+        const step = p.comboStep >= 1 ? p.comboStep : 1;
         const isSkillSlash = p.skillPhase !== "none";
         const isEnhancedSkill = p.skillType === "enhanced";
         let swingSign = 1;
@@ -33227,108 +33577,209 @@ void main() {
         let tiltZ = 0.08;
         let stepScale = 1;
         let twistAmp = 0.26;
-        if (isSkillSlash && p.skillPhase === "launch") {
-          swingSign = 1;
-          sweepStart = -0.95;
-          sweepSpan = 1.95;
-          tiltX = -1.05;
-          tiltZ = 1.28;
-          stepScale = isEnhancedSkill ? 1.42 : 1.24;
-          twistAmp = 0.36;
-        } else if (isSkillSlash && p.skillPhase === "diag_send") {
-          swingSign = -1;
-          sweepStart = -1.08;
-          sweepSpan = 2.12;
-          tiltX = 0.64;
-          tiltZ = 0.78;
-          stepScale = 1.4;
-          twistAmp = 0.4;
-        } else if (isSkillSlash && p.skillPhase === "air_hit1") {
-          swingSign = 1;
-          sweepStart = -0.96;
-          sweepSpan = 1.92;
-          tiltX = 0.36;
-          tiltZ = 0.68;
-          stepScale = 1.3;
-          twistAmp = 0.34;
-        } else if (isSkillSlash && p.skillPhase === "air_hit2") {
-          swingSign = -1;
-          sweepStart = -1.02;
-          sweepSpan = 2.04;
-          tiltX = -0.36;
-          tiltZ = 0.68;
-          stepScale = 1.38;
-          twistAmp = 0.38;
-        } else if (p.attackIsCounter) {
-          swingSign = (p.attackSeq & 1) === 1 ? 1 : -1;
-          sweepStart = -0.94;
-          sweepSpan = 1.84;
-          tiltX = 0.08;
-          tiltZ = 0.16;
-          stepScale = 1.22;
-          twistAmp = 0.32;
-        } else if (step === 1) {
-          swingSign = 1;
-          sweepStart = -0.82;
-          sweepSpan = 1.54;
-          tiltX = 0;
-          tiltZ = 0.08;
-          stepScale = 1;
-          twistAmp = 0.24;
-        } else if (step === 2) {
-          swingSign = -1;
-          sweepStart = -0.86;
-          sweepSpan = 1.64;
-          tiltX = 0.16;
-          tiltZ = 0.34;
-          stepScale = 1.06;
-          twistAmp = 0.28;
-        } else if (step === 3) {
-          swingSign = 1;
-          sweepStart = -1;
-          sweepSpan = 1.94;
-          tiltX = -0.16;
-          tiltZ = 0.28;
-          stepScale = 1.24;
-          twistAmp = 0.34;
+        let isOverheadSlam = false;
+        let isUppercut = false;
+        if (isPurple) {
+          if (isSkillSlash && (p.skillPhase === "launch" || p.skillPhase === "upper1" || p.skillPhase === "upper2" || p.skillPhase === "upper3")) {
+            isUppercut = true;
+            swingSign = p.skillPhase === "upper2" ? -1 : 1;
+            sweepStart = -0.92;
+            sweepSpan = 1.88;
+            tiltX = -1.12;
+            tiltZ = 1.32;
+            stepScale = p.skillPhase === "upper3" ? 1.48 : 1.28;
+            twistAmp = 0.34;
+            hammerGroup.position.set(cubeSize * 0.32, -0.15 + easeOut * 0.5, cubeSize * 0.65);
+            hammerGroup.rotation.set(1.45 - easeOut * 2.85, 0, swingSign * 0.18);
+          } else if (isSkillSlash && p.skillPhase === "hammer_slam") {
+            isOverheadSlam = true;
+            swingSign = 1;
+            sweepStart = -1.05;
+            sweepSpan = 2.15;
+            tiltX = 0.15;
+            tiltZ = 1.48;
+            stepScale = 1.55;
+            twistAmp = 0.22;
+            hammerGroup.position.set(0, 0.55 - easeOut * 0.5, cubeSize * (0.25 + easeOut * 0.72));
+            hammerGroup.rotation.set(-1.95 + easeOut * 3.55, 0, 0);
+          } else if (isSkillSlash && p.skillPhase === "hammer_send") {
+            swingSign = -1;
+            sweepStart = -1.24;
+            sweepSpan = 2.55;
+            tiltX = 0.08;
+            tiltZ = 0.12;
+            stepScale = 1.72;
+            twistAmp = 0.52;
+            hammerGroup.position.set(
+              cubeSize * (0.65 - easeOut * 1.25),
+              0.22,
+              cubeSize * (0.35 + Math.sin(t * Math.PI) * 0.55)
+            );
+            hammerGroup.rotation.set(1.38, -1.3 + easeOut * 2.6, 0.25);
+          } else if (p.attackIsCounter) {
+            swingSign = 1;
+            sweepStart = -1.02;
+            sweepSpan = 2.04;
+            tiltX = 0.12;
+            tiltZ = 0.22;
+            stepScale = 1.38;
+            twistAmp = 0.38;
+            hammerGroup.position.set(cubeSize * (0.6 - easeOut * 1.1), 0.18, cubeSize * 0.65);
+            hammerGroup.rotation.set(1.35, -1.1 + easeOut * 2.2, 0.2);
+          } else if (step === 1) {
+            swingSign = 1;
+            sweepStart = -0.98;
+            sweepSpan = 1.94;
+            tiltX = 0.04;
+            tiltZ = 0.1;
+            stepScale = 1.2;
+            twistAmp = 0.34;
+            hammerGroup.position.set(cubeSize * (-0.55 + easeOut * 1.2), 0.18, cubeSize * 0.62);
+            hammerGroup.rotation.set(1.42, 1.15 - easeOut * 2.3, -0.15);
+          } else if (step === 2) {
+            swingSign = -1;
+            sweepStart = -0.98;
+            sweepSpan = 1.96;
+            tiltX = 0.06;
+            tiltZ = 0.16;
+            stepScale = 1.25;
+            twistAmp = 0.36;
+            hammerGroup.position.set(cubeSize * (0.65 - easeOut * 1.2), 0.2, cubeSize * 0.64);
+            hammerGroup.rotation.set(1.42, -1.15 + easeOut * 2.3, 0.18);
+          } else {
+            isOverheadSlam = true;
+            swingSign = 1;
+            sweepStart = -1.08;
+            sweepSpan = 2.22;
+            tiltX = 0.12;
+            tiltZ = 1.48;
+            stepScale = 1.56;
+            twistAmp = 0.2;
+            hammerGroup.position.set(0, 0.58 - easeOut * 0.52, cubeSize * (0.2 + easeOut * 0.78));
+            hammerGroup.rotation.set(-2.1 + easeOut * 3.68, 0, 0);
+          }
         } else {
-          swingSign = -1;
-          sweepStart = -1.16;
-          sweepSpan = 2.38;
-          tiltX = 0.06;
-          tiltZ = 0.06;
-          stepScale = 1.5;
-          twistAmp = 0.44;
+          if (isSkillSlash && p.skillPhase === "launch") {
+            isUppercut = true;
+            swingSign = 1;
+            sweepStart = -0.95;
+            sweepSpan = 1.95;
+            tiltX = -1.05;
+            tiltZ = 1.28;
+            stepScale = isEnhancedSkill ? 1.42 : 1.24;
+            twistAmp = 0.36;
+            swordGroup.position.set(cubeSize * 0.45, -0.1 + easeOut * 0.55, cubeSize * 0.65);
+            swordGroup.rotation.set(1.5 - easeOut * 2.9, 0, -0.2);
+          } else if (isSkillSlash && p.skillPhase === "diag_send") {
+            swingSign = -1;
+            sweepStart = -1.08;
+            sweepSpan = 2.12;
+            tiltX = 0.64;
+            tiltZ = 0.78;
+            stepScale = 1.4;
+            twistAmp = 0.4;
+            swordGroup.position.set(cubeSize * (0.5 - easeOut * 0.9), 0.35 - easeOut * 0.5, cubeSize * 0.7);
+            swordGroup.rotation.set(-0.9 + easeOut * 2.4, -0.6 + easeOut * 1.2, 0.5);
+          } else if (isSkillSlash && p.skillPhase === "air_hit1") {
+            swingSign = 1;
+            sweepStart = -0.96;
+            sweepSpan = 1.92;
+            tiltX = 0.36;
+            tiltZ = 0.68;
+            stepScale = 1.3;
+            twistAmp = 0.34;
+            swordGroup.position.set(cubeSize * (-0.4 + easeOut * 0.9), 0.15, cubeSize * 0.68);
+            swordGroup.rotation.set(1.3, 0.95 - easeOut * 1.9, -0.45);
+          } else if (isSkillSlash && p.skillPhase === "air_hit2") {
+            swingSign = -1;
+            sweepStart = -1.02;
+            sweepSpan = 2.04;
+            tiltX = -0.36;
+            tiltZ = 0.68;
+            stepScale = 1.38;
+            twistAmp = 0.38;
+            swordGroup.position.set(cubeSize * (0.5 - easeOut * 0.9), 0.2, cubeSize * 0.68);
+            swordGroup.rotation.set(1.3, -0.95 + easeOut * 1.9, 0.45);
+          } else if (p.attackIsCounter) {
+            swingSign = (p.attackSeq & 1) === 1 ? 1 : -1;
+            sweepStart = -0.94;
+            sweepSpan = 1.84;
+            tiltX = 0.08;
+            tiltZ = 0.16;
+            stepScale = 1.22;
+            twistAmp = 0.32;
+            swordGroup.position.set(cubeSize * 0.5 * swingSign * (easeOut * 2 - 1), 0.12, cubeSize * 0.65);
+            swordGroup.rotation.set(1.35, -swingSign * (1 - easeOut * 2), 0.2);
+          } else if (step === 1) {
+            swingSign = 1;
+            sweepStart = -0.82;
+            sweepSpan = 1.54;
+            tiltX = 0;
+            tiltZ = 0.08;
+            stepScale = 1;
+            twistAmp = 0.24;
+            swordGroup.position.set(cubeSize * (-0.45 + easeOut * 1), 0.12, cubeSize * 0.62);
+            swordGroup.rotation.set(1.42, 1 - easeOut * 2, -0.1);
+          } else if (step === 2) {
+            swingSign = -1;
+            sweepStart = -0.86;
+            sweepSpan = 1.64;
+            tiltX = 0.16;
+            tiltZ = 0.34;
+            stepScale = 1.06;
+            twistAmp = 0.28;
+            swordGroup.position.set(cubeSize * (0.55 - easeOut * 1), 0.18, cubeSize * 0.64);
+            swordGroup.rotation.set(1.32, -1 + easeOut * 2, 0.32);
+          } else if (step === 3) {
+            swingSign = 1;
+            sweepStart = -1;
+            sweepSpan = 1.94;
+            tiltX = -0.16;
+            tiltZ = 0.28;
+            stepScale = 1.24;
+            twistAmp = 0.34;
+            swordGroup.position.set(cubeSize * (-0.5 + easeOut * 1.05), 0.2, cubeSize * 0.68);
+            swordGroup.rotation.set(1.35, 1.15 - easeOut * 2.3, -0.35);
+          } else {
+            swingSign = -1;
+            sweepStart = -1.16;
+            sweepSpan = 2.38;
+            tiltX = 0.06;
+            tiltZ = 0.06;
+            stepScale = 1.5;
+            twistAmp = 0.44;
+            swordGroup.position.set(cubeSize * (0.6 - easeOut * 1.2), 0.16, cubeSize * 0.72);
+            swordGroup.rotation.set(1.45, -1.35 + easeOut * 2.7, 0.12);
+          }
         }
         slashGroup.visible = true;
         const anchorX = p.slashOriginX * 0.25 + ix * 0.75;
         const anchorZ = p.slashOriginZ * 0.25 + iz * 0.75;
         slashGroup.position.set(
           anchorX,
-          iy + halfCube * (step === 4 || isSkillSlash ? 1.12 : 1.04),
+          iy + halfCube * (isOverheadSlam ? 1.3 : isUppercut ? 1.05 : 1.1),
           anchorZ
         );
         const sweepOffset = swingSign * (sweepStart + easeOut * sweepSpan);
         slashGroup.rotation.set(tiltX, p.slashYaw + sweepOffset, swingSign * tiltZ);
-        const charArcMult = isAmber ? 1.22 : 1;
-        const scaleMag = (0.76 + easeOut * 0.36) * stepScale * charArcMult;
+        const scaleMag = (0.76 + easeOut * 0.36) * stepScale;
         slashGroup.scale.set(
           swingSign * scaleMag,
-          step === 4 || isSkillSlash || isAmber ? 1.28 : 1,
+          isOverheadSlam || isSkillSlash || step === 4 ? 1.28 : 1,
           scaleMag
         );
         const fade = t < 0.14 ? t / 0.14 : Math.pow(Math.max(0, 1 - (t - 0.14) / 0.86), 1.55);
-        mainArcMat.opacity = (step === 4 || isSkillSlash || isAmber ? 1 : 0.96) * fade;
-        coreArcMat.opacity = (p.attackIsCounter || step === 4 || isSkillSlash || isAmber ? 1 : 0.92) * fade;
-        haloArcMat.opacity = (p.attackIsCounter ? 0.56 : isEnhancedSkill ? 0.72 : step === 4 || isSkillSlash || isAmber ? 0.64 : step === 3 ? 0.48 : 0.38) * fade;
-        mainArcMat.color.copy(isAmber ? amberMainTint : whiteTint);
+        mainArcMat.opacity = (isPurple || step === 4 || isSkillSlash ? 1 : 0.96) * fade;
+        coreArcMat.opacity = (p.attackIsCounter || isPurple || step === 4 || isSkillSlash ? 1 : 0.92) * fade;
+        haloArcMat.opacity = (p.attackIsCounter ? 0.58 : isEnhancedSkill || isOverheadSlam ? 0.72 : isPurple || step === 4 || isSkillSlash ? 0.62 : step === 3 ? 0.48 : 0.38) * fade;
+        mainArcMat.color.copy(isPurple ? purpleMainTint : whiteColor);
         if (p.attackIsCounter) {
           coreArcMat.color.copy(counterCoreArcColor);
           haloArcMat.color.copy(counterHaloArcColor);
-        } else if (isAmber) {
-          coreArcMat.color.copy(step === 4 ? finisherCoreArcColor : amberCoreArcColor);
-          haloArcMat.color.copy(amberHaloArcColor);
-          if (step === 4 || isSkillSlash) {
+        } else if (isPurple) {
+          coreArcMat.color.copy(isOverheadSlam || isSkillSlash ? finisherCoreArcColor : purpleCoreArcColor);
+          haloArcMat.color.copy(purpleHaloArcColor);
+          if (isOverheadSlam || isSkillSlash) {
             auraMat.opacity = 0.22 + 0.34 * Math.sin(t * Math.PI);
           }
         } else if (isSkillSlash && isEnhancedSkill) {
@@ -33351,6 +33802,9 @@ void main() {
         }
         if (p.dashTimer <= 0) {
           cubeMesh.rotation.y = iYaw + swingSign * Math.sin(t * Math.PI) * twistAmp;
+          if (isOverheadSlam) {
+            cubeMesh.rotation.x = Math.sin(t * Math.PI) * 0.22;
+          }
         }
       } else {
         slashGroup.visible = false;
@@ -33363,6 +33817,25 @@ void main() {
       edgesMat.dispose();
       auraGeo.dispose();
       auraMat.dispose();
+      weaponDarkMat.dispose();
+      swordGuardMat.dispose();
+      swordBladeMat.dispose();
+      swordCoreMat.dispose();
+      swordHiltGeo.dispose();
+      swordGuardGeo.dispose();
+      swordBladeGeo.dispose();
+      swordTipGeo.dispose();
+      swordEdgeGeo.dispose();
+      hammerHeadMat.dispose();
+      hammerNeonMat.dispose();
+      hammerFaceMat.dispose();
+      hammerShaftGeo.dispose();
+      hammerPommelGeo.dispose();
+      hammerHeadGeo.dispose();
+      hammerBandGeo.dispose();
+      hammerFaceGeo.dispose();
+      swapGhostMat.dispose();
+      swapGhostEdgeMat.dispose();
       glowDiscGeo.dispose();
       glowDiscMat.dispose();
       glowDiscTex.dispose();
@@ -33422,6 +33895,7 @@ void main() {
   var LOCKON_YAW_RATE = 9.5;
   var LOCKON_PITCH_RATE = 6.5;
   var LOCKON_ENEMY_BIAS = 0.24;
+  var LOCKON_MAX_RANGE = 30;
   var SLOW_BLEND_IN_RATE = 18;
   var SLOW_BLEND_OUT_RATE = 7.5;
   function wrapAngle3(rad) {
@@ -33433,6 +33907,18 @@ void main() {
   function computePlayerFocusY(player) {
     return player.groundY + (player.y - player.groundY) * 0.55 + FOCUS_BASE_Y;
   }
+  function findLockTarget(enemies, player) {
+    const nearest = findNearestAliveEnemy(enemies, player.x, player.z);
+    if (nearest === null) {
+      return null;
+    }
+    const dx = nearest.x - player.x;
+    const dz = nearest.z - player.z;
+    if (dx * dx + dz * dz > LOCKON_MAX_RANGE * LOCKON_MAX_RANGE) {
+      return null;
+    }
+    return nearest;
+  }
   var NeonRenderer3D = class {
     renderer;
     scene;
@@ -33440,8 +33926,8 @@ void main() {
     camera;
     mapVisuals;
     playerVisuals;
-    enemyVisuals;
-    // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active & enemy alive)
+    enemyPoolVisuals;
+    // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active & target in range)
     lockReticleGroup;
     lockDiamondMesh;
     lockOuterRingMesh;
@@ -33477,7 +33963,7 @@ void main() {
     lastCssW = 0;
     lastCssH = 0;
     lastDpr = 0;
-    constructor(canvas) {
+    constructor(canvas, enemies) {
       this.renderer = new WebGLRenderer({
         canvas,
         antialias: true,
@@ -33495,9 +33981,8 @@ void main() {
       this.scene.add(this.mapVisuals.root);
       this.playerVisuals = createPlayerVisuals(PLAYER_CUBE_SIZE);
       this.scene.add(this.playerVisuals.root);
-      this.enemyVisuals = createEnemyVisuals(ENEMY_CUBE_SIZE);
-      this.enemyVisuals.root.visible = false;
-      this.scene.add(this.enemyVisuals.root);
+      this.enemyPoolVisuals = createEnemyPoolVisuals(enemies);
+      this.scene.add(this.enemyPoolVisuals.root);
       this.lockReticleGroup = new Group();
       this.lockReticleGroup.visible = false;
       this.lockReticleGroup.renderOrder = 20;
@@ -33597,17 +34082,17 @@ void main() {
       this.prevSlowBlend = 0;
       this.mapVisuals.updateVisibleZones(player.zoneGroupId);
     }
-    stepCamera(player, enemy, input, dt, time) {
+    stepCamera(player, enemies, input, dt, time) {
       this.prevCameraYaw = this.cameraYaw;
       this.prevCameraPitch = this.cameraPitch;
       this.prevCameraDist = this.cameraDist;
       this.prevFocusX = this.focusX;
       this.prevFocusY = this.focusY;
       this.prevFocusZ = this.focusZ;
-      const enemyAlive = enemy !== null && enemy.phase !== "respawn" && enemy.phase !== "dying";
-      if (this.lockOnEnabled && enemyAlive) {
-        const dx = enemy.x - player.x;
-        const dz = enemy.z - player.z;
+      const lockedEnemy = this.lockOnEnabled ? findLockTarget(enemies, player) : null;
+      if (lockedEnemy !== null) {
+        const dx = lockedEnemy.x - player.x;
+        const dz = lockedEnemy.z - player.z;
         const distXZ = Math.hypot(dx, dz);
         if (distXZ > 0.35) {
           const targetYaw = Math.atan2(dx, dz);
@@ -33650,10 +34135,10 @@ void main() {
       let targetFocusX = player.x;
       let targetFocusZ = player.z;
       let targetFocusY = computePlayerFocusY(player);
-      if (this.lockOnEnabled && enemyAlive) {
-        targetFocusX = player.x + (enemy.x - player.x) * LOCKON_ENEMY_BIAS;
-        targetFocusZ = player.z + (enemy.z - player.z) * LOCKON_ENEMY_BIAS;
-        targetFocusY = targetFocusY * (1 - LOCKON_ENEMY_BIAS) + (enemy.y + FOCUS_BASE_Y) * LOCKON_ENEMY_BIAS;
+      if (lockedEnemy !== null) {
+        targetFocusX = player.x + (lockedEnemy.x - player.x) * LOCKON_ENEMY_BIAS;
+        targetFocusZ = player.z + (lockedEnemy.z - player.z) * LOCKON_ENEMY_BIAS;
+        targetFocusY = targetFocusY * (1 - LOCKON_ENEMY_BIAS) + (lockedEnemy.y + FOCUS_BASE_Y) * LOCKON_ENEMY_BIAS;
       }
       const xzFactor = 1 - Math.exp(-FOCUS_FOLLOW_XZ_RATE * dt);
       const yFactor = 1 - Math.exp(-FOCUS_FOLLOW_Y_RATE * dt);
@@ -33696,15 +34181,10 @@ void main() {
       const targetFocusY = computePlayerFocusY(player);
       return this.cameraYaw === this.prevCameraYaw && this.cameraPitch === this.prevCameraPitch && this.cameraDist === this.prevCameraDist && Math.abs(this.cameraDist - this.targetCameraDist) < ZOOM_SETTLE_EPSILON && this.focusX === this.prevFocusX && this.focusY === this.prevFocusY && this.focusZ === this.prevFocusZ && Math.abs(this.focusX - targetFocusX) <= FOCUS_SETTLE_EPSILON && Math.abs(this.focusY - targetFocusY) <= FOCUS_SETTLE_EPSILON && Math.abs(this.focusZ - targetFocusZ) <= FOCUS_SETTLE_EPSILON && this.slowBlend === this.prevSlowBlend && this.slowBlend === 0;
     }
-    render(player, enemy, time, alpha, feedback) {
+    render(player, enemies, time, alpha, feedback) {
       this.mapVisuals.updateVisibleZones(player.zoneGroupId);
       this.playerVisuals.updateVisuals(player, alpha);
-      if (enemy !== null) {
-        this.enemyVisuals.root.visible = true;
-        this.enemyVisuals.updateVisuals(enemy, time, alpha, feedback);
-      } else {
-        this.enemyVisuals.root.visible = false;
-      }
+      this.enemyPoolVisuals.updateVisuals(enemies, time, alpha, feedback);
       const slowT = this.prevSlowBlend + (this.slowBlend - this.prevSlowBlend) * alpha;
       this.activeBgColor.copy(this.normalBgColor).lerp(this.slowBgColor, slowT);
       this.fog.color.copy(this.activeBgColor);
@@ -33730,17 +34210,23 @@ void main() {
       const camY = Math.max(minCamY, rawCamY);
       this.camera.position.set(camX, camY, camZ);
       this.camera.lookAt(fx, fy, fz);
-      const enemyAlive = enemy !== null && enemy.phase !== "respawn" && enemy.phase !== "dying";
-      if (this.lockOnEnabled && enemyAlive) {
-        const ex = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
-        const ey = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
-        const ez = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
+      const lockedEnemy = this.lockOnEnabled ? findLockTarget(enemies, player) : null;
+      if (lockedEnemy !== null) {
+        const ex = lockedEnemy.prevX + (lockedEnemy.x - lockedEnemy.prevX) * alpha;
+        const ey = lockedEnemy.prevY + (lockedEnemy.y - lockedEnemy.prevY) * alpha;
+        const ez = lockedEnemy.prevZ + (lockedEnemy.z - lockedEnemy.prevZ) * alpha;
+        const sizeScale = lockedEnemy.cubeSize / ENEMY_CUBE_SIZE;
         this.lockReticleGroup.visible = true;
-        this.lockReticleGroup.position.set(ex, ey + enemy.cubeSize * 0.52, ez);
+        this.lockReticleGroup.position.set(
+          ex,
+          ey + lockedEnemy.cubeSize * 0.52,
+          ez
+        );
         this.lockReticleGroup.quaternion.copy(this.camera.quaternion);
-        const spin = enemy.worldClock * 1.8;
+        this.lockReticleGroup.scale.setScalar(sizeScale);
+        const spin = lockedEnemy.worldClock * 1.8;
         this.lockDiamondMesh.rotation.z = spin;
-        const pulse = 1 + Math.sin(enemy.worldClock * 5.2) * 0.06;
+        const pulse = 1 + Math.sin(lockedEnemy.worldClock * 5.2) * 0.06;
         this.lockOuterRingMesh.scale.setScalar(pulse);
       } else {
         this.lockReticleGroup.visible = false;
@@ -33749,7 +34235,7 @@ void main() {
     }
     dispose() {
       this.playerVisuals.dispose();
-      this.enemyVisuals.dispose();
+      this.enemyPoolVisuals.dispose();
       this.mapVisuals.dispose();
       this.lockDiamondGeo.dispose();
       this.lockDiamondMat.dispose();
@@ -33762,7 +34248,14 @@ void main() {
   };
 
   // src/main.ts
-  var ENABLE_ENEMIES = true;
+  function hasActiveEnemyPhase(enemies) {
+    for (let i = 0; i < enemies.length; i++) {
+      if (enemies[i].phase !== "dead") {
+        return true;
+      }
+    }
+    return false;
+  }
   function bootstrap() {
     const canvasEl = document.getElementById("game-canvas");
     if (!(canvasEl instanceof HTMLCanvasElement)) {
@@ -33774,20 +34267,31 @@ void main() {
     const energyFillEl = document.getElementById("energy-fill");
     const charPill0El = document.getElementById("char-pill-0");
     const charPill1El = document.getElementById("char-pill-1");
+    const enemyCounterEl = document.getElementById("enemy-counter");
     let lastHudEnergy = -1;
     let lastHudMode = -1;
     let lastHudCdTenths = -1;
     let lastHudLockOn = false;
     let lastHudChar = -1;
-    const renderer = new NeonRenderer3D(canvasEl);
-    const audio = new NeonAudioEngine();
+    let lastAliveEnemies = -1;
     const player = createPlayer3DState();
-    const enemy = ENABLE_ENEMIES ? createEnemy3DState() : null;
+    const enemies = createHollowEnemies();
+    const totalEnemies = enemies.length;
     const time = createTimeDilationState();
     const feedback = createHitFeedbackState();
     const attackTarget = { x: 0, z: 0, active: false };
+    const renderer = new NeonRenderer3D(canvasEl, enemies);
+    const audio = new NeonAudioEngine();
     renderer.snapCameraToPlayer(player);
-    const syncEnergyHud = () => {
+    const syncHud = () => {
+      if (enemyCounterEl) {
+        const alive = countAliveEnemies(enemies);
+        if (alive !== lastAliveEnemies) {
+          lastAliveEnemies = alive;
+          enemyCounterEl.textContent = `ENEMIES: ${alive}/${totalEnemies}`;
+          enemyCounterEl.classList.toggle("is-cleared", alive === 0);
+        }
+      }
       if (!energyHudEl || !energyLabelEl || !energyValueEl || !energyFillEl) {
         return;
       }
@@ -33828,7 +34332,7 @@ void main() {
       }
       if (activeChar !== lastHudChar) {
         lastHudChar = activeChar;
-        energyHudEl.classList.toggle("is-amber", activeChar === 1);
+        energyHudEl.classList.toggle("is-purple", activeChar === 1);
         if (charPill0El) {
           charPill0El.classList.toggle("is-active", activeChar === 0);
         }
@@ -33869,32 +34373,26 @@ void main() {
         if (input.snapshot.lockTogglePressed) {
           renderer.toggleLockOn();
         }
-        if (enemy !== null) {
-          attackTarget.x = enemy.x;
-          attackTarget.z = enemy.z;
-          attackTarget.active = enemy.phase !== "respawn" && enemy.phase !== "dying";
-          stepPlayer3D(
-            player,
-            input.snapshot,
-            ARENA_BOUNDS,
-            dt,
-            attackTarget,
-            renderer.getCameraYaw()
-          );
-          stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
+        const nearest = findNearestAliveEnemy(enemies, player.x, player.z);
+        if (nearest !== null) {
+          attackTarget.x = nearest.x;
+          attackTarget.z = nearest.z;
+          attackTarget.active = true;
         } else {
-          stepPlayer3D(
-            player,
-            input.snapshot,
-            ARENA_BOUNDS,
-            dt,
-            null,
-            renderer.getCameraYaw()
-          );
+          attackTarget.active = false;
         }
-        renderer.stepCamera(player, enemy, input.snapshot, dt, time);
+        stepPlayer3D(
+          player,
+          input.snapshot,
+          ARENA_BOUNDS,
+          dt,
+          attackTarget,
+          renderer.getCameraYaw()
+        );
+        stepEnemiesCombat3D(player, enemies, time, ARENA_BOUNDS, dt, feedback);
+        renderer.stepCamera(player, enemies, input.snapshot, dt, time);
         input.consumeTransient();
-        syncEnergyHud();
+        syncHud();
         if (player.swapSeq !== lastSwapSeq) {
           lastSwapSeq = player.swapSeq;
           audio.playSwap(player.activeChar);
@@ -33909,13 +34407,18 @@ void main() {
         }
         if (player.skillHitSeq !== lastSkillHitSeq) {
           lastSkillHitSeq = player.skillHitSeq;
-          if (player.skillHitKind === "launch") {
+          const kind = player.skillHitKind;
+          if (kind === "launch") {
             audio.playSkillLaunch(player.skillType === "enhanced");
-          } else if (player.skillHitKind === "diag_send") {
+          } else if (kind === "upper1" || kind === "upper2" || kind === "upper3") {
+            audio.playSkillLaunch(kind === "upper3");
+          } else if (kind === "hammer_slam" || kind === "hammer_send") {
+            audio.playSlashSwing(4, true);
+          } else if (kind === "diag_send") {
             audio.playSlashSwing(4, false);
-          } else if (player.skillHitKind === "air_hit1") {
+          } else if (kind === "air_hit1") {
             audio.playSlashSwing(2, true);
-          } else if (player.skillHitKind === "air_hit2") {
+          } else if (kind === "air_hit2") {
             audio.playSlashSwing(3, true);
           }
         }
@@ -33958,16 +34461,16 @@ void main() {
       },
       render(alpha) {
         const renderAlpha = feedback.hitstopTimer > 0 ? 1 : alpha;
-        renderer.render(player, enemy, time, renderAlpha, feedback);
+        renderer.render(player, enemies, time, renderAlpha, feedback);
       },
       shouldStayAwake() {
-        if (enemy !== null) {
+        if (hasActiveEnemyPhase(enemies)) {
           return true;
         }
         return input.hasActiveInput() || !isPlayer3DSettled(player) || !renderer.isCameraSettled(player);
       }
     });
-    syncEnergyHud();
+    syncHud();
     renderer.resize(
       window.innerWidth,
       window.innerHeight,

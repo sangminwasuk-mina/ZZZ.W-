@@ -24,12 +24,35 @@
         width: 100vw;
         height: 100vh;
       }
+      #enemy-counter {
+        position: fixed;
+        top: 18px;
+        right: 22px;
+        padding: 5px 10px;
+        border-radius: 5px;
+        pointer-events: none;
+        z-index: 10;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        font-variant-numeric: tabular-nums;
+        color: #e2e8f0;
+        background: rgba(7, 11, 26, 0.72);
+        border: 1px solid rgba(168, 85, 247, 0.42);
+        box-shadow: 0 0 10px rgba(139, 92, 246, 0.22);
+      }
+      #enemy-counter.is-cleared {
+        color: #7df9ff;
+        border-color: rgba(56, 248, 255, 0.72);
+        box-shadow: 0 0 12px rgba(34, 243, 255, 0.38);
+      }
       #energy-hud {
         position: fixed;
         left: 50%;
         bottom: 24px;
         transform: translateX(-50%);
-        width: 280px;
+        width: 288px;
         pointer-events: none;
         z-index: 10;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -57,19 +80,19 @@
         border: 1px solid rgba(100, 116, 139, 0.3);
         transition: color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
       }
-      .char-pill.is-cyan.is-active {
+      .char-pill.is-blue.is-active {
         color: #e0faff;
         background: rgba(8, 51, 68, 0.72);
         border-color: rgba(56, 248, 255, 0.85);
         box-shadow: 0 0 10px rgba(34, 243, 255, 0.5);
         text-shadow: 0 0 6px rgba(56, 248, 255, 0.8);
       }
-      .char-pill.is-amber.is-active {
-        color: #fff3db;
-        background: rgba(68, 30, 8, 0.78);
-        border-color: rgba(255, 176, 56, 0.9);
-        box-shadow: 0 0 10px rgba(255, 145, 24, 0.55);
-        text-shadow: 0 0 6px rgba(255, 180, 60, 0.85);
+      .char-pill.is-purple.is-active {
+        color: #f5e8ff;
+        background: rgba(46, 16, 84, 0.82);
+        border-color: rgba(192, 132, 252, 0.92);
+        box-shadow: 0 0 10px rgba(168, 85, 247, 0.58);
+        text-shadow: 0 0 6px rgba(216, 180, 254, 0.88);
       }
       .swap-hint {
         font-size: 9px;
@@ -92,9 +115,9 @@
         text-shadow: 0 0 8px rgba(56, 232, 255, 0.45);
         transition: color 140ms ease, text-shadow 140ms ease;
       }
-      #energy-hud.is-amber #energy-label {
-        color: #fdba74;
-        text-shadow: 0 0 8px rgba(255, 158, 27, 0.5);
+      #energy-hud.is-purple #energy-label {
+        color: #d8b4fe;
+        text-shadow: 0 0 8px rgba(168, 85, 247, 0.55);
       }
       #energy-right {
         display: flex;
@@ -128,8 +151,8 @@
         border: 1px solid rgba(56, 224, 255, 0.28);
         box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.7);
       }
-      #energy-hud.is-amber #energy-track {
-        border-color: rgba(255, 158, 27, 0.34);
+      #energy-hud.is-purple #energy-track {
+        border-color: rgba(168, 85, 247, 0.38);
       }
       #energy-fill {
         height: 100%;
@@ -139,9 +162,9 @@
         box-shadow: 0 0 8px rgba(34, 243, 255, 0.55);
         transition: width 70ms linear;
       }
-      #energy-hud.is-amber #energy-fill {
-        background: linear-gradient(90deg, #ea580c 0%, #ffb02e 100%);
-        box-shadow: 0 0 8px rgba(255, 158, 27, 0.58);
+      #energy-hud.is-purple #energy-fill {
+        background: linear-gradient(90deg, #7e22ce 0%, #c084fc 100%);
+        box-shadow: 0 0 8px rgba(168, 85, 247, 0.6);
       }
       #energy-threshold {
         position: absolute;
@@ -160,17 +183,17 @@
           0 0 10px rgba(34, 243, 255, 0.95),
           0 0 18px rgba(232, 72, 245, 0.75);
       }
-      #energy-hud.is-amber.is-enhanced #energy-label {
-        color: #fffbeb;
+      #energy-hud.is-purple.is-enhanced #energy-label {
+        color: #faf5ff;
         text-shadow:
-          0 0 10px rgba(255, 176, 46, 0.95),
-          0 0 18px rgba(255, 61, 129, 0.8);
+          0 0 10px rgba(192, 132, 252, 0.95),
+          0 0 18px rgba(236, 72, 153, 0.85);
       }
       #energy-hud.is-enhanced #energy-track {
         border-color: rgba(125, 249, 255, 0.72);
       }
-      #energy-hud.is-amber.is-enhanced #energy-track {
-        border-color: rgba(255, 196, 61, 0.78);
+      #energy-hud.is-purple.is-enhanced #energy-track {
+        border-color: rgba(216, 180, 254, 0.8);
       }
       #energy-hud.is-enhanced #energy-fill {
         background: linear-gradient(90deg, #22f3ff 0%, #e879f9 68%, #ffffff 100%);
@@ -178,11 +201,11 @@
           0 0 12px rgba(34, 243, 255, 0.85),
           0 0 22px rgba(232, 72, 245, 0.55);
       }
-      #energy-hud.is-amber.is-enhanced #energy-fill {
-        background: linear-gradient(90deg, #ff9e1b 0%, #ff3d81 68%, #fff7d6 100%);
+      #energy-hud.is-purple.is-enhanced #energy-fill {
+        background: linear-gradient(90deg, #9333ea 0%, #ec4899 68%, #faf5ff 100%);
         box-shadow:
-          0 0 12px rgba(255, 158, 27, 0.88),
-          0 0 22px rgba(255, 61, 129, 0.58);
+          0 0 12px rgba(168, 85, 247, 0.9),
+          0 0 22px rgba(236, 72, 153, 0.62);
       }
       #energy-hud.is-cooldown #energy-label {
         color: rgba(148, 163, 184, 0.82);
@@ -192,11 +215,12 @@
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+    <div id="enemy-counter" aria-hidden="true">ENEMIES: 13/13</div>
     <div id="energy-hud" class="is-enhanced" aria-hidden="true">
       <div id="party-row">
         <div id="party-pills">
-          <span class="char-pill is-cyan is-active" id="char-pill-0">[1] CYAN</span>
-          <span class="char-pill is-amber" id="char-pill-1">[2] AMBER</span>
+          <span class="char-pill is-blue is-active" id="char-pill-0">[1] BLUE</span>
+          <span class="char-pill is-purple" id="char-pill-1">[2] PURPLE</span>
         </div>
         <span class="swap-hint">SPACE SWAP</span>
       </div>
@@ -212,6 +236,6 @@
         <div id="energy-threshold"></div>
       </div>
     </div>
-    <script defer src="./app.js?v=701"></script>
+    <script defer src="./app.js?v=801"></script>
   </body>
 </html>

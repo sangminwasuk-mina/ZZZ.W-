@@ -10,36 +10,24 @@ import type {
 } from '../types';
 import { resolveMapPosition, sampleFloorY } from '../world/space';
 
-/** Pre-allocated enemy terrain resolution output (zero per-frame allocations). */
+/** Pre-allocated terrain resolution output (zero per-frame allocations). */
 const enemyMapOut: MapResolveOut = {
   x: 0,
   z: 0,
-  floorY: 2.7,
+  floorY: 0,
   groupId: 1,
   clampedX: false,
   clampedZ: false,
 };
 
-/** Initial enemy spawn in 2.25x Zone 1 center (right down the first ramp from Start). */
-const ENEMY_INIT_X = -31.5;
-const ENEMY_INIT_Y = 3.0;
-const ENEMY_INIT_Z = -8.0;
-
-/** Module-level zero-alloc elevation, anti-stunlock poise, & swap-parry state. */
-let enemyGroundY = ENEMY_INIT_Y;
-let consecutiveStaggers = 0;
-let poiseAttackTimer = 2.6;
-let armoredWindupActive = false;
-let lastProcessedSwapSeq = 0;
-
-/** Pure geometric eyeless 3D enemy cube edge length (world units). */
+/** Default regular enemy cube edge length (world units). */
 export const ENEMY_CUBE_SIZE = 1.15;
 
 // Combat & AI tuning constants
-const ENEMY_MAX_HP = 120;
-const COMBO_DAMAGE: readonly number[] = [12, 14, 18, 28];
+const BLUE_COMBO_DAMAGE: readonly number[] = [12, 14, 18, 28];
+const PURPLE_COMBO_DAMAGE: readonly number[] = [16, 18, 32];
 const PLAYER_SLASH_KNOCKBACK = 10.5;
-const PLAYER_SLASH_REACH = 2.65;
+const PLAYER_SLASH_REACH = 2.75;
 
 const ENEMY_CHASE_SPEED = 4.6;
 const ENEMY_COMMIT_SPEED = 5.5;
@@ -47,40 +35,40 @@ const ENEMY_STRAFE_SPEED = 2.65;
 const ENEMY_BACKSTEP_SPEED = 2.9;
 const ENEMY_CHASE_ACCEL = 22.0;
 const ENEMY_TURN_SPEED = 8.2;
-const ENEMY_ATTACK_TRIGGER_DIST = 3.3;
+const ENEMY_ATTACK_TRIGGER_DIST = 3.35;
 const ENEMY_IDEAL_RANGE = 3.9;
 const ENEMY_TOO_CLOSE_DIST = 2.15;
 const ENEMY_FAR_DIST = 6.2;
+const ENEMY_ACTIVE_DIST = 38.0;
 
 const WINDUP_DURATION = 0.72;
 const TELEGRAPH_WINDOW = 0.4;
 const ATTACK_DURATION = 0.22;
 const ATTACK_LUNGE_SPEED = 15.0;
-const ATTACK_HIT_DIST = 2.2;
+const ATTACK_HIT_DIST = 2.25;
 const RECOVER_DURATION = 0.65;
 const ATTACK_COOLDOWN = 0.95;
 
 const STAGGER_DURATION = 0.34;
 const ARMORED_MICRO_DELAY = 0.065;
 const DYING_DURATION = 0.54;
-const RESPAWN_DURATION = 1.35;
+const DEAD_BURST_DURATION = 1.25;
 
 const DATA_SHARD_COUNT = 28;
 const IMPACT_SPARK_COUNT = 18;
 
-// Strict Perfect Dodge tuning (tight last-moment window & real threat proximity)
+// Strict Perfect Dodge & Assist Parry shared timing window
 const PERFECT_DODGE_RANGE = 3.15;
+const ASSIST_PARRY_RANGE = 4.2;
 const PERFECT_DODGE_MIN_TELEGRAPH = 0.65; // final ~0.14s of telegraph flash
 const PERFECT_DODGE_ATTACK_WINDOW = ATTACK_DURATION * 0.45; // first ~0.12s of active lunge
-const PERFECT_DODGE_FRESH_DASH_MIN = 0.085; // must be a freshly pressed dash, not tail-end panic dash
+const PERFECT_DODGE_FRESH_DASH_MIN = 0.085;
 const PULSE_DURATION = 0.45;
 
-export interface EnemyVisuals3D {
+export interface EnemyPoolVisuals3D {
   readonly root: THREE.Group;
-  readonly cubeMesh: THREE.Mesh;
-  readonly pulseRing: THREE.Mesh;
   updateVisuals(
-    enemy: Enemy3DState,
+    enemies: readonly Enemy3DState[],
     time: TimeDilationState,
     alpha: number,
     feedback?: HitFeedbackState,
@@ -101,51 +89,54 @@ interface ShardSpec {
   readonly hueOffset: number;
 }
 
-/** 12 angular crystal shards asymmetrically embedded in the enemy cube's surface & corners. */
+/** 10 angular iridescent crystal spikes embedded asymmetrically on the enemy cube. */
 const CRYSTAL_SHARDS: readonly ShardSpec[] = [
   { px: 0.46, py: 0.42, pz: 0.36, rx: 0.42, ry: 0.3, rz: -0.58, sx: 0.16, sy: 0.56, sz: 0.16, hueOffset: 0.0 },
-  { px: -0.44, py: 0.48, pz: -0.28, rx: -0.35, ry: 0.5, rz: 0.52, sx: 0.18, sy: 0.64, sz: 0.15, hueOffset: 0.08 },
-  { px: 0.12, py: 0.55, pz: -0.42, rx: -0.55, ry: 0.15, rz: -0.18, sx: 0.17, sy: 0.62, sz: 0.17, hueOffset: 0.17 },
-  { px: -0.24, py: 0.54, pz: 0.38, rx: 0.48, ry: -0.2, rz: 0.28, sx: 0.14, sy: 0.48, sz: 0.15, hueOffset: 0.25 },
-  { px: 0.54, py: 0.08, pz: -0.22, rx: -0.18, ry: 0.4, rz: -1.22, sx: 0.15, sy: 0.52, sz: 0.14, hueOffset: 0.33 },
-  { px: -0.54, py: 0.14, pz: 0.18, rx: 0.22, ry: -0.35, rz: 1.18, sx: 0.16, sy: 0.54, sz: 0.15, hueOffset: 0.42 },
-  { px: 0.32, py: -0.14, pz: 0.5, rx: 1.12, ry: 0.25, rz: -0.36, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.5 },
-  { px: -0.36, py: -0.12, pz: -0.48, rx: -1.16, ry: -0.2, rz: 0.4, sx: 0.15, sy: 0.48, sz: 0.15, hueOffset: 0.58 },
-  { px: 0.05, py: 0.58, pz: 0.04, rx: 0.16, ry: 0.72, rz: -0.14, sx: 0.2, sy: 0.68, sz: 0.18, hueOffset: 0.67 },
-  { px: -0.48, py: -0.16, pz: 0.38, rx: 0.78, ry: -0.5, rz: 0.88, sx: 0.13, sy: 0.42, sz: 0.13, hueOffset: 0.75 },
-  { px: 0.48, py: -0.18, pz: -0.38, rx: -0.76, ry: 0.48, rz: -0.92, sx: 0.14, sy: 0.45, sz: 0.14, hueOffset: 0.83 },
-  { px: -0.06, py: 0.18, pz: -0.54, rx: -1.24, ry: 0.12, rz: 0.1, sx: 0.16, sy: 0.5, sz: 0.15, hueOffset: 0.92 },
+  { px: -0.44, py: 0.48, pz: -0.28, rx: -0.35, ry: 0.5, rz: 0.52, sx: 0.18, sy: 0.64, sz: 0.15, hueOffset: 0.1 },
+  { px: 0.12, py: 0.55, pz: -0.42, rx: -0.55, ry: 0.15, rz: -0.18, sx: 0.17, sy: 0.62, sz: 0.17, hueOffset: 0.2 },
+  { px: -0.24, py: 0.54, pz: 0.38, rx: 0.48, ry: -0.2, rz: 0.28, sx: 0.14, sy: 0.48, sz: 0.15, hueOffset: 0.3 },
+  { px: 0.54, py: 0.08, pz: -0.22, rx: -0.18, ry: 0.4, rz: -1.22, sx: 0.15, sy: 0.52, sz: 0.14, hueOffset: 0.4 },
+  { px: -0.54, py: 0.14, pz: 0.18, rx: 0.22, ry: -0.35, rz: 1.18, sx: 0.16, sy: 0.54, sz: 0.15, hueOffset: 0.5 },
+  { px: 0.32, py: -0.14, pz: 0.5, rx: 1.12, ry: 0.25, rz: -0.36, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.6 },
+  { px: -0.36, py: -0.12, pz: -0.48, rx: -1.16, ry: -0.2, rz: 0.4, sx: 0.15, sy: 0.48, sz: 0.15, hueOffset: 0.7 },
+  { px: 0.05, py: 0.58, pz: 0.04, rx: 0.16, ry: 0.72, rz: -0.14, sx: 0.2, sy: 0.68, sz: 0.18, hueOffset: 0.8 },
+  { px: -0.06, py: 0.18, pz: -0.54, rx: -1.24, ry: 0.12, rz: 0.1, sx: 0.16, sy: 0.5, sz: 0.15, hueOffset: 0.9 },
 ];
 
-/** Tracks last player dashSeq evaluated for perfect dodge (zero allocation). */
+interface HollowSpawnSpec {
+  readonly zoneId: number;
+  readonly x: number;
+  readonly z: number;
+  readonly cubeSize: number;
+  readonly maxHp: number;
+  readonly isBoss: boolean;
+}
+
+/** 13 enemies placed across Zones 1–6 (Zone 0 Start stays safe!). */
+const HOLLOW_SPAWNS: readonly HollowSpawnSpec[] = [
+  // Zone 1 (1번 광장, Y=3.0): 2 enemies
+  { zoneId: 1, x: -34.0, z: -6.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  { zoneId: 1, x: -25.0, z: 8.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  // Zone 2 (상단 U자 고가, Y=7.5): 3 enemies (left arm, top span, right arm)
+  { zoneId: 2, x: 4.5, z: -42.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  { zoneId: 2, x: 34.0, z: -54.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  { zoneId: 2, x: 63.0, z: -34.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  // Zone 3 (우상단 서브 방 A, Y=9.0): 2 enemies
+  { zoneId: 3, x: 96.0, z: -40.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  { zoneId: 3, x: 108.0, z: -48.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  // Zone 4 (중앙 하단 광장, Y=1.5): 2 enemies
+  { zoneId: 4, x: 22.0, z: 46.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  { zoneId: 4, x: 38.0, z: 54.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  // Zone 5 (우하단 서브 방 B, Y=1.5): 1 Elite
+  { zoneId: 5, x: 94.5, z: 49.5, cubeSize: 1.45, maxHp: 200, isBoss: false },
+  // Zone 6 (보스 돔 아레나, Y=0.0): 1 Giant Boss + 2 Guardians
+  { zoneId: 6, x: -76.0, z: 36.0, cubeSize: 2.0, maxHp: 380, isBoss: true },
+  { zoneId: 6, x: -64.0, z: 24.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+  { zoneId: 6, x: -64.0, z: 48.0, cubeSize: 1.15, maxHp: 120, isBoss: false },
+];
+
 let lastProcessedDashSeq = 0;
-
-/** Zero-allocation ZZZ-style tactical spacing state for the enemy. */
-type TacticalStance = 'strafe' | 'hold' | 'commit';
-let tacticalStance: TacticalStance = 'strafe';
-let tacticalTimer = 0.65;
-let strafeDir = 1;
-let tacticalCounter = 0;
-
-function resetTacticalState(): void {
-  tacticalStance = 'strafe';
-  tacticalTimer = 0.65;
-  strafeDir = 1;
-  tacticalCounter = 0;
-}
-
-function pickNextTacticalBeat(): void {
-  tacticalCounter += 1;
-  // Deterministic variety: alternate strafe directions & occasional brief menacing stance pause
-  if ((tacticalCounter % 3) === 0) {
-    tacticalStance = 'hold';
-    tacticalTimer = 0.38;
-  } else {
-    tacticalStance = 'strafe';
-    strafeDir = (tacticalCounter & 1) === 0 ? 1 : -1;
-    tacticalTimer = 0.62 + (tacticalCounter % 3) * 0.16;
-  }
-}
+let lastProcessedSwapSeq = 0;
 
 function wrapAngle(rad: number): number {
   let a = rad;
@@ -154,86 +145,169 @@ function wrapAngle(rad: number): number {
   return a;
 }
 
-/**
- * Forces an immediate super-armored windup so the enemy cannot be stunlocked forever.
- */
+function isEnemyAlive(e: Enemy3DState): boolean {
+  return (
+    e.phase !== 'dying' &&
+    e.phase !== 'dead_burst' &&
+    e.phase !== 'dead' &&
+    e.phase !== 'respawn'
+  );
+}
+
+function pickNextEnemyTacticalBeat(e: Enemy3DState): void {
+  e.tacticalCounter += 1;
+  const mod = e.tacticalCounter % 5;
+  if (mod === 0 || mod === 3) {
+    e.tacticalStance = 2; // commit
+    e.tacticalTimer = 0.55 + (e.tacticalCounter % 3) * 0.14;
+  } else if (mod === 2) {
+    e.tacticalStance = 1; // hold
+    e.tacticalTimer = 0.42 + (e.tacticalCounter % 2) * 0.16;
+  } else {
+    e.tacticalStance = 0; // strafe
+    e.strafeDir = (e.tacticalCounter & 1) === 0 ? 1 : -1;
+    e.tacticalTimer = 0.62 + (e.tacticalCounter % 3) * 0.16;
+  }
+}
+
 function forceArmoredWindup(
-  enemy: Enemy3DState,
+  e: Enemy3DState,
   dirToPX: number,
   dirToPZ: number,
 ): void {
-  enemy.phase = 'windup';
-  enemy.phaseDuration = WINDUP_DURATION;
-  enemy.phaseTimer = WINDUP_DURATION;
-  enemy.telegraphFlashActive = false;
-  enemy.telegraphProgress = 0;
-  enemy.perfectDodgedThisAttack = false;
-  enemy.attackHitPlayer = false;
-  enemy.attackDirX = dirToPX;
-  enemy.attackDirZ = dirToPZ;
-  enemy.yaw = Math.atan2(dirToPX, dirToPZ);
-  enemy.attackCooldown = 0;
-  armoredWindupActive = true;
-  consecutiveStaggers = 0;
-  poiseAttackTimer = 2.8;
-  pickNextTacticalBeat();
+  e.phase = 'windup';
+  e.phaseDuration = WINDUP_DURATION;
+  e.phaseTimer = WINDUP_DURATION;
+  e.telegraphFlashActive = false;
+  e.telegraphProgress = 0;
+  e.perfectDodgedThisAttack = false;
+  e.attackHitPlayer = false;
+  e.attackBlocked = false;
+  e.attackDirX = dirToPX;
+  e.attackDirZ = dirToPZ;
+  e.yaw = Math.atan2(dirToPX, dirToPZ);
+  e.attackCooldown = 0;
+  e.armoredWindupActive = true;
+  e.consecutiveStaggers = 0;
+  e.poiseAttackTimer = 2.8;
+  pickNextEnemyTacticalBeat(e);
 }
 
-/**
- * Creates initial 3D enemy state positioned in Zone 1 right down the first ramp from Start.
- */
-export function createEnemy3DState(): Enemy3DState {
-  lastProcessedDashSeq = 0;
-  lastProcessedSwapSeq = 0;
+function createSingleEnemy(id: number, spec: HollowSpawnSpec): Enemy3DState {
   resolveMapPosition(
-    ENEMY_INIT_X,
-    ENEMY_INIT_Z,
-    ENEMY_INIT_X,
-    ENEMY_INIT_Z,
-    ENEMY_CUBE_SIZE * 0.5,
+    spec.x,
+    spec.z,
+    spec.x,
+    spec.z,
+    spec.cubeSize * 0.5,
     enemyMapOut,
   );
   const sx = enemyMapOut.x;
   const sy = enemyMapOut.floorY;
   const sz = enemyMapOut.z;
-  enemyGroundY = sy;
-  consecutiveStaggers = 0;
-  poiseAttackTimer = 2.6;
-  armoredWindupActive = false;
-  resetTacticalState();
   return {
+    id,
+    homeZoneId: spec.zoneId,
+    isBoss: spec.isBoss,
     x: sx,
     y: sy,
     z: sz,
     prevX: sx,
     prevY: sy,
     prevZ: sz,
+    groundY: sy,
     vx: 0,
     vy: 0,
     vz: 0,
-    yaw: Math.PI,
-    prevYaw: Math.PI,
-    cubeSize: ENEMY_CUBE_SIZE,
-    hp: ENEMY_MAX_HP,
-    maxHp: ENEMY_MAX_HP,
+    yaw: (id * 1.1) % (Math.PI * 2) - Math.PI,
+    prevYaw: (id * 1.1) % (Math.PI * 2) - Math.PI,
+    cubeSize: spec.cubeSize,
+    hp: spec.maxHp,
+    maxHp: spec.maxHp,
     phase: 'chase',
     phaseTimer: 0,
     phaseDuration: 0,
     telegraphFlashActive: false,
     telegraphProgress: 0,
     microDelayTimer: 0,
+    consecutiveStaggers: 0,
+    poiseAttackTimer: 2.6 + (id % 3) * 0.3,
+    armoredWindupActive: false,
+    tacticalStance: (id % 3) as 0 | 1 | 2,
+    tacticalTimer: 0.6 + (id % 4) * 0.18,
+    strafeDir: id % 2 === 0 ? 1 : -1,
+    tacticalCounter: id,
     hitFlashTimer: 0,
     lastHitByAttackSeq: 0,
     lastHitBySkillSeq: 0,
     airSuspendTimer: 0,
     attackSeq: 0,
     attackHitPlayer: false,
+    attackBlocked: false,
     perfectDodgedThisAttack: false,
     attackDirX: 0,
-    attackDirZ: -1,
-    attackCooldown: 0.75,
-    worldClock: 0,
+    attackDirZ: 1,
+    attackCooldown: 0.75 + (id % 3) * 0.25,
+    worldClock: id * 0.7,
   };
+}
+
+/**
+ * Spawns all 13 Hollow enemies across Zones 1–6 (Zone 0 Start stays safe!).
+ */
+export function createHollowEnemies(): Enemy3DState[] {
+  lastProcessedDashSeq = 0;
+  lastProcessedSwapSeq = 0;
+  const list: Enemy3DState[] = [];
+  for (let i = 0; i < HOLLOW_SPAWNS.length; i++) {
+    list.push(createSingleEnemy(i, HOLLOW_SPAWNS[i]));
+  }
+  return list;
+}
+
+/**
+ * Legacy helper spawning a single Zone 1 enemy.
+ */
+export function createEnemy3DState(): Enemy3DState {
+  lastProcessedDashSeq = 0;
+  lastProcessedSwapSeq = 0;
+  return createSingleEnemy(0, HOLLOW_SPAWNS[0]);
+}
+
+/**
+ * Finds the nearest alive enemy to (x, z), ignoring dying / dead_burst / dead enemies.
+ * Zero allocations.
+ */
+export function findNearestAliveEnemy(
+  enemies: readonly Enemy3DState[],
+  x: number,
+  z: number,
+): Enemy3DState | null {
+  let best: Enemy3DState | null = null;
+  let bestDistSq = Infinity;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (!isEnemyAlive(e)) continue;
+    const dx = e.x - x;
+    const dz = e.z - z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      best = e;
+    }
+  }
+  return best;
+}
+
+/**
+ * Returns the count of alive enemies (excluding dying / dead_burst / dead).
+ */
+export function countAliveEnemies(enemies: readonly Enemy3DState[]): number {
+  let count = 0;
+  for (let i = 0; i < enemies.length; i++) {
+    if (isEnemyAlive(enemies[i])) count += 1;
+  }
+  return count;
 }
 
 /**
@@ -275,18 +349,22 @@ export function createHitFeedbackState(): HitFeedbackState {
 }
 
 /**
- * Advances combat, perfect-dodge time dilation, enemy AI, stagger vs armored micro-delay,
- * hitstop feedback events, and enemy-player hit checks. Zero per-frame allocations.
+ * Advances combat across all 13 Hollow enemies:
+ * - Strict-timing Defensive Assist Parry on Space Swap (exact same strict window as Perfect Dodge!)
+ * - Blue Sword 4-hit + Aerial E & Purple Hammer 3-hit + Grounded E hit processing
+ * - Anti-stunlock poise cycle, NO respawn (dying -> dead_burst -> dead permanently)
+ * - Distance culling (> 38 units idles cheaply at 0 velocity)
+ * Zero per-frame allocations!
  */
-export function stepCombat3D(
+export function stepEnemiesCombat3D(
   player: Player3DState,
-  enemy: Enemy3DState,
+  enemies: readonly Enemy3DState[],
   time: TimeDilationState,
-  bounds: ArenaBounds3D,
+  _bounds: ArenaBounds3D,
   dt: number,
   feedback: HitFeedbackState,
 ): void {
-  // --- 1. Tick Time Dilation in real-time (dt) ---
+  // --- 1. Tick Time Dilation ONCE in real-time (dt) ---
   if (time.slowTimer > 0) {
     time.slowTimer = Math.max(0, time.slowTimer - dt);
     const rampWindow = Math.min(0.28, time.slowDuration * 0.25);
@@ -307,839 +385,924 @@ export function stepCombat3D(
 
   const worldDt = dt * time.worldTimeScale;
 
-  // --- 2. Record previous enemy state & tick visual/impact timers ---
-  enemy.prevX = enemy.x;
-  enemy.prevY = enemy.y;
-  enemy.prevZ = enemy.z;
-  enemy.prevYaw = enemy.yaw;
-  enemy.worldClock += worldDt;
+  // --- 2. Strict-Timing Defensive Assist Parry on Space Swap ---
+  // Uses the EXACT SAME strict timing window as Perfect Dodge!
+  if (player.swapSeq !== lastProcessedSwapSeq) {
+    lastProcessedSwapSeq = player.swapSeq;
+    let parryTarget: Enemy3DState | null = null;
+    let parryDistSq = Infinity;
 
-  if (enemy.hitFlashTimer > 0) {
-    enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+    // Evaluate distance from outgoing swap position (where player was when pressing Space!)
+    const refX = player.swapGhostTimer > 0 ? player.swapGhostX : player.x;
+    const refZ = player.swapGhostTimer > 0 ? player.swapGhostZ : player.z;
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!isEnemyAlive(e)) continue;
+      const inStrictWindup =
+        e.phase === 'windup' &&
+        e.telegraphFlashActive &&
+        e.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
+      const inStrictAttack =
+        e.phase === 'attack' && e.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
+      if (!inStrictWindup && !inStrictAttack) continue;
+
+      const dx = e.x - refX;
+      const dz = e.z - refZ;
+      const maxRange = ASSIST_PARRY_RANGE + (e.cubeSize - ENEMY_CUBE_SIZE) * 0.6;
+      const dSq = dx * dx + dz * dz;
+      if (dSq <= maxRange * maxRange && dSq < parryDistSq) {
+        parryDistSq = dSq;
+        parryTarget = e;
+      }
+    }
+
+    if (parryTarget !== null) {
+      const e = parryTarget;
+      const dx = e.x - refX;
+      const dz = e.z - refZ;
+      const d = Math.hypot(dx, dz);
+      const dirX = d > 0.001 ? dx / d : Math.sin(player.yaw);
+      const dirZ = d > 0.001 ? dz / d : Math.cos(player.yaw);
+
+      // Instantly rush/snap incoming character right in front of the attacking enemy!
+      const stopDist = (player.cubeSize + e.cubeSize) * 0.68 + 0.35;
+      const snapX = e.x - dirX * stopDist;
+      const snapZ = e.z - dirZ * stopDist;
+      resolveMapPosition(refX, refZ, snapX, snapZ, player.cubeSize * 0.5, enemyMapOut);
+      player.x = enemyMapOut.x;
+      player.z = enemyMapOut.z;
+      player.prevX = enemyMapOut.x;
+      player.prevZ = enemyMapOut.z;
+      player.groundY = enemyMapOut.floorY;
+      player.y = enemyMapOut.floorY;
+      player.prevY = enemyMapOut.floorY;
+      player.zoneGroupId = enemyMapOut.groupId;
+      player.vx = 0;
+      player.vy = 0;
+      player.vz = 0;
+      player.swapEntryTimer = 0;
+      const faceYaw = Math.atan2(dirX, dirZ);
+      player.yaw = faceYaw;
+      player.prevYaw = faceYaw;
+
+      // 100% block this enemy's strike & break into heavy 0.7s stagger + pushback
+      e.attackBlocked = true;
+      e.attackHitPlayer = true;
+      e.armoredWindupActive = false;
+      e.consecutiveStaggers = 0;
+      e.poiseAttackTimer = 3.0;
+      e.phase = 'stagger';
+      e.phaseDuration = 0.7;
+      e.phaseTimer = 0.7;
+      e.telegraphFlashActive = false;
+      e.telegraphProgress = 0;
+      e.microDelayTimer = 0;
+      e.hitFlashTimer = 0.24;
+      e.vx = dirX * (e.isBoss ? 12.0 : 17.0);
+      e.vz = dirZ * (e.isBoss ? 12.0 : 17.0);
+
+      // Reward incoming character (+25 energy, 0.55s parry invuln)
+      player.energy = Math.min(player.maxEnergy, player.energy + 25);
+      player.charEnergies[player.activeChar] = player.energy;
+      player.invulnTimer = Math.max(player.invulnTimer, 0.55);
+
+      // Fire Assist Parry feedback (0.10s hitstop, gold-cyan sparks/shock ring, clang SFX!)
+      feedback.parrySeq += 1;
+      feedback.hitSeq += 1;
+      feedback.hitWeight = 4;
+      feedback.hitstopTimer = 0.1;
+      feedback.hitstopDuration = 0.1;
+      feedback.hitX = player.x * 0.4 + e.x * 0.6;
+      feedback.hitZ = player.z * 0.4 + e.z * 0.6;
+      feedback.hitDirX = dirX;
+      feedback.hitDirZ = dirZ;
+    }
   }
 
-  const wasMicroDelayed = enemy.microDelayTimer > 0;
-  if (enemy.microDelayTimer > 0) {
-    enemy.microDelayTimer = Math.max(0, enemy.microDelayTimer - dt);
-  }
+  // --- 3. Step Each Enemy in Pool ---
+  const isPurple = player.activeChar === 1;
 
-  // Shared vector from player to enemy
-  const dxPE = enemy.x - player.x;
-  const dzPE = enemy.z - player.z;
-  const distPE = Math.hypot(dxPE, dzPE);
+  for (let i = 0; i < enemies.length; i++) {
+    const enemy = enemies[i];
+    if (enemy.phase === 'dead') continue;
 
-  // --- 3. Player Slash Hit Detection (real-time so player combos freely in slow-mo!) ---
-  if (
-    enemy.phase !== 'respawn' &&
-    enemy.phase !== 'dying' &&
-    player.skillPhase === 'none' &&
-    player.attackTimer > 0 &&
-    enemy.lastHitByAttackSeq !== player.attackSeq
-  ) {
-    const slashReach = player.comboStep === 4 ? PLAYER_SLASH_REACH + 0.35 : PLAYER_SLASH_REACH;
-    if (distPE <= slashReach) {
-      const fx = Math.sin(player.slashYaw);
-      const fz = Math.cos(player.slashYaw);
-      const inArc = distPE < 0.9 || (dxPE * fx + dzPE * fz) / distPE >= 0.1;
+    enemy.prevX = enemy.x;
+    enemy.prevY = enemy.y;
+    enemy.prevZ = enemy.z;
+    enemy.prevYaw = enemy.yaw;
 
-      if (inArc) {
-        enemy.lastHitByAttackSeq = player.attackSeq;
-        const isAmber = player.activeChar === 1;
-        const charDmgMult = isAmber ? 1.25 : 1.0;
-        const charKbMult = isAmber ? 1.3 : 1.0;
-        const stepIdx =
-          player.comboStep >= 1 && player.comboStep <= 4 ? player.comboStep - 1 : 0;
-        const isFinisher = player.comboStep === 4;
-        const counterMult = player.attackIsCounter ? 1.3 : 1.0;
-        const dmg = COMBO_DAMAGE[stepIdx] * counterMult * charDmgMult;
-        enemy.hp = Math.max(0, enemy.hp - dmg);
-        enemy.hitFlashTimer = isFinisher || isAmber ? 0.18 : 0.14;
+    if (enemy.hitFlashTimer > 0) {
+      enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+    }
 
-        // Energy gain on normal / counter slash hit (synced with active character's pool)
-        player.energy = Math.min(
-          player.maxEnergy,
-          player.energy + (player.attackIsCounter ? 22 : 12),
-        );
-        player.charEnergies[player.activeChar] = player.energy;
+    const wasMicroDelayed = enemy.microDelayTimer > 0;
+    if (enemy.microDelayTimer > 0) {
+      enemy.microDelayTimer = Math.max(0, enemy.microDelayTimer - dt);
+    }
 
+    const dxPE = enemy.x - player.x;
+    const dzPE = enemy.z - player.z;
+    const distPE = Math.hypot(dxPE, dzPE);
+
+    // Distance optimization: distant idle enemies sleep cheaply at 0 velocity!
+    if (
+      distPE > ENEMY_ACTIVE_DIST &&
+      (enemy.phase === 'chase' || enemy.phase === 'recover') &&
+      enemy.y <= enemy.groundY + 0.05
+    ) {
+      enemy.vx = 0;
+      enemy.vz = 0;
+      continue;
+    }
+
+    enemy.worldClock += worldDt;
+    const sizeExtra = (enemy.cubeSize - ENEMY_CUBE_SIZE) * 0.55;
+
+    // --- 3a. Player Normal Combo Slash Hit Detection ---
+    if (
+      isEnemyAlive(enemy) &&
+      player.skillPhase === 'none' &&
+      player.attackTimer > 0 &&
+      enemy.lastHitByAttackSeq !== player.attackSeq
+    ) {
+      const isFinisher = isPurple ? player.comboStep === 3 : player.comboStep === 4;
+      const slashReach =
+        PLAYER_SLASH_REACH + sizeExtra + (isPurple ? 0.35 : 0) + (isFinisher ? 0.35 : 0);
+      if (distPE <= slashReach && Math.abs(player.y - enemy.y) < 2.2) {
+        const fx = Math.sin(player.slashYaw);
+        const fz = Math.cos(player.slashYaw);
+        const inArc =
+          distPE < 1.0 + sizeExtra || (dxPE * fx + dzPE * fz) / distPE >= 0.08;
+
+        if (inArc) {
+          enemy.lastHitByAttackSeq = player.attackSeq;
+          const counterMult = player.attackIsCounter ? 1.3 : 1.0;
+
+          let baseDmg: number;
+          if (isPurple) {
+            const pIdx =
+              player.comboStep >= 1 && player.comboStep <= 3 ? player.comboStep - 1 : 0;
+            baseDmg = PURPLE_COMBO_DAMAGE[pIdx];
+          } else {
+            const bIdx =
+              player.comboStep >= 1 && player.comboStep <= 4 ? player.comboStep - 1 : 0;
+            baseDmg = BLUE_COMBO_DAMAGE[bIdx];
+          }
+
+          const dmg = baseDmg * counterMult;
+          enemy.hp = Math.max(0, enemy.hp - dmg);
+          enemy.hitFlashTimer = isFinisher || isPurple ? 0.18 : 0.14;
+
+          player.energy = Math.min(
+            player.maxEnergy,
+            player.energy + (player.attackIsCounter ? 22 : 12),
+          );
+          player.charEnergies[player.activeChar] = player.energy;
+
+          const invDist = distPE > 0.001 ? 1 / distPE : 0;
+          const kx = invDist > 0 ? dxPE * invDist : fx;
+          const kz = invDist > 0 ? dzPE * invDist : fz;
+
+          let hitWeight: HitWeight = isPurple ? 2 : 1;
+          let hitstop = isPurple ? 0.048 : 0.032;
+          if (enemy.hp <= 0) {
+            hitWeight = 5;
+            hitstop = 0.105;
+            feedback.deathStartSeq += 1;
+          } else if (player.attackIsCounter) {
+            hitWeight = 4;
+            hitstop = 0.082;
+          } else if (isFinisher) {
+            hitWeight = 3;
+            hitstop = isPurple ? 0.098 : 0.09;
+          } else if (!isPurple && player.comboStep === 3) {
+            hitWeight = 2;
+            hitstop = 0.055;
+          }
+
+          feedback.hitstopTimer = Math.max(feedback.hitstopTimer, hitstop);
+          feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
+          feedback.hitSeq += 1;
+          feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+          feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+          feedback.hitDirX = kx;
+          feedback.hitDirZ = kz;
+          feedback.hitWeight = hitWeight;
+
+          const bossKbScale = enemy.isBoss ? 0.55 : 1.0;
+
+          if (enemy.hp <= 0) {
+            enemy.armoredWindupActive = false;
+            enemy.consecutiveStaggers = 0;
+            enemy.phase = 'dying';
+            enemy.phaseDuration = DYING_DURATION;
+            enemy.phaseTimer = DYING_DURATION;
+            enemy.telegraphFlashActive = false;
+            enemy.telegraphProgress = 0;
+            enemy.microDelayTimer = 0;
+            const launchSpeed =
+              (isFinisher || player.attackIsCounter ? 22.0 : 17.5) *
+              (isPurple ? 1.15 : 1.0) *
+              (enemy.isBoss ? 0.72 : 1.0);
+            enemy.vx = kx * launchSpeed;
+            enemy.vz = kz * launchSpeed;
+          } else {
+            const isArmoredPreAttack =
+              enemy.armoredWindupActive ||
+              (enemy.phase === 'windup' && enemy.telegraphFlashActive) ||
+              enemy.phase === 'attack';
+
+            if (isArmoredPreAttack && !player.attackIsCounter) {
+              enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+              enemy.x += kx * 0.07 * bossKbScale;
+              enemy.z += kz * 0.07 * bossKbScale;
+            } else if (isArmoredPreAttack && player.attackIsCounter) {
+              enemy.microDelayTimer = ARMORED_MICRO_DELAY * counterMult;
+              enemy.x += kx * 0.55 * bossKbScale;
+              enemy.z += kz * 0.55 * bossKbScale;
+              enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.65 * bossKbScale;
+              enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.65 * bossKbScale;
+            } else {
+              enemy.consecutiveStaggers += 1;
+              if (enemy.consecutiveStaggers >= 3) {
+                const toPX = player.x - enemy.x;
+                const toPZ = player.z - enemy.z;
+                const dEP = Math.hypot(toPX, toPZ);
+                const dX = dEP > 0.001 ? toPX / dEP : -kx;
+                const dZ = dEP > 0.001 ? toPZ / dEP : -kz;
+                forceArmoredWindup(enemy, dX, dZ);
+                enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+                enemy.vx = kx * 2.2 * bossKbScale;
+                enemy.vz = kz * 2.2 * bossKbScale;
+              } else {
+                const finStagger = isFinisher ? (isPurple ? 1.4 : 1.35) : 1.0;
+                const finKb = isFinisher ? (isPurple ? 1.85 : 1.75) : 1.0;
+                const staggerDur = STAGGER_DURATION * counterMult * finStagger;
+                const knockback =
+                  PLAYER_SLASH_KNOCKBACK *
+                  (isPurple ? 1.2 : 1.0) *
+                  (player.attackIsCounter ? 2.1 : 1.0) *
+                  finKb *
+                  bossKbScale;
+                enemy.phase = 'stagger';
+                enemy.phaseDuration = staggerDur;
+                enemy.phaseTimer = staggerDur;
+                enemy.telegraphFlashActive = false;
+                enemy.telegraphProgress = 0;
+                enemy.microDelayTimer = 0;
+                if (player.attackIsCounter) {
+                  enemy.x += kx * 0.45 * bossKbScale;
+                  enemy.z += kz * 0.45 * bossKbScale;
+                }
+                enemy.vx = kx * knockback;
+                enemy.vz = kz * knockback;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // --- 3b. E-Key Skill Hit Processing (Blue Aerial & Purple Grounded Hammer Skills) ---
+    if (
+      isEnemyAlive(enemy) &&
+      player.skillHitSeq !== enemy.lastHitBySkillSeq &&
+      player.skillHitKind !== 'none'
+    ) {
+      const kind = player.skillHitKind;
+      const skillReach =
+        (kind === 'shockwave' ? 5.6 : kind === 'hammer_send' ? 4.6 : 4.1) + sizeExtra;
+
+      if (distPE <= skillReach) {
+        enemy.lastHitBySkillSeq = player.skillHitSeq;
+        const fx = Math.sin(player.slashYaw);
+        const fz = Math.cos(player.slashYaw);
         const invDist = distPE > 0.001 ? 1 / distPE : 0;
         const kx = invDist > 0 ? dxPE * invDist : fx;
         const kz = invDist > 0 ? dzPE * invDist : fz;
+        const isEnh = player.skillType === 'enhanced';
+        const bossKbScale = enemy.isBoss ? 0.62 : 1.0;
 
-        // Boosted Hybrid A+B hit weight & hitstop duration (heavier on Amber Breaker, NO camera shake)
-        let hitWeight: HitWeight = isAmber ? 2 : 1;
-        let hitstop = isAmber ? 0.048 : 0.032;
+        let dmg = 14;
+        let hitWeight: HitWeight = 2;
+        let hitstop = 0.055;
+
+        if (kind === 'launch') {
+          dmg = isPurple ? 16 : isEnh ? 16 : 14;
+          hitWeight = isPurple ? 3 : 2;
+          hitstop = isPurple ? 0.068 : 0.055;
+        } else if (kind === 'diag_send') {
+          dmg = 24;
+          hitWeight = 3;
+          hitstop = 0.09;
+        } else if (kind === 'air_hit1' || kind === 'air_hit2') {
+          dmg = 14;
+          hitWeight = 2;
+          hitstop = 0.052;
+        } else if (kind === 'shockwave') {
+          dmg = 26;
+          hitWeight = 3;
+          hitstop = 0.09;
+        } else if (kind === 'hammer_slam') {
+          dmg = 28;
+          hitWeight = 3;
+          hitstop = 0.092;
+        } else if (kind === 'upper1') {
+          dmg = 14;
+          hitWeight = 2;
+          hitstop = 0.048;
+        } else if (kind === 'upper2') {
+          dmg = 15;
+          hitWeight = 2;
+          hitstop = 0.052;
+        } else if (kind === 'upper3') {
+          dmg = 16;
+          hitWeight = 3;
+          hitstop = 0.062;
+        } else if (kind === 'hammer_send') {
+          dmg = 34;
+          hitWeight = 3;
+          hitstop = 0.098;
+        }
+
+        enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.hitFlashTimer = 0.16;
+
         if (enemy.hp <= 0) {
           hitWeight = 5;
           hitstop = 0.105;
           feedback.deathStartSeq += 1;
-        } else if (player.attackIsCounter) {
-          hitWeight = 4;
-          hitstop = 0.082;
-        } else if (isFinisher) {
-          hitWeight = 3;
-          hitstop = isAmber ? 0.098 : 0.09;
-        } else if (player.comboStep === 3) {
-          hitWeight = isAmber ? 3 : 2;
-          hitstop = isAmber ? 0.072 : 0.055;
-        }
-
-        feedback.hitstopTimer = hitstop;
-        feedback.hitstopDuration = hitstop;
-        feedback.hitSeq += 1;
-        feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
-        feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
-        feedback.hitDirX = kx;
-        feedback.hitDirZ = kz;
-        feedback.hitWeight = hitWeight;
-
-        if (enemy.hp <= 0) {
-          // Dramatic kill: heavy knockback launch -> color-strobe glitch spasm -> data-shard explosion
-          armoredWindupActive = false;
-          consecutiveStaggers = 0;
+          enemy.armoredWindupActive = false;
+          enemy.consecutiveStaggers = 0;
           enemy.phase = 'dying';
           enemy.phaseDuration = DYING_DURATION;
           enemy.phaseTimer = DYING_DURATION;
           enemy.telegraphFlashActive = false;
           enemy.telegraphProgress = 0;
           enemy.microDelayTimer = 0;
-          const launchSpeed =
-            (isFinisher || player.attackIsCounter ? 22.0 : 17.5) * (isAmber ? 1.15 : 1.0);
-          enemy.vx = kx * launchSpeed;
-          enemy.vz = kz * launchSpeed;
+          enemy.airSuspendTimer = 0;
+          enemy.vx = kx * (kind === 'hammer_send' ? 26.0 : 22.0) * bossKbScale;
+          enemy.vz = kz * (kind === 'hammer_send' ? 26.0 : 22.0) * bossKbScale;
+          enemy.vy = Math.max(enemy.vy, 4.8);
+        } else if (enemy.armoredWindupActive) {
+          enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+          enemy.x += kx * 0.1 * bossKbScale;
+          enemy.z += kz * 0.1 * bossKbScale;
         } else {
-          const isArmoredPreAttack =
-            armoredWindupActive ||
-            (enemy.phase === 'windup' && enemy.telegraphFlashActive) ||
-            enemy.phase === 'attack';
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          enemy.microDelayTimer = 0;
 
-          if (isArmoredPreAttack && !player.attackIsCounter) {
-            // ARMORED WINDOW / ANTI-STUNLOCK POISE: do NOT cancel attack; brief micro-delay hesitation only
-            enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-            enemy.x += kx * 0.07 * charKbMult;
-            enemy.z += kz * 0.07 * charKbMult;
-          } else if (isArmoredPreAttack && player.attackIsCounter) {
-            // DODGE COUNTER during armored swing/windup: strong recoil pushback + 1.3x micro-delay (attack continues!)
-            enemy.microDelayTimer = ARMORED_MICRO_DELAY * counterMult;
-            enemy.x += kx * 0.65 * charKbMult;
-            enemy.z += kz * 0.65 * charKbMult;
-            enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.8 * charKbMult;
-            enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.8 * charKbMult;
+          if (kind === 'launch') {
+            enemy.phase = 'airborne';
+            enemy.phaseDuration = 0;
+            enemy.phaseTimer = 0;
+            enemy.airSuspendTimer = 0;
+            enemy.y = Math.max(enemy.y, enemy.groundY + 0.25);
+            enemy.vy = isPurple ? 11.8 : isEnh ? 12.8 : 11.2;
+            enemy.vx = kx * 2.0 * bossKbScale;
+            enemy.vz = kz * 2.0 * bossKbScale;
+          } else if (kind === 'diag_send') {
+            enemy.phase = 'airborne';
+            enemy.airSuspendTimer = 0;
+            enemy.vx = fx * 17.5 * bossKbScale;
+            enemy.vz = fz * 17.5 * bossKbScale;
+            enemy.vy = -9.5;
+          } else if (kind === 'hammer_slam') {
+            enemy.phase = 'airborne';
+            enemy.airSuspendTimer = 0;
+            enemy.vx = fx * 15.5 * bossKbScale;
+            enemy.vz = fz * 15.5 * bossKbScale;
+            enemy.vy = -12.5;
+          } else if (kind === 'upper1' || kind === 'upper2' || kind === 'upper3') {
+            // Triple grounded uppercut juggle — lifts enemy higher each hit!
+            enemy.phase = 'airborne';
+            enemy.phaseDuration = 0;
+            enemy.phaseTimer = 0;
+            enemy.airSuspendTimer = 0.08;
+            enemy.y = Math.max(enemy.y, enemy.groundY + 0.35);
+            enemy.vy = kind === 'upper1' ? 9.6 : kind === 'upper2' ? 10.6 : 11.8;
+            enemy.vx = fx * 1.6 * bossKbScale;
+            enemy.vz = fz * 1.6 * bossKbScale;
+            // Keep juggled enemy cleanly in front of hammer player
+            const pullX = player.x + fx * (1.7 + sizeExtra);
+            const pullZ = player.z + fz * (1.7 + sizeExtra);
+            enemy.x = enemy.x * 0.5 + pullX * 0.5;
+            enemy.z = enemy.z * 0.5 + pullZ * 0.5;
+          } else if (kind === 'hammer_send') {
+            // Massive forward home-run blast!
+            enemy.phase = 'airborne';
+            enemy.airSuspendTimer = 0;
+            enemy.y = Math.max(enemy.y, enemy.groundY + 0.25);
+            enemy.vx = fx * 22.0 * bossKbScale;
+            enemy.vz = fz * 22.0 * bossKbScale;
+            enemy.vy = 5.4;
+          } else if (kind === 'air_hit1' || kind === 'air_hit2') {
+            enemy.phase = 'airborne';
+            enemy.airSuspendTimer = 0.24;
+            enemy.vy = 0;
+            enemy.vx = 0;
+            enemy.vz = 0;
+            enemy.y = Math.max(enemy.y, player.y);
+            const desiredX = player.x + fx * (1.55 + sizeExtra);
+            const desiredZ = player.z + fz * (1.55 + sizeExtra);
+            enemy.x = enemy.x * 0.4 + desiredX * 0.6;
+            enemy.z = enemy.z * 0.4 + desiredZ * 0.6;
+          } else if (kind === 'shockwave') {
+            enemy.phase = 'airborne';
+            enemy.airSuspendTimer = 0;
+            enemy.y = Math.max(enemy.y, enemy.groundY + 0.14);
+            enemy.vx = kx * 18.5 * bossKbScale;
+            enemy.vz = kz * 18.5 * bossKbScale;
+            enemy.vy = 7.2;
+          }
+        }
+
+        feedback.hitstopTimer = Math.max(feedback.hitstopTimer, hitstop);
+        feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
+        feedback.hitSeq += 1;
+        feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+        feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+        feedback.hitDirX = kx;
+        feedback.hitDirZ = kz;
+        feedback.hitWeight = hitWeight;
+      }
+    }
+
+    // Blue Enhanced Plunge vertical co-slam
+    if (
+      player.skillPhase === 'plunge' &&
+      enemy.phase === 'airborne' &&
+      distPE < 3.6 + sizeExtra
+    ) {
+      enemy.vx = 0;
+      enemy.vz = 0;
+      enemy.vy = -25.0;
+      enemy.airSuspendTimer = 0;
+      enemy.y = Math.max(enemy.groundY, Math.min(enemy.y, player.y + 0.15));
+    }
+
+    // Periodic anti-stunlock poise attack timer
+    if (
+      distPE <= 7.8 + sizeExtra &&
+      isEnemyAlive(enemy) &&
+      enemy.phase !== 'windup' &&
+      enemy.phase !== 'attack'
+    ) {
+      enemy.poiseAttackTimer = Math.max(0, enemy.poiseAttackTimer - dt);
+      if (
+        enemy.poiseAttackTimer <= 0 &&
+        distPE <= 6.8 + sizeExtra &&
+        enemy.y <= enemy.groundY + 0.35
+      ) {
+        const toPX = player.x - enemy.x;
+        const toPZ = player.z - enemy.z;
+        const dEP = Math.hypot(toPX, toPZ);
+        const dX = dEP > 0.001 ? toPX / dEP : Math.sin(enemy.yaw);
+        const dZ = dEP > 0.001 ? toPZ / dEP : Math.cos(enemy.yaw);
+        forceArmoredWindup(enemy, dX, dZ);
+      }
+    }
+
+    // --- 3c. Strict Timing-Based Perfect Dodge Check ---
+    const inStrictWindupWindow =
+      enemy.phase === 'windup' &&
+      enemy.telegraphFlashActive &&
+      enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
+    const inStrictAttackWindow =
+      enemy.phase === 'attack' &&
+      enemy.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
+
+    if (
+      isEnemyAlive(enemy) &&
+      player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN &&
+      player.dashSeq !== lastProcessedDashSeq &&
+      !enemy.perfectDodgedThisAttack &&
+      (inStrictWindupWindow || inStrictAttackWindow) &&
+      distPE < PERFECT_DODGE_RANGE + sizeExtra
+    ) {
+      lastProcessedDashSeq = player.dashSeq;
+      enemy.perfectDodgedThisAttack = true;
+      player.invulnTimer = Math.max(player.invulnTimer, 0.45);
+
+      let quality: number;
+      let targetScale: number;
+      let duration: number;
+
+      if (enemy.phase === 'attack' || enemy.telegraphProgress >= 0.85) {
+        const tightNorm =
+          enemy.phase === 'attack'
+            ? 1.0
+            : Math.min(1, (enemy.telegraphProgress - 0.85) / 0.15);
+        quality = 0.88 + 0.12 * tightNorm;
+        targetScale = 0.13;
+        duration = 0.68;
+      } else {
+        const lateNorm = Math.max(
+          0,
+          Math.min(1, (enemy.telegraphProgress - PERFECT_DODGE_MIN_TELEGRAPH) / 0.2),
+        );
+        quality = 0.6 + 0.28 * lateNorm;
+        targetScale = 0.2;
+        duration = 0.54;
+      }
+
+      player.dodgeCounterTimer = duration + 0.14;
+      player.energy = Math.min(player.maxEnergy, player.energy + 18);
+      player.charEnergies[player.activeChar] = player.energy;
+      time.lastDodgeQuality = quality;
+      time.targetScale = targetScale;
+      time.worldTimeScale = targetScale;
+      time.slowDuration = duration;
+      time.slowTimer = duration;
+      time.pulseX = player.x;
+      time.pulseZ = player.z;
+      time.pulseTimer = PULSE_DURATION;
+      time.dodgeTriggerSeq += 1;
+    }
+
+    // --- 3d. Enemy AI & Phases ---
+    if (!wasMicroDelayed && enemy.microDelayTimer <= 0) {
+      if (enemy.attackCooldown > 0) {
+        enemy.attackCooldown = Math.max(0, enemy.attackCooldown - worldDt);
+      }
+
+      const toPX = player.x - enemy.x;
+      const toPZ = player.z - enemy.z;
+      const distEP = Math.hypot(toPX, toPZ);
+      const dirToPX = distEP > 0.001 ? toPX / distEP : Math.sin(enemy.yaw);
+      const dirToPZ = distEP > 0.001 ? toPZ / distEP : Math.cos(enemy.yaw);
+
+      if (enemy.phase === 'chase') {
+        enemy.telegraphFlashActive = false;
+        enemy.telegraphProgress = 0;
+
+        // Only engage if within reasonable height & distance (24u aggro radius)
+        if (distEP > 24.0 || Math.abs(player.y - enemy.y) > 4.5) {
+          const damp = Math.max(0, 1 - 10 * worldDt);
+          enemy.vx *= damp;
+          enemy.vz *= damp;
+        } else {
+          const targetYaw = Math.atan2(dirToPX, dirToPZ);
+          const yawDiff = wrapAngle(targetYaw - enemy.yaw);
+          const maxTurn = ENEMY_TURN_SPEED * worldDt;
+          if (Math.abs(yawDiff) <= maxTurn) {
+            enemy.yaw = targetYaw;
           } else {
-            // NORMAL VULNERABLE STATE: count staggers; after 3 hits force armored counter-attack!
-            consecutiveStaggers += 1;
-            if (consecutiveStaggers >= 3) {
-              const toPX = player.x - enemy.x;
-              const toPZ = player.z - enemy.z;
-              const dEP = Math.hypot(toPX, toPZ);
-              const dX = dEP > 0.001 ? toPX / dEP : -kx;
-              const dZ = dEP > 0.001 ? toPZ / dEP : -kz;
-              forceArmoredWindup(enemy, dX, dZ);
-              enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-              enemy.vx = kx * 2.2 * charKbMult;
-              enemy.vz = kz * 2.2 * charKbMult;
-            } else {
-              const staggerDur =
-                STAGGER_DURATION * counterMult * (isFinisher ? 1.35 : 1.0);
-              const knockback =
-                PLAYER_SLASH_KNOCKBACK *
-                charKbMult *
-                (player.attackIsCounter ? 2.15 : 1.0) *
-                (isFinisher ? 1.75 : 1.0);
+            enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
+          }
+
+          enemy.tacticalTimer -= worldDt;
+          if (enemy.tacticalTimer <= 0) {
+            pickNextEnemyTacticalBeat(enemy);
+          }
+
+          const rightX = -dirToPZ;
+          const rightZ = dirToPX;
+          let targetVx = 0;
+          let targetVz = 0;
+
+          if (distEP > ENEMY_FAR_DIST + sizeExtra) {
+            targetVx = dirToPX * ENEMY_CHASE_SPEED + rightX * enemy.strafeDir * 0.75;
+            targetVz = dirToPZ * ENEMY_CHASE_SPEED + rightZ * enemy.strafeDir * 0.75;
+          } else if (enemy.tacticalStance === 2 && enemy.attackCooldown <= 0.18) {
+            targetVx = dirToPX * ENEMY_COMMIT_SPEED;
+            targetVz = dirToPZ * ENEMY_COMMIT_SPEED;
+          } else if (distEP < ENEMY_TOO_CLOSE_DIST + sizeExtra && enemy.attackCooldown > 0) {
+            targetVx =
+              -dirToPX * ENEMY_BACKSTEP_SPEED + rightX * enemy.strafeDir * ENEMY_STRAFE_SPEED * 0.75;
+            targetVz =
+              -dirToPZ * ENEMY_BACKSTEP_SPEED + rightZ * enemy.strafeDir * ENEMY_STRAFE_SPEED * 0.75;
+          } else if (enemy.tacticalStance === 1) {
+            const radialErr = distEP - (ENEMY_IDEAL_RANGE + sizeExtra);
+            const radialPush = Math.max(-1.4, Math.min(1.8, radialErr * 1.1));
+            targetVx = dirToPX * radialPush + rightX * enemy.strafeDir * 0.75;
+            targetVz = dirToPZ * radialPush + rightZ * enemy.strafeDir * 0.75;
+          } else {
+            const radialErr = distEP - (ENEMY_IDEAL_RANGE + sizeExtra);
+            const radialPush = Math.max(-2.0, Math.min(2.4, radialErr * 1.25));
+            targetVx =
+              dirToPX * radialPush + rightX * enemy.strafeDir * ENEMY_STRAFE_SPEED;
+            targetVz =
+              dirToPZ * radialPush + rightZ * enemy.strafeDir * ENEMY_STRAFE_SPEED;
+          }
+
+          const dvx = targetVx - enemy.vx;
+          const dvz = targetVz - enemy.vz;
+          const dvDist = Math.hypot(dvx, dvz);
+          const maxDelta = ENEMY_CHASE_ACCEL * worldDt;
+          if (dvDist <= maxDelta) {
+            enemy.vx = targetVx;
+            enemy.vz = targetVz;
+          } else {
+            const s = maxDelta / dvDist;
+            enemy.vx += dvx * s;
+            enemy.vz += dvz * s;
+          }
+
+          if (
+            enemy.attackCooldown <= 0 &&
+            ((enemy.tacticalStance === 2 && distEP <= ENEMY_ATTACK_TRIGGER_DIST + sizeExtra) ||
+              distEP <= ENEMY_TOO_CLOSE_DIST + 0.4 + sizeExtra)
+          ) {
+            enemy.phase = 'windup';
+            enemy.phaseDuration = WINDUP_DURATION;
+            enemy.phaseTimer = WINDUP_DURATION;
+            enemy.telegraphFlashActive = false;
+            enemy.telegraphProgress = 0;
+            enemy.perfectDodgedThisAttack = false;
+            enemy.attackHitPlayer = false;
+            enemy.attackBlocked = false;
+            enemy.attackDirX = dirToPX;
+            enemy.attackDirZ = dirToPZ;
+            pickNextEnemyTacticalBeat(enemy);
+          }
+        }
+      } else if (enemy.phase === 'windup') {
+        const wasFlashing = enemy.telegraphFlashActive;
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+        const damp = Math.max(0, 1 - 12 * worldDt);
+        enemy.vx *= damp;
+        enemy.vz *= damp;
+
+        if (enemy.phaseTimer > TELEGRAPH_WINDOW) {
+          const targetYaw = Math.atan2(dirToPX, dirToPZ);
+          const yawDiff = wrapAngle(targetYaw - enemy.yaw);
+          const maxTurn = ENEMY_TURN_SPEED * 1.15 * worldDt;
+          if (Math.abs(yawDiff) <= maxTurn) {
+            enemy.yaw = targetYaw;
+          } else {
+            enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
+          }
+          enemy.attackDirX = Math.sin(enemy.yaw);
+          enemy.attackDirZ = Math.cos(enemy.yaw);
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+        } else {
+          if (!wasFlashing) {
+            enemy.yaw = Math.atan2(dirToPX, dirToPZ);
+            enemy.attackDirX = Math.sin(enemy.yaw);
+            enemy.attackDirZ = Math.cos(enemy.yaw);
+            feedback.telegraphSeq += 1;
+          }
+          enemy.telegraphFlashActive = true;
+          enemy.telegraphProgress = Math.min(
+            1,
+            Math.max(0, 1 - enemy.phaseTimer / TELEGRAPH_WINDOW),
+          );
+        }
+
+        if (enemy.phaseTimer <= 0) {
+          enemy.phase = 'attack';
+          enemy.phaseDuration = ATTACK_DURATION;
+          enemy.phaseTimer = ATTACK_DURATION;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 1;
+          enemy.attackSeq += 1;
+          enemy.attackHitPlayer = false;
+          enemy.attackBlocked = false;
+          enemy.vx = enemy.attackDirX * ATTACK_LUNGE_SPEED;
+          enemy.vz = enemy.attackDirZ * ATTACK_LUNGE_SPEED;
+        }
+      } else if (enemy.phase === 'attack') {
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+        const t = 1 - enemy.phaseTimer / ATTACK_DURATION;
+        const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
+        enemy.vx = enemy.attackDirX * lungeSpeed;
+        enemy.vz = enemy.attackDirZ * lungeSpeed;
+
+        // Single hit check against player (100% blocked if Assist Parried!)
+        if (
+          !enemy.attackBlocked &&
+          !enemy.attackHitPlayer &&
+          player.invulnTimer <= 0 &&
+          distEP < ATTACK_HIT_DIST + sizeExtra &&
+          Math.abs(player.y - enemy.y) < 1.9
+        ) {
+          enemy.attackHitPlayer = true;
+          const pushX = distEP > 0.001 ? toPX / distEP : enemy.attackDirX;
+          const pushZ = distEP > 0.001 ? toPZ / distEP : enemy.attackDirZ;
+          player.vx += pushX * 9.5;
+          player.vz += pushZ * 9.5;
+          player.hitFlashTimer = 0.2;
+          player.invulnTimer = 0.45;
+          if (player.skillPhase !== 'none') {
+            player.skillPhase = 'none';
+            player.skillType = 'none';
+            player.skillHitKind = 'none';
+            player.skillTimer = 0;
+            player.hasAttackTarget = false;
+            if (player.y > player.groundY) {
+              player.vy = Math.min(player.vy, 0);
+            }
+          }
+          feedback.playerHitSeq += 1;
+        }
+
+        if (enemy.phaseTimer <= 0) {
+          enemy.armoredWindupActive = false;
+          enemy.phase = 'recover';
+          enemy.phaseDuration = RECOVER_DURATION;
+          enemy.phaseTimer = RECOVER_DURATION;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+        }
+      } else if (enemy.phase === 'recover') {
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+        const damp = Math.max(0, 1 - 14 * worldDt);
+        enemy.vx *= damp;
+        enemy.vz *= damp;
+
+        if (enemy.phaseTimer <= 0) {
+          enemy.phase = 'chase';
+          enemy.attackCooldown = ATTACK_COOLDOWN;
+        }
+      } else if (enemy.phase === 'airborne') {
+        const airDt = player.skillPhase === 'plunge' ? dt : worldDt;
+        if (enemy.airSuspendTimer > 0) {
+          enemy.airSuspendTimer = Math.max(0, enemy.airSuspendTimer - dt);
+          enemy.vy = 0;
+          const suspDamp = Math.max(0, 1 - 12 * dt);
+          enemy.vx *= suspDamp;
+          enemy.vz *= suspDamp;
+        } else {
+          const airDrag = Math.max(0, 1 - 1.4 * airDt);
+          enemy.vx *= airDrag;
+          enemy.vz *= airDrag;
+          enemy.vy -= 28.0 * airDt;
+          enemy.y += enemy.vy * airDt;
+        }
+
+        if (enemy.y <= enemy.groundY) {
+          enemy.y = enemy.groundY;
+          if (enemy.vy < -6.0 && player.skillPhase !== 'plunge') {
+            enemy.vy = -enemy.vy * 0.28;
+            enemy.vx *= 0.65;
+            enemy.vz *= 0.65;
+          } else {
+            enemy.vy = 0;
+            if (player.skillPhase !== 'plunge') {
               enemy.phase = 'stagger';
-              enemy.phaseDuration = staggerDur;
-              enemy.phaseTimer = staggerDur;
-              enemy.telegraphFlashActive = false;
-              enemy.telegraphProgress = 0;
-              enemy.microDelayTimer = 0;
-              if (player.attackIsCounter) {
-                enemy.x += kx * 0.45 * charKbMult;
-                enemy.z += kz * 0.45 * charKbMult;
-              }
-              enemy.vx = kx * knockback;
-              enemy.vz = kz * knockback;
+              enemy.phaseDuration = 0.38;
+              enemy.phaseTimer = 0.38;
             }
           }
         }
-      }
-    }
-  }
+      } else if (enemy.phase === 'stagger') {
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+        const damp = Math.max(0, 1 - 10 * worldDt);
+        enemy.vx *= damp;
+        enemy.vz *= damp;
 
-  // --- 3b. E-Key Skill Hit Processing (launch, diag_send, air_hit1, air_hit2, shockwave) ---
-  if (
-    enemy.phase !== 'respawn' &&
-    enemy.phase !== 'dying' &&
-    player.skillHitSeq !== enemy.lastHitBySkillSeq &&
-    player.skillHitKind !== 'none'
-  ) {
-    const kind = player.skillHitKind;
-    const isAmber = player.activeChar === 1;
-    const charDmgMult = isAmber ? 1.25 : 1.0;
-    const charKbMult = isAmber ? 1.3 : 1.0;
-    const skillReach =
-      kind === 'shockwave' ? (isAmber ? 6.2 : 5.2) : isAmber ? 4.2 : 3.8;
-    if (distPE <= skillReach) {
-      enemy.lastHitBySkillSeq = player.skillHitSeq;
-      const fx = Math.sin(player.slashYaw);
-      const fz = Math.cos(player.slashYaw);
-      const invDist = distPE > 0.001 ? 1 / distPE : 0;
-      const kx = invDist > 0 ? dxPE * invDist : fx;
-      const kz = invDist > 0 ? dzPE * invDist : fz;
-      const isEnh = player.skillType === 'enhanced';
+        if (enemy.phaseTimer <= 0) {
+          enemy.phase = 'chase';
+          enemy.attackCooldown = Math.max(enemy.attackCooldown, 0.35);
+        }
+      } else if (enemy.phase === 'dying') {
+        const dyingDt = Math.max(worldDt, dt * 0.62);
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - dyingDt);
+        const skidDamp = Math.max(0, 1 - 3.6 * dyingDt);
+        enemy.vx *= skidDamp;
+        enemy.vz *= skidDamp;
+        enemy.x += enemy.vx * dyingDt;
+        enemy.z += enemy.vz * dyingDt;
 
-      let dmg = 14;
-      let hitWeight: HitWeight = isAmber ? 3 : 2;
-      let hitstop = isAmber ? 0.072 : 0.055;
+        if (enemy.y > enemy.groundY || enemy.vy !== 0) {
+          enemy.vy -= 28.0 * dyingDt;
+          enemy.y += enemy.vy * dyingDt;
+          if (enemy.y <= enemy.groundY) {
+            enemy.y = enemy.groundY;
+            enemy.vy = enemy.vy < -4.0 ? -enemy.vy * 0.35 : 0;
+          }
+        }
 
-      if (kind === 'launch') {
-        dmg = (isEnh ? 16 : 14) * charDmgMult;
-        hitWeight = isAmber ? 3 : 2;
-        hitstop = isAmber ? 0.068 : 0.055;
-      } else if (kind === 'diag_send') {
-        dmg = 24 * charDmgMult;
-        hitWeight = 3;
-        hitstop = 0.09;
-      } else if (kind === 'air_hit1' || kind === 'air_hit2') {
-        dmg = 14 * charDmgMult;
-        hitWeight = isAmber ? 3 : 2;
-        hitstop = isAmber ? 0.068 : 0.052;
-      } else if (kind === 'shockwave') {
-        dmg = (isAmber && isEnh ? 34 : 26) * charDmgMult;
-        hitWeight = 3;
-        hitstop = isAmber ? 0.098 : 0.09;
-      }
-
-      enemy.hp = Math.max(0, enemy.hp - dmg);
-      enemy.hitFlashTimer = 0.16;
-
-      if (enemy.hp <= 0) {
-        hitWeight = 5;
-        hitstop = 0.105;
-        feedback.deathStartSeq += 1;
-        armoredWindupActive = false;
-        consecutiveStaggers = 0;
-        enemy.phase = 'dying';
-        enemy.phaseDuration = DYING_DURATION;
-        enemy.phaseTimer = DYING_DURATION;
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-        enemy.microDelayTimer = 0;
-        enemy.airSuspendTimer = 0;
-        enemy.vx = kx * 22.0 * (isAmber ? 1.15 : 1.0);
-        enemy.vz = kz * 22.0 * (isAmber ? 1.15 : 1.0);
-        enemy.vy = Math.max(enemy.vy, 4.5);
-      } else if (armoredWindupActive) {
-        // Armored poise cycle active: deal damage + micro-delay hesitation without canceling attack!
-        enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-        enemy.x += kx * 0.1 * charKbMult;
-        enemy.z += kz * 0.1 * charKbMult;
-      } else {
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-        enemy.microDelayTimer = 0;
-        if (kind === 'launch') {
-          enemy.phase = 'airborne';
-          enemy.phaseDuration = 0;
-          enemy.phaseTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.y = Math.max(enemy.y, enemyGroundY + 0.2);
-          enemy.vy = isEnh ? 12.8 : 11.2;
-          enemy.vx = kx * 2.0 * charKbMult;
-          enemy.vz = kz * 2.0 * charKbMult;
-        } else if (kind === 'diag_send') {
-          enemy.phase = 'airborne';
-          enemy.phaseDuration = 0;
-          enemy.phaseTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.vx = fx * 17.5 * charKbMult;
-          enemy.vz = fz * 17.5 * charKbMult;
-          enemy.vy = -9.5;
-        } else if (kind === 'air_hit1' || kind === 'air_hit2') {
-          enemy.phase = 'airborne';
-          enemy.phaseDuration = 0;
-          enemy.phaseTimer = 0;
-          enemy.airSuspendTimer = 0.24;
-          enemy.vy = 0;
+        if (enemy.phaseTimer <= 0) {
+          enemy.phase = 'dead_burst';
+          enemy.phaseDuration = DEAD_BURST_DURATION;
+          enemy.phaseTimer = DEAD_BURST_DURATION;
           enemy.vx = 0;
+          enemy.vy = 0;
           enemy.vz = 0;
-          enemy.y = Math.max(enemy.y, player.y);
-          const desiredX = player.x + fx * 1.55;
-          const desiredZ = player.z + fz * 1.55;
-          enemy.x = enemy.x * 0.4 + desiredX * 0.6;
-          enemy.z = enemy.z * 0.4 + desiredZ * 0.6;
-        } else if (kind === 'shockwave') {
-          enemy.phase = 'airborne';
-          enemy.phaseDuration = 0;
+          enemy.y = enemy.groundY;
+          feedback.deathBurstSeq += 1;
+        }
+      } else if (enemy.phase === 'dead_burst') {
+        const burstDt = Math.max(worldDt, dt * 0.65);
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - burstDt);
+        if (enemy.phaseTimer <= 0) {
+          // Permanently dead — NO respawn!
+          enemy.phase = 'dead';
           enemy.phaseTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.y = Math.max(enemy.y, enemyGroundY + 0.14);
-          enemy.vx = kx * 18.5 * charKbMult;
-          enemy.vz = kz * 18.5 * charKbMult;
-          enemy.vy = isAmber ? 8.8 : 7.2;
         }
       }
 
-      feedback.hitstopTimer = hitstop;
-      feedback.hitstopDuration = hitstop;
-      feedback.hitSeq += 1;
-      feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
-      feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
-      feedback.hitDirX = kx;
-      feedback.hitDirZ = kz;
-      feedback.hitWeight = hitWeight;
+      if (enemy.phase !== 'dying' && enemy.phase !== 'dead_burst' && enemy.phase !== 'dead') {
+        enemy.x += enemy.vx * worldDt;
+        enemy.z += enemy.vz * worldDt;
+      }
     }
-  }
 
-  // --- 3c. Defensive Assist Parry on Space Swap during Enemy Telegraph / Attack ---
-  if (player.swapSeq !== lastProcessedSwapSeq) {
-    lastProcessedSwapSeq = player.swapSeq;
-    const enemyAttacking =
-      (enemy.phase === 'windup' && enemy.telegraphFlashActive) ||
-      enemy.phase === 'attack';
+    // Soft player-enemy separation
     if (
-      enemy.phase !== 'respawn' &&
-      enemy.phase !== 'dying' &&
-      enemyAttacking &&
-      distPE <= 4.5
+      isEnemyAlive(enemy) &&
+      player.dashTimer <= 0 &&
+      player.swapEntryTimer <= 0 &&
+      Math.abs(player.y - enemy.y) < 1.25
     ) {
-      const invDist = distPE > 0.001 ? 1 / distPE : 0;
-      const kx = invDist > 0 ? dxPE * invDist : Math.sin(player.yaw);
-      const kz = invDist > 0 ? dzPE * invDist : Math.cos(player.yaw);
-
-      // Interrupt enemy completely into heavy 0.65s stagger + pushback
-      armoredWindupActive = false;
-      consecutiveStaggers = 0;
-      poiseAttackTimer = 3.0;
-      enemy.phase = 'stagger';
-      enemy.phaseDuration = 0.65;
-      enemy.phaseTimer = 0.65;
-      enemy.telegraphFlashActive = false;
-      enemy.telegraphProgress = 0;
-      enemy.microDelayTimer = 0;
-      enemy.hitFlashTimer = 0.22;
-      enemy.vx = kx * 16.5;
-      enemy.vz = kz * 16.5;
-
-      // Reward incoming character with +25 energy & 0.45s i-frames
-      player.energy = Math.min(player.maxEnergy, player.energy + 25);
-      player.charEnergies[player.activeChar] = player.energy;
-      player.invulnTimer = Math.max(player.invulnTimer, 0.45);
-
-      // Fire Assist Parry feedback (0.095s hitstop, gold-cyan sparks/shock ring, clang SFX!)
-      feedback.parrySeq += 1;
-      feedback.hitSeq += 1;
-      feedback.hitWeight = 4;
-      feedback.hitstopTimer = 0.095;
-      feedback.hitstopDuration = 0.095;
-      feedback.hitX = player.x * 0.4 + enemy.x * 0.6;
-      feedback.hitZ = player.z * 0.4 + enemy.z * 0.6;
-      feedback.hitDirX = kx;
-      feedback.hitDirZ = kz;
+      const sx = enemy.x - player.x;
+      const sz = enemy.z - player.z;
+      const sDist = Math.hypot(sx, sz);
+      const minSep = (player.cubeSize + enemy.cubeSize) * 0.56;
+      if (sDist > 0.0001 && sDist < minSep) {
+        const push = (minSep - sDist) * 0.5;
+        const nx = sx / sDist;
+        const nz = sz / sDist;
+        enemy.x += nx * push;
+        enemy.z += nz * push;
+        player.x -= nx * push;
+        player.z -= nz * push;
+      }
     }
-  }
 
-  // Enhanced Skill vertical plunge co-slam: pull nearby airborne enemy straight down with player!
-  if (
-    player.skillPhase === 'plunge' &&
-    enemy.phase === 'airborne' &&
-    distPE < 3.6
-  ) {
-    enemy.vx = 0;
-    enemy.vz = 0;
-    enemy.vy = -25.0;
-    enemy.airSuspendTimer = 0;
-    enemy.y = Math.max(enemyGroundY, Math.min(enemy.y, player.y + 0.15));
-  }
-
-  // Periodic anti-stunlock poise attack timer (forces armored windup periodically in combat)
-  if (
-    distPE <= 7.5 &&
-    enemy.phase !== 'windup' &&
-    enemy.phase !== 'attack' &&
-    enemy.phase !== 'dying' &&
-    enemy.phase !== 'respawn'
-  ) {
-    poiseAttackTimer = Math.max(0, poiseAttackTimer - dt);
-    if (poiseAttackTimer <= 0 && distPE <= 6.5 && enemy.y <= enemyGroundY + 0.35) {
-      const toPX = player.x - enemy.x;
-      const toPZ = player.z - enemy.z;
-      const dEP = Math.hypot(toPX, toPZ);
-      const dX = dEP > 0.001 ? toPX / dEP : Math.sin(enemy.yaw);
-      const dZ = dEP > 0.001 ? toPZ / dEP : Math.cos(enemy.yaw);
-      forceArmoredWindup(enemy, dX, dZ);
-    }
-  }
-
-  // --- 4. Strict Timing-Based Perfect Dodge Check -> World Time-Slow ---
-  const inStrictWindupWindow =
-    enemy.phase === 'windup' &&
-    enemy.telegraphFlashActive &&
-    enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
-  const inStrictAttackWindow =
-    enemy.phase === 'attack' &&
-    enemy.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
-
-  if (
-    enemy.phase !== 'respawn' &&
-    enemy.phase !== 'dying' &&
-    player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN &&
-    player.dashSeq !== lastProcessedDashSeq &&
-    !enemy.perfectDodgedThisAttack &&
-    (inStrictWindupWindow || inStrictAttackWindow) &&
-    distPE < PERFECT_DODGE_RANGE
-  ) {
-    lastProcessedDashSeq = player.dashSeq;
-    enemy.perfectDodgedThisAttack = true;
-    player.invulnTimer = Math.max(player.invulnTimer, 0.45);
-
-    let quality: number;
-    let targetScale: number;
-    let duration: number;
-
-    if (enemy.phase === 'attack' || enemy.telegraphProgress >= 0.85) {
-      // Dead-on last-frame dodge: crispest slow-mo tuned for 1 clean Dodge Counter
-      const tightNorm =
-        enemy.phase === 'attack'
-          ? 1.0
-          : Math.min(1, (enemy.telegraphProgress - 0.85) / 0.15);
-      quality = 0.88 + 0.12 * tightNorm;
-      targetScale = 0.13;
-      duration = 0.68;
-    } else {
-      // Tight late-flash dodge (0.65..0.85)
-      const lateNorm = Math.max(
-        0,
-        Math.min(1, (enemy.telegraphProgress - PERFECT_DODGE_MIN_TELEGRAPH) / 0.2),
+    // Resolve enemy XZ against 7-zone walkable map & ground elevation
+    if (enemy.phase !== 'dead_burst' && enemy.phase !== 'dead') {
+      const isDying = enemy.phase === 'dying';
+      resolveMapPosition(
+        enemy.prevX,
+        enemy.prevZ,
+        enemy.x,
+        enemy.z,
+        enemy.cubeSize * 0.5,
+        enemyMapOut,
       );
-      quality = 0.6 + 0.28 * lateNorm;
-      targetScale = 0.2;
-      duration = 0.54;
-    }
+      enemy.x = enemyMapOut.x;
+      enemy.z = enemyMapOut.z;
+      enemy.groundY = enemyMapOut.floorY;
 
-    player.dodgeCounterTimer = duration + 0.14;
-    player.energy = Math.min(player.maxEnergy, player.energy + 18);
-    player.charEnergies[player.activeChar] = player.energy;
-    time.lastDodgeQuality = quality;
-    time.targetScale = targetScale;
-    time.worldTimeScale = targetScale;
-    time.slowDuration = duration;
-    time.slowTimer = duration;
-    time.pulseX = player.x;
-    time.pulseZ = player.z;
-    time.pulseTimer = PULSE_DURATION;
-    time.dodgeTriggerSeq += 1;
-  }
-
-  // --- 5. Enemy AI & Phases (paused during armored micro-delay hesitation) ---
-  if (!wasMicroDelayed && enemy.microDelayTimer <= 0) {
-    if (enemy.attackCooldown > 0) {
-      enemy.attackCooldown = Math.max(0, enemy.attackCooldown - worldDt);
-    }
-
-    // Vector from enemy to player
-    const toPX = player.x - enemy.x;
-    const toPZ = player.z - enemy.z;
-    const distEP = Math.hypot(toPX, toPZ);
-    const dirToPX = distEP > 0.001 ? toPX / distEP : Math.sin(enemy.yaw);
-    const dirToPZ = distEP > 0.001 ? toPZ / distEP : Math.cos(enemy.yaw);
-
-    if (enemy.phase === 'chase') {
-      enemy.telegraphFlashActive = false;
-      enemy.telegraphProgress = 0;
-
-      // Always keep facing smoothly locked onto the player (ZZZ combat duel focus)
-      const targetYaw = Math.atan2(dirToPX, dirToPZ);
-      const yawDiff = wrapAngle(targetYaw - enemy.yaw);
-      const maxTurn = ENEMY_TURN_SPEED * worldDt;
-      if (Math.abs(yawDiff) <= maxTurn) {
-        enemy.yaw = targetYaw;
-      } else {
-        enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
+      if (enemyMapOut.clampedX) {
+        enemy.vx = isDying ? -enemy.vx * 0.55 : 0;
+      }
+      if (enemyMapOut.clampedZ) {
+        enemy.vz = isDying ? -enemy.vz * 0.55 : 0;
       }
 
-      // Tick tactical stance timer
-      tacticalTimer = Math.max(0, tacticalTimer - worldDt);
-
-      // Decide tactical stance: circle/hold in duel range, commit intentionally when ready to strike
-      if (tacticalStance === 'commit') {
-        if (enemy.attackCooldown > 0) {
-          pickNextTacticalBeat();
-        }
-      } else if (tacticalTimer <= 0) {
-        if (enemy.attackCooldown <= 0) {
-          tacticalStance = 'commit';
-          tacticalTimer = 1.4;
+      if (enemy.phase !== 'airborne' && enemy.phase !== 'dying') {
+        if (enemy.y <= enemy.groundY + 0.45 && enemy.vy <= 0) {
+          enemy.y = enemy.groundY;
+          enemy.vy = 0;
         } else {
-          pickNextTacticalBeat();
-        }
-      }
-
-      // Perpendicular strafe vector around player
-      const perpX = -dirToPZ * strafeDir;
-      const perpZ = dirToPX * strafeDir;
-
-      let targetVx = 0;
-      let targetVz = 0;
-
-      if (tacticalStance === 'commit') {
-        // Deliberate gap-closer straight into striking range
-        targetVx = dirToPX * ENEMY_COMMIT_SPEED;
-        targetVz = dirToPZ * ENEMY_COMMIT_SPEED;
-      } else if (distEP > ENEMY_FAR_DIST) {
-        // Too far: brisk diagonal approach back into duel range
-        targetVx = dirToPX * ENEMY_CHASE_SPEED + perpX * (ENEMY_STRAFE_SPEED * 0.35);
-        targetVz = dirToPZ * ENEMY_CHASE_SPEED + perpZ * (ENEMY_STRAFE_SPEED * 0.35);
-      } else if (distEP < ENEMY_TOO_CLOSE_DIST) {
-        // Player crowded too close while enemy is sizing up: backstep + sidestep
-        targetVx = -dirToPX * ENEMY_BACKSTEP_SPEED + perpX * (ENEMY_STRAFE_SPEED * 0.55);
-        targetVz = -dirToPZ * ENEMY_BACKSTEP_SPEED + perpZ * (ENEMY_STRAFE_SPEED * 0.55);
-      } else if (tacticalStance === 'hold') {
-        // Brief menacing combat pause / stance hold
-        targetVx = 0;
-        targetVz = 0;
-      } else {
-        // Mid-range ZZZ-style circling strafe while gently holding ideal duel distance
-        const radialError = distEP - ENEMY_IDEAL_RANGE;
-        const radialSpeed = Math.max(-1.6, Math.min(1.8, radialError * 1.1));
-        targetVx = perpX * ENEMY_STRAFE_SPEED + dirToPX * radialSpeed;
-        targetVz = perpZ * ENEMY_STRAFE_SPEED + dirToPZ * radialSpeed;
-      }
-
-      // Flip strafe direction if hugging an arena wall so the enemy never stalls against a corner
-      const wallMargin = enemy.cubeSize * 0.5 + 0.9;
-      if (
-        tacticalStance === 'strafe' &&
-        (Math.abs(enemy.x) > bounds.halfX - wallMargin ||
-          Math.abs(enemy.z) > bounds.halfZ - wallMargin)
-      ) {
-        if (enemy.x * targetVx > 0 || enemy.z * targetVz > 0) {
-          strafeDir = -strafeDir;
-        }
-      }
-
-      const dvx = targetVx - enemy.vx;
-      const dvz = targetVz - enemy.vz;
-      const dvDist = Math.hypot(dvx, dvz);
-      const maxDelta = ENEMY_CHASE_ACCEL * worldDt;
-      if (dvDist <= maxDelta) {
-        enemy.vx = targetVx;
-        enemy.vz = targetVz;
-      } else {
-        const s = maxDelta / dvDist;
-        enemy.vx += dvx * s;
-        enemy.vz += dvz * s;
-      }
-
-      // Enter windup when committed and in striking range (or if player stays point-blank when cooldown ready)
-      if (
-        enemy.attackCooldown <= 0 &&
-        ((tacticalStance === 'commit' && distEP <= ENEMY_ATTACK_TRIGGER_DIST) ||
-          distEP <= ENEMY_TOO_CLOSE_DIST + 0.35)
-      ) {
-        enemy.phase = 'windup';
-        enemy.phaseDuration = WINDUP_DURATION;
-        enemy.phaseTimer = WINDUP_DURATION;
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-        enemy.perfectDodgedThisAttack = false;
-        enemy.attackHitPlayer = false;
-        enemy.attackDirX = dirToPX;
-        enemy.attackDirZ = dirToPZ;
-        pickNextTacticalBeat();
-      }
-    } else if (enemy.phase === 'windup') {
-      const wasFlashing = enemy.telegraphFlashActive;
-      enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-
-      // Damp velocity to plant stance
-      const damp = Math.max(0, 1 - 12 * worldDt);
-      enemy.vx *= damp;
-      enemy.vz *= damp;
-
-      if (enemy.phaseTimer > TELEGRAPH_WINDOW) {
-        // Early windup: track player before locking attack line
-        const targetYaw = Math.atan2(dirToPX, dirToPZ);
-        const yawDiff = wrapAngle(targetYaw - enemy.yaw);
-        const maxTurn = ENEMY_TURN_SPEED * 1.15 * worldDt;
-        if (Math.abs(yawDiff) <= maxTurn) {
-          enemy.yaw = targetYaw;
-        } else {
-          enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
-        }
-        enemy.attackDirX = Math.sin(enemy.yaw);
-        enemy.attackDirZ = Math.cos(enemy.yaw);
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-      } else {
-        // Armored telegraph flash window: lock strike direction on flash start
-        if (!wasFlashing) {
-          enemy.yaw = Math.atan2(dirToPX, dirToPZ);
-          enemy.attackDirX = Math.sin(enemy.yaw);
-          enemy.attackDirZ = Math.cos(enemy.yaw);
-          feedback.telegraphSeq += 1;
-        }
-        enemy.telegraphFlashActive = true;
-        enemy.telegraphProgress = Math.min(
-          1,
-          Math.max(0, 1 - enemy.phaseTimer / TELEGRAPH_WINDOW),
-        );
-      }
-
-      if (enemy.phaseTimer <= 0) {
-        enemy.phase = 'attack';
-        enemy.phaseDuration = ATTACK_DURATION;
-        enemy.phaseTimer = ATTACK_DURATION;
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 1;
-        enemy.attackSeq += 1;
-        enemy.attackHitPlayer = false;
-        enemy.vx = enemy.attackDirX * ATTACK_LUNGE_SPEED;
-        enemy.vz = enemy.attackDirZ * ATTACK_LUNGE_SPEED;
-      }
-    } else if (enemy.phase === 'attack') {
-      enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-      const t = 1 - enemy.phaseTimer / ATTACK_DURATION;
-      const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
-      enemy.vx = enemy.attackDirX * lungeSpeed;
-      enemy.vz = enemy.attackDirZ * lungeSpeed;
-
-      // Single hit check against player during active strike (STRICTLY cancels any active E-Skill!)
-      if (
-        !enemy.attackHitPlayer &&
-        player.invulnTimer <= 0 &&
-        distEP < ATTACK_HIT_DIST &&
-        Math.abs(player.y - enemy.y) < 1.85
-      ) {
-        enemy.attackHitPlayer = true;
-        const pushX = distEP > 0.001 ? toPX / distEP : enemy.attackDirX;
-        const pushZ = distEP > 0.001 ? toPZ / distEP : enemy.attackDirZ;
-        player.vx += pushX * 9.5;
-        player.vz += pushZ * 9.5;
-        player.hitFlashTimer = 0.2;
-        player.invulnTimer = 0.45;
-        // STRICT: NO invincibility on Basic or Enhanced Skill — interrupt immediately!
-        if (player.skillPhase !== 'none') {
-          player.skillPhase = 'none';
-          player.skillType = 'none';
-          player.skillHitKind = 'none';
-          player.skillTimer = 0;
-          player.hasAttackTarget = false;
-          if (player.y > 0) {
-            player.vy = Math.min(player.vy, 0);
+          enemy.vy -= 28.0 * worldDt;
+          enemy.y += enemy.vy * worldDt;
+          if (enemy.y <= enemy.groundY) {
+            enemy.y = enemy.groundY;
+            enemy.vy = 0;
           }
         }
-        feedback.playerHitSeq += 1;
+      } else if (enemy.y < enemy.groundY) {
+        enemy.y = enemy.groundY;
+        if (enemy.vy < 0) enemy.vy = 0;
       }
-
-      if (enemy.phaseTimer <= 0) {
-        armoredWindupActive = false;
-        enemy.phase = 'recover';
-        enemy.phaseDuration = RECOVER_DURATION;
-        enemy.phaseTimer = RECOVER_DURATION;
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-      }
-    } else if (enemy.phase === 'recover') {
-      enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-      const damp = Math.max(0, 1 - 14 * worldDt);
-      enemy.vx *= damp;
-      enemy.vz *= damp;
-
-      if (enemy.phaseTimer <= 0) {
-        enemy.phase = 'chase';
-        enemy.attackCooldown = ATTACK_COOLDOWN;
-      }
-    } else if (enemy.phase === 'airborne') {
-      const airDt = player.skillPhase === 'plunge' ? dt : worldDt;
-      if (enemy.airSuspendTimer > 0) {
-        enemy.airSuspendTimer = Math.max(0, enemy.airSuspendTimer - dt);
-        enemy.vy = 0;
-        const suspDamp = Math.max(0, 1 - 12 * dt);
-        enemy.vx *= suspDamp;
-        enemy.vz *= suspDamp;
-      } else {
-        const airDrag = Math.max(0, 1 - 1.4 * airDt);
-        enemy.vx *= airDrag;
-        enemy.vz *= airDrag;
-        enemy.vy -= 28.0 * airDt;
-        enemy.y += enemy.vy * airDt;
-      }
-
-      if (enemy.y <= enemyGroundY) {
-        enemy.y = enemyGroundY;
-        if (enemy.vy < -6.0 && player.skillPhase !== 'plunge') {
-          // Crisp small ground bounce on hard slam / diagonal send
-          enemy.vy = -enemy.vy * 0.28;
-          enemy.vx *= 0.65;
-          enemy.vz *= 0.65;
-        } else {
-          enemy.vy = 0;
-          if (player.skillPhase !== 'plunge') {
-            enemy.phase = 'stagger';
-            enemy.phaseDuration = 0.38;
-            enemy.phaseTimer = 0.38;
-          }
-        }
-      }
-    } else if (enemy.phase === 'stagger') {
-      enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-      const damp = Math.max(0, 1 - 10 * worldDt);
-      enemy.vx *= damp;
-      enemy.vz *= damp;
-
-      if (enemy.phaseTimer <= 0) {
-        enemy.phase = 'chase';
-        enemy.attackCooldown = Math.max(enemy.attackCooldown, 0.35);
-      }
-    } else if (enemy.phase === 'dying') {
-      const dyingDt = Math.max(worldDt, dt * 0.62);
-      enemy.phaseTimer = Math.max(0, enemy.phaseTimer - dyingDt);
-      const skidDamp = Math.max(0, 1 - 3.6 * dyingDt);
-      enemy.vx *= skidDamp;
-      enemy.vz *= skidDamp;
-      enemy.x += enemy.vx * dyingDt;
-      enemy.z += enemy.vz * dyingDt;
-
-      if (enemy.y > enemyGroundY || enemy.vy !== 0) {
-        enemy.vy -= 28.0 * dyingDt;
-        enemy.y += enemy.vy * dyingDt;
-        if (enemy.y <= enemyGroundY) {
-          enemy.y = enemyGroundY;
-          enemy.vy = enemy.vy < -4.0 ? -enemy.vy * 0.35 : 0;
-        }
-      }
-
-      if (enemy.phaseTimer <= 0) {
-        enemy.phase = 'respawn';
-        enemy.phaseDuration = RESPAWN_DURATION;
-        enemy.phaseTimer = RESPAWN_DURATION;
-        enemy.vx = 0;
-        enemy.vy = 0;
-        enemy.vz = 0;
-        enemy.y = enemyGroundY;
-        feedback.deathBurstSeq += 1;
-      }
-    } else if (enemy.phase === 'respawn') {
-      const respawnDt = Math.max(worldDt, dt * 0.65);
-      enemy.phaseTimer = Math.max(0, enemy.phaseTimer - respawnDt);
-      enemy.vx = 0;
-      enemy.vy = 0;
-      enemy.vz = 0;
-
-      if (enemy.phaseTimer <= 0) {
-        // Respawn cleanly ~6 units away from player inside player's current walkable zone
-        const halfCube = enemy.cubeSize * 0.5;
-        const candX1 = player.x + Math.sin(player.yaw) * 6.0;
-        const candZ1 = player.z + Math.cos(player.yaw) * 6.0;
-        resolveMapPosition(player.x, player.z, candX1, candZ1, halfCube, enemyMapOut);
-        if (Math.hypot(enemyMapOut.x - player.x, enemyMapOut.z - player.z) < 2.8) {
-          const candX2 = player.x - Math.sin(player.yaw) * 6.0;
-          const candZ2 = player.z - Math.cos(player.yaw) * 6.0;
-          resolveMapPosition(player.x, player.z, candX2, candZ2, halfCube, enemyMapOut);
-        }
-
-        const spawnX = enemyMapOut.x;
-        const spawnY = enemyMapOut.floorY;
-        const spawnZ = enemyMapOut.z;
-        enemyGroundY = spawnY;
-        enemy.x = spawnX;
-        enemy.y = spawnY;
-        enemy.z = spawnZ;
-        enemy.prevX = spawnX;
-        enemy.prevY = spawnY;
-        enemy.prevZ = spawnZ;
-        enemy.vx = 0;
-        enemy.vy = 0;
-        enemy.vz = 0;
-        enemy.yaw = Math.atan2(player.x - spawnX, player.z - spawnZ);
-        enemy.prevYaw = enemy.yaw;
-        enemy.hp = enemy.maxHp;
-        enemy.phase = 'chase';
-        enemy.phaseTimer = 0;
-        enemy.phaseDuration = 0;
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-        enemy.microDelayTimer = 0;
-        enemy.airSuspendTimer = 0;
-        enemy.hitFlashTimer = 0;
-        enemy.attackCooldown = 0.85;
-        consecutiveStaggers = 0;
-        poiseAttackTimer = 2.6;
-        armoredWindupActive = false;
-        resetTacticalState();
-      }
-    }
-
-    // Integrate enemy XZ position by worldDt (dying integrates with dyingDt above)
-    if (enemy.phase !== 'dying' && enemy.phase !== 'respawn') {
-      enemy.x += enemy.vx * worldDt;
-      enemy.z += enemy.vz * worldDt;
     }
   }
 
-  // Soft cube-to-cube separation when not dashing through & enemy alive (only when similar height)
-  if (
-    enemy.phase !== 'respawn' &&
-    enemy.phase !== 'dying' &&
-    player.dashTimer <= 0 &&
-    Math.abs(player.y - enemy.y) < 1.15
-  ) {
-    const sx = enemy.x - player.x;
-    const sz = enemy.z - player.z;
-    const sDist = Math.hypot(sx, sz);
-    const minSep = (player.cubeSize + enemy.cubeSize) * 0.56;
-    if (sDist > 0.0001 && sDist < minSep) {
-      const push = (minSep - sDist) * 0.5;
-      const nx = sx / sDist;
-      const nz = sz / sDist;
-      enemy.x += nx * push;
-      enemy.z += nz * push;
-      player.x -= nx * push;
-      player.z -= nz * push;
-    }
-  }
-
-  // --- 6. Resolve enemy XZ against 7-zone multi-elevation map (bounce lightly while dying!) ---
-  if (enemy.phase !== 'respawn') {
-    const halfCube = enemy.cubeSize * 0.5;
-    const isDying = enemy.phase === 'dying';
-    resolveMapPosition(
-      enemy.prevX,
-      enemy.prevZ,
-      enemy.x,
-      enemy.z,
-      halfCube,
-      enemyMapOut,
-    );
-    enemy.x = enemyMapOut.x;
-    enemy.z = enemyMapOut.z;
-    enemyGroundY = enemyMapOut.floorY;
-
-    if (enemyMapOut.clampedX) {
-      enemy.vx = isDying ? -enemy.vx * 0.55 : 0;
-    }
-    if (enemyMapOut.clampedZ) {
-      enemy.vz = isDying ? -enemy.vz * 0.55 : 0;
-    }
-
-    // Smooth elevation & ramp grounding when not airborne/dying
-    if (enemy.phase !== 'airborne' && enemy.phase !== 'dying') {
-      if (enemy.y <= enemyGroundY + 0.45 && enemy.vy <= 0) {
-        enemy.y = enemyGroundY;
-        enemy.vy = 0;
-      } else {
-        enemy.vy -= 28.0 * worldDt;
-        enemy.y += enemy.vy * worldDt;
-        if (enemy.y <= enemyGroundY) {
-          enemy.y = enemyGroundY;
-          enemy.vy = 0;
-        }
+  // Soft enemy-to-enemy separation for nearby active enemies so they never stack cleanly on top of each other
+  for (let i = 0; i < enemies.length; i++) {
+    const a = enemies[i];
+    if (!isEnemyAlive(a)) continue;
+    for (let j = i + 1; j < enemies.length; j++) {
+      const b = enemies[j];
+      if (!isEnemyAlive(b) || Math.abs(a.y - b.y) > 1.5) continue;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const minSep = (a.cubeSize + b.cubeSize) * 0.65;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > 0.0001 && dSq < minSep * minSep) {
+        const d = Math.sqrt(dSq);
+        const push = (minSep - d) * 0.45;
+        const nx = dx / d;
+        const nz = dz / d;
+        a.x -= nx * push;
+        a.z -= nz * push;
+        b.x += nx * push;
+        b.z += nz * push;
       }
-    } else if (enemy.y < enemyGroundY) {
-      enemy.y = enemyGroundY;
-      if (enemy.vy < 0) enemy.vy = 0;
     }
   }
+}
+
+/**
+ * Legacy single-enemy wrapper for backward compatibility.
+ */
+export function stepCombat3D(
+  player: Player3DState,
+  enemy: Enemy3DState,
+  time: TimeDilationState,
+  bounds: ArenaBounds3D,
+  dt: number,
+  feedback: HitFeedbackState,
+): void {
+  stepEnemiesCombat3D(player, [enemy], time, bounds, dt, feedback);
 }
 
 /**
@@ -1179,10 +1342,9 @@ function createEnemyAttackArcGeometry(
     positions[vOut * 3 + 1] = 0;
     positions[vOut * 3 + 2] = cosA * rOut;
 
-    // Prismatic crimson-magenta -> white-gold leading edge
     const fade = Math.pow(t, 0.6);
     const hot = Math.pow(t, 2.5);
-    const r = Math.min(1, (1.0) * fade);
+    const r = Math.min(1, 1.0 * fade);
     const g = Math.min(1, (0.16 * (1 - t) + 0.45 * t + 0.55 * hot) * fade);
     const b = Math.min(1, (0.72 * (1 - t) + 0.3 * t + 0.5 * hot) * fade);
 
@@ -1210,18 +1372,10 @@ function createEnemyAttackArcGeometry(
   return geom;
 }
 
-/**
- * Creates a sharp 4-point diamond blade geometry for the cross-star telegraph flash.
- */
 function createStarBladeGeometry(length: number, width: number): THREE.BufferGeometry {
   const hl = length * 0.5;
   const hw = width * 0.5;
-  const positions = new Float32Array([
-    0, hl, 0,
-    hw, 0, 0,
-    0, -hl, 0,
-    -hw, 0, 0,
-  ]);
+  const positions = new Float32Array([0, hl, 0, hw, 0, 0, 0, -hl, 0, -hw, 0, 0]);
   const indices = [0, 1, 2, 0, 2, 3];
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -1230,9 +1384,6 @@ function createStarBladeGeometry(length: number, width: number): THREE.BufferGeo
   return geom;
 }
 
-/**
- * Generates a one-time radial glow disc texture for the enemy floor contact shadow/glow.
- */
 function createEnemyGlowDiscTexture(): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement('canvas');
@@ -1254,191 +1405,240 @@ function createEnemyGlowDiscTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Creates all reusable 3D visuals for the iridescent rainbow crystal cube enemy,
- * telegraph cross-star flash, enemy attack arc, minimal 3D HP strip, and time-freeze pulse ring.
- * Strictly zero per-frame allocations!
+ * Creates ultra-lightweight pooled visuals for ALL 13 Hollow enemies:
+ * - Shared geometries (1 BoxGeometry, 1 EdgesGeometry, 1 OctahedronGeometry, 1 PlaneGeometry)
+ * - Lightweight MeshLambertMaterial / MeshBasicMaterial ONLY (ZERO PBR MeshStandardMaterial!)
+ * - 1 shared pool of impact sparks, shock ring, cut-flash, pulse ring, & death data-shard burst!
+ * Zero per-frame allocations!
  */
-export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
+export function createEnemyPoolVisuals(
+  enemies: readonly Enemy3DState[],
+): EnemyPoolVisuals3D {
   const root = new THREE.Group();
-  root.name = 'Enemy3DRoot';
+  root.name = 'HollowEnemyPoolRoot';
 
-  const halfCube = cubeSize * 0.5;
+  // --- Shared Geometries (allocated ONCE across all 13 enemies!) ---
+  const sharedCubeGeo = new THREE.BoxGeometry(1, 1, 1);
+  const sharedEdgesGeo = new THREE.EdgesGeometry(sharedCubeGeo);
+  const sharedShardGeo = new THREE.OctahedronGeometry(1, 0);
+  const sharedGlowDiscGeo = new THREE.PlaneGeometry(2.5, 2.5);
+  const sharedGlowDiscTex = createEnemyGlowDiscTexture();
+  const sharedMainBladeGeo = createStarBladeGeometry(3.1, 0.24);
+  const sharedDiagBladeGeo = createStarBladeGeometry(1.9, 0.15);
+  const sharedCoreStarGeo = new THREE.OctahedronGeometry(0.24, 0);
+  const sharedStarRingGeo = new THREE.RingGeometry(0.72, 0.84, 24);
+  const sharedEnemyArcGeo = createEnemyAttackArcGeometry(0.78, 1.95, Math.PI * 0.86, 20);
+  const sharedHpBgGeo = new THREE.PlaneGeometry(1.32, 0.14);
+  const sharedHpFillGeo = new THREE.PlaneGeometry(1.25, 0.095);
+  sharedHpFillGeo.translate(0.625, 0, 0);
 
-  // --- 1. Dark Void Obsidian Cube Base (NO eyes, NO face, NO limbs!) ---
-  const cubeGeo = new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize);
-  const cubeMat = new THREE.MeshStandardMaterial({
-    color: 0x12091f,
-    emissive: 0x1a092e,
-    emissiveIntensity: 0.72,
-    metalness: 0.78,
-    roughness: 0.24,
-  });
-  const cubeMesh = new THREE.Mesh(cubeGeo, cubeMat);
-  cubeMesh.position.y = halfCube;
-  root.add(cubeMesh);
-
-  // Dark-violet wireframe edge trim
-  const edgesGeo = new THREE.EdgesGeometry(cubeGeo);
-  const edgesMat = new THREE.LineBasicMaterial({ color: 0x8b5cf6 });
-  const edgeLines = new THREE.LineSegments(edgesGeo, edgesMat);
-  edgeLines.scale.setScalar(1.005);
-  cubeMesh.add(edgeLines);
-
-  // Ground contact violet/magenta glow disc
-  const glowDiscTex = createEnemyGlowDiscTexture();
-  const glowDiscGeo = new THREE.PlaneGeometry(cubeSize * 2.6, cubeSize * 2.6);
-  const glowDiscMat = new THREE.MeshBasicMaterial({
-    map: glowDiscTex,
-    transparent: true,
-    opacity: 0.75,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const glowDisc = new THREE.Mesh(glowDiscGeo, glowDiscMat);
-  glowDisc.rotation.x = -Math.PI * 0.5;
-  glowDisc.position.y = 0.016;
-  root.add(glowDisc);
-
-  // --- 2. 12 Angular Iridescent Rainbow Crystal Shards ---
-  const shardGeo = new THREE.OctahedronGeometry(1, 0);
-  const shardMaterials: THREE.MeshStandardMaterial[] = [];
-
-  for (let i = 0; i < CRYSTAL_SHARDS.length; i++) {
-    const spec = CRYSTAL_SHARDS[i];
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xffffff,
-      emissiveIntensity: 1.35,
-      metalness: 0.52,
-      roughness: 0.14,
-      flatShading: true,
-    });
-    shardMaterials.push(mat);
-
-    const shard = new THREE.Mesh(shardGeo, mat);
-    shard.position.set(spec.px * cubeSize, spec.py * cubeSize, spec.pz * cubeSize);
-    shard.rotation.set(spec.rx, spec.ry, spec.rz);
-    shard.scale.set(spec.sx * cubeSize, spec.sy * cubeSize, spec.sz * cubeSize);
-    cubeMesh.add(shard);
-  }
-
-  // --- 3. Telegraph Cross-Star Flash (+ + diagonal x + halo ring + core) ---
-  const telegraphGroup = new THREE.Group();
-  telegraphGroup.visible = false;
-  root.add(telegraphGroup);
-
-  const mainBladeGeo = createStarBladeGeometry(cubeSize * 3.1, cubeSize * 0.24);
-  const diagBladeGeo = createStarBladeGeometry(cubeSize * 1.9, cubeSize * 0.15);
-  const coreStarGeo = new THREE.OctahedronGeometry(cubeSize * 0.24, 0);
-  const starRingGeo = new THREE.RingGeometry(cubeSize * 0.72, cubeSize * 0.84, 32);
-
-  const starMainMat = new THREE.MeshBasicMaterial({
-    color: 0xfff4c2,
-    transparent: true,
-    opacity: 0.96,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const starAccentMat = new THREE.MeshBasicMaterial({
-    color: 0xff2a85,
-    transparent: true,
-    opacity: 0.88,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const starRingMat = new THREE.MeshBasicMaterial({
-    color: 0xffc83d,
-    transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-
-  // Tilt star plane gently toward the angled 3D action camera
-  const starFace = new THREE.Group();
-  starFace.rotation.x = -0.58;
-  telegraphGroup.add(starFace);
-
-  const vBlade = new THREE.Mesh(mainBladeGeo, starMainMat);
-  starFace.add(vBlade);
-
-  const hBlade = new THREE.Mesh(mainBladeGeo, starMainMat);
-  hBlade.rotation.z = Math.PI * 0.5;
-  starFace.add(hBlade);
-
-  const dBlade1 = new THREE.Mesh(diagBladeGeo, starAccentMat);
-  dBlade1.rotation.z = Math.PI * 0.25;
-  starFace.add(dBlade1);
-
-  const dBlade2 = new THREE.Mesh(diagBladeGeo, starAccentMat);
-  dBlade2.rotation.z = -Math.PI * 0.25;
-  starFace.add(dBlade2);
-
-  const starRing = new THREE.Mesh(starRingGeo, starRingMat);
-  starFace.add(starRing);
-
-  const starCore = new THREE.Mesh(coreStarGeo, starMainMat);
-  starFace.add(starCore);
-
-  // --- 4. Enemy Attack Arc Mesh ---
-  const attackArcGroup = new THREE.Group();
-  attackArcGroup.visible = false;
-  root.add(attackArcGroup);
-
-  const enemyArcGeo = createEnemyAttackArcGeometry(
-    cubeSize * 0.78,
-    cubeSize * 1.95,
-    Math.PI * 0.86,
-    24,
-  );
-  const enemyArcMat = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.92,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const enemyArcMesh = new THREE.Mesh(enemyArcGeo, enemyArcMat);
-  attackArcGroup.add(enemyArcMesh);
-
-  // --- 5. Minimal Diegetic 3D HP Strip Floating Above Enemy ---
-  const hpGroup = new THREE.Group();
-  hpGroup.rotation.x = -0.62;
-  root.add(hpGroup);
-
-  const hpBarWidth = cubeSize * 1.25;
-  const hpBarHeight = 0.095;
-  const hpBgGeo = new THREE.PlaneGeometry(hpBarWidth + 0.06, hpBarHeight + 0.05);
-  const hpBgMat = new THREE.MeshBasicMaterial({
+  const sharedHpBgMat = new THREE.MeshBasicMaterial({
     color: 0x090b18,
     transparent: true,
     opacity: 0.72,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const hpBgMesh = new THREE.Mesh(hpBgGeo, hpBgMat);
-  hpGroup.add(hpBgMesh);
-
-  const hpFillGeo = new THREE.PlaneGeometry(hpBarWidth, hpBarHeight);
-  // Shift geometry so X=0 is the left edge (scaling X shrinks cleanly right-to-left)
-  hpFillGeo.translate(hpBarWidth * 0.5, 0, 0);
-  const hpFillMat = new THREE.MeshBasicMaterial({
+  const sharedHpFillMat = new THREE.MeshBasicMaterial({
     color: 0xf43f8e,
     transparent: true,
     opacity: 0.94,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const hpFillMesh = new THREE.Mesh(hpFillGeo, hpFillMat);
-  hpFillMesh.position.set(-hpBarWidth * 0.5, 0, 0.006);
-  hpGroup.add(hpFillMesh);
+  const sharedBossHpFillMat = new THREE.MeshBasicMaterial({
+    color: 0xff2a85,
+    transparent: true,
+    opacity: 0.98,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
 
-  // --- 6. Time-Freeze Pulse Ring (triggered on Perfect Dodge) ---
-  const pulseRingGeo = new THREE.RingGeometry(0.68, 1.0, 48);
+  // Shared iridescent rainbow shard materials (8 hue bands shared across all 13 enemies = huge perf win!)
+  const sharedRainbowMats: THREE.MeshLambertMaterial[] = [];
+  for (let i = 0; i < CRYSTAL_SHARDS.length; i++) {
+    sharedRainbowMats.push(
+      new THREE.MeshLambertMaterial({
+        color: 0xffffff,
+        emissive: 0xffffff,
+        emissiveIntensity: 1.35,
+      }),
+    );
+  }
+  const sharedHitWhiteShardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  interface EnemyUnitVisual {
+    readonly unitGroup: THREE.Group;
+    readonly cubeMesh: THREE.Mesh;
+    readonly cubeMat: THREE.MeshLambertMaterial;
+    readonly edgesMat: THREE.LineBasicMaterial;
+    readonly shardMeshes: THREE.Mesh[];
+    readonly glowDisc: THREE.Mesh;
+    readonly glowDiscMat: THREE.MeshBasicMaterial;
+    readonly telegraphGroup: THREE.Group;
+    readonly starFace: THREE.Group;
+    readonly starRing: THREE.Mesh;
+    readonly starMainMat: THREE.MeshBasicMaterial;
+    readonly starAccentMat: THREE.MeshBasicMaterial;
+    readonly starRingMat: THREE.MeshBasicMaterial;
+    readonly attackArcGroup: THREE.Group;
+    readonly enemyArcMat: THREE.MeshBasicMaterial;
+    readonly hpGroup: THREE.Group;
+    readonly hpFillMesh: THREE.Mesh;
+    wasBursting: boolean;
+  }
+
+  const units: EnemyUnitVisual[] = [];
+
+  for (let idx = 0; idx < enemies.length; idx++) {
+    const e = enemies[idx];
+    const unitGroup = new THREE.Group();
+    root.add(unitGroup);
+
+    const cubeMat = new THREE.MeshLambertMaterial({
+      color: e.isBoss ? 0x1a0628 : 0x12091f,
+      emissive: e.isBoss ? 0x2a0845 : 0x1a092e,
+      emissiveIntensity: 0.8,
+    });
+    const cubeMesh = new THREE.Mesh(sharedCubeGeo, cubeMat);
+    unitGroup.add(cubeMesh);
+
+    const edgesMat = new THREE.LineBasicMaterial({
+      color: e.isBoss ? 0xff2a85 : 0x8b5cf6,
+    });
+    const edgeLines = new THREE.LineSegments(sharedEdgesGeo, edgesMat);
+    edgeLines.scale.setScalar(1.006);
+    cubeMesh.add(edgeLines);
+
+    // Iridescent crystal shards (8 on regulars, 10 on Elite/Boss)
+    const shardCount = e.cubeSize >= 1.4 ? CRYSTAL_SHARDS.length : 8;
+    const shardMeshes: THREE.Mesh[] = [];
+    for (let s = 0; s < shardCount; s++) {
+      const spec = CRYSTAL_SHARDS[s];
+      const shard = new THREE.Mesh(sharedShardGeo, sharedRainbowMats[s]);
+      shard.position.set(spec.px, spec.py, spec.pz);
+      shard.rotation.set(spec.rx, spec.ry, spec.rz);
+      shard.scale.set(spec.sx, spec.sy, spec.sz);
+      cubeMesh.add(shard);
+      shardMeshes.push(shard);
+    }
+
+    const glowDiscMat = new THREE.MeshBasicMaterial({
+      map: sharedGlowDiscTex,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const glowDisc = new THREE.Mesh(sharedGlowDiscGeo, glowDiscMat);
+    glowDisc.rotation.x = -Math.PI * 0.5;
+    unitGroup.add(glowDisc);
+
+    // Telegraph Cross-Star Flash
+    const telegraphGroup = new THREE.Group();
+    telegraphGroup.visible = false;
+    unitGroup.add(telegraphGroup);
+
+    const starFace = new THREE.Group();
+    starFace.rotation.x = -0.58;
+    telegraphGroup.add(starFace);
+
+    const starMainMat = new THREE.MeshBasicMaterial({
+      color: 0xfff4c2,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const starAccentMat = new THREE.MeshBasicMaterial({
+      color: 0xff2a85,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const starRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffc83d,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const vBlade = new THREE.Mesh(sharedMainBladeGeo, starMainMat);
+    starFace.add(vBlade);
+    const hBlade = new THREE.Mesh(sharedMainBladeGeo, starMainMat);
+    hBlade.rotation.z = Math.PI * 0.5;
+    starFace.add(hBlade);
+    const dBlade1 = new THREE.Mesh(sharedDiagBladeGeo, starAccentMat);
+    dBlade1.rotation.z = Math.PI * 0.25;
+    starFace.add(dBlade1);
+    const dBlade2 = new THREE.Mesh(sharedDiagBladeGeo, starAccentMat);
+    dBlade2.rotation.z = -Math.PI * 0.25;
+    starFace.add(dBlade2);
+    const starRing = new THREE.Mesh(sharedStarRingGeo, starRingMat);
+    starFace.add(starRing);
+    const starCore = new THREE.Mesh(sharedCoreStarGeo, starMainMat);
+    starFace.add(starCore);
+
+    // Enemy Attack Arc
+    const attackArcGroup = new THREE.Group();
+    attackArcGroup.visible = false;
+    unitGroup.add(attackArcGroup);
+
+    const enemyArcMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const enemyArcMesh = new THREE.Mesh(sharedEnemyArcGeo, enemyArcMat);
+    attackArcGroup.add(enemyArcMesh);
+
+    // Minimal Diegetic 3D HP Strip
+    const hpGroup = new THREE.Group();
+    hpGroup.rotation.x = -0.62;
+    unitGroup.add(hpGroup);
+
+    const hpBgMesh = new THREE.Mesh(sharedHpBgGeo, sharedHpBgMat);
+    hpGroup.add(hpBgMesh);
+
+    const hpFillMesh = new THREE.Mesh(
+      sharedHpFillGeo,
+      e.isBoss ? sharedBossHpFillMat : sharedHpFillMat,
+    );
+    hpFillMesh.position.set(-0.625, 0, 0.006);
+    hpGroup.add(hpFillMesh);
+
+    units.push({
+      unitGroup,
+      cubeMesh,
+      cubeMat,
+      edgesMat,
+      shardMeshes,
+      glowDisc,
+      glowDiscMat,
+      telegraphGroup,
+      starFace,
+      starRing,
+      starMainMat,
+      starAccentMat,
+      starRingMat,
+      attackArcGroup,
+      enemyArcMat,
+      hpGroup,
+      hpFillMesh,
+      wasBursting: false,
+    });
+  }
+
+  // --- Shared Time-Freeze Pulse Ring ---
+  const pulseRingGeo = new THREE.RingGeometry(0.68, 1.0, 40);
   const pulseRingMat = new THREE.MeshBasicMaterial({
     color: 0x67f8ff,
     transparent: true,
@@ -1449,11 +1649,10 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
   });
   const pulseRing = new THREE.Mesh(pulseRingGeo, pulseRingMat);
   pulseRing.rotation.x = -Math.PI * 0.5;
-  pulseRing.position.y = 0.045;
   pulseRing.visible = false;
   root.add(pulseRing);
 
-  const innerPulseGeo = new THREE.RingGeometry(0.86, 0.94, 48);
+  const innerPulseGeo = new THREE.RingGeometry(0.86, 0.94, 40);
   const innerPulseMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
@@ -1465,7 +1664,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
   const innerPulseMesh = new THREE.Mesh(innerPulseGeo, innerPulseMat);
   pulseRing.add(innerPulseMesh);
 
-  // --- 7. Pre-allocated Data-Shard Explosion Pool (28 geometric 3D shards + detonation flash) ---
+  // --- Shared 28-Shard Data Explosion Pool (for any enemy entering dead_burst!) ---
   const shardBurstGroup = new THREE.Group();
   shardBurstGroup.visible = false;
   root.add(shardBurstGroup);
@@ -1474,7 +1673,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
   const dataBarGeo = new THREE.BoxGeometry(0.46, 0.075, 0.075);
   const dataCubeGeo = new THREE.BoxGeometry(0.21, 0.21, 0.21);
 
-  const burstRingGeo = new THREE.RingGeometry(0.45, 0.92, 40);
+  const burstRingGeo = new THREE.RingGeometry(0.45, 0.92, 32);
   const burstRingMat = new THREE.MeshBasicMaterial({
     color: 0xff4df2,
     transparent: true,
@@ -1497,7 +1696,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     depthWrite: false,
   });
   const burstCoreMesh = new THREE.Mesh(burstCoreGeo, burstCoreMat);
-  burstCoreMesh.position.y = halfCube;
+  burstCoreMesh.position.y = 0.65;
   shardBurstGroup.add(burstCoreMesh);
 
   interface DataShardParticle {
@@ -1517,18 +1716,12 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
   }
 
   const shardHexPalette: readonly number[] = [
-    0x22f3ff, // electric cyan
-    0xff1fd4, // hot magenta
-    0xffffff, // blinding white
-    0xffe600, // neon yellow
-    0xa855f7, // hyper violet
-    0x38ff9c, // neon mint
+    0x22f3ff, 0xff1fd4, 0xffffff, 0xffe600, 0xa855f7, 0x38ff9c,
   ];
-
   const dataShards: DataShardParticle[] = [];
   for (let i = 0; i < DATA_SHARD_COUNT; i++) {
-    const geomKind = i % 3;
-    const geom = geomKind === 0 ? dataSquareGeo : geomKind === 1 ? dataBarGeo : dataCubeGeo;
+    const geom =
+      i % 3 === 0 ? dataSquareGeo : i % 3 === 1 ? dataBarGeo : dataCubeGeo;
     const mat = new THREE.MeshBasicMaterial({
       color: shardHexPalette[i % shardHexPalette.length],
       transparent: true,
@@ -1540,7 +1733,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     const mesh = new THREE.Mesh(geom, mat);
     shardBurstGroup.add(mesh);
 
-    // Deterministic spherical/radial scatter with energetic upward pop
     const angle = (i / DATA_SHARD_COUNT) * Math.PI * 2 + (i % 5) * 0.27;
     const horizSpeed = 3.2 + ((i * 37) % 100) * 0.068;
     const upSpeed = 4.6 + ((i * 53) % 100) * 0.064;
@@ -1561,11 +1753,17 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     });
   }
 
-  // --- 8. Pre-allocated 3D Neon Impact Sparks (18 needle shards) & Slash Cut Flash ---
+  let burstTimer = 0;
+  let burstDuration = DEAD_BURST_DURATION;
+  let burstOriginX = 0;
+  let burstOriginY = 0;
+  let burstOriginZ = 0;
+  let burstScaleMult = 1.0;
+
+  // --- Shared 18-Spark Impact Pool + Slash Cut Flash + Shock Ring ---
   const impactSparksGroup = new THREE.Group();
   root.add(impactSparksGroup);
 
-  // Elongated diamond/needle geometry aligned along local +Z
   const sparkNeedleGeo = new THREE.OctahedronGeometry(1, 0);
   sparkNeedleGeo.scale(0.045, 0.045, 0.34);
 
@@ -1614,7 +1812,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     });
   }
 
-  // Sharp glowing Slash Cut Flash cross-cut plane at contact point
   const cutFlashGroup = new THREE.Group();
   cutFlashGroup.visible = false;
   root.add(cutFlashGroup);
@@ -1646,16 +1843,13 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
 
   const cutPrimaryMesh = new THREE.Mesh(cutPrimaryGeo, cutPrimaryMat);
   cutFlashFace.add(cutPrimaryMesh);
-
   const cutSecondaryMesh = new THREE.Mesh(cutSecondaryGeo, cutAccentMat);
   cutSecondaryMesh.rotation.z = Math.PI * 0.5;
   cutFlashFace.add(cutSecondaryMesh);
-
   const cutCoreMesh = new THREE.Mesh(cutCoreGeo, cutPrimaryMat);
   cutFlashFace.add(cutCoreMesh);
 
-  // Pre-allocated 3D Neon Impact Shock Ring (snaps outward rapidly on every hit!)
-  const impactRingGeo = new THREE.RingGeometry(0.45, 0.72, 32);
+  const impactRingGeo = new THREE.RingGeometry(0.45, 0.72, 28);
   const impactRingMat = new THREE.MeshBasicMaterial({
     color: 0x22f3ff,
     transparent: true,
@@ -1669,7 +1863,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
   impactRingMesh.visible = false;
   root.add(impactRingMesh);
 
-  // Pre-allocated color palettes per HitWeight (1..5) — ZERO per-frame allocations
+  // Pre-allocated Colors (zero allocations!)
   const sparkColorCyan = new THREE.Color(0x22f3ff);
   const sparkColorWhite = new THREE.Color(0xffffff);
   const sparkColorSky = new THREE.Color(0x38bdf8);
@@ -1677,27 +1871,13 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
   const sparkColorGold = new THREE.Color(0xffd23f);
   const sparkColorGoldWhite = new THREE.Color(0xfff5b8);
 
-  let lastSparkHitSeq = 0;
-  let cutFlashTimer = 0;
-  let cutFlashDuration = 0.14;
-  let cutFlashBaseScale = 1.0;
-  let cutFlashAngle = 0.45;
-  let impactRingTimer = 0;
-  const impactRingDuration = 0.16;
-  let impactRingBaseScale = 1.0;
-  let sparkFloorY = 0;
-  let lastRenderTimeSec = typeof performance !== 'undefined' ? performance.now() * 0.001 : 0;
-
-  let wasRespawning = false;
-  let burstOriginX = 0;
-  let burstOriginY = 0;
-  let burstOriginZ = 0;
-
-  // Pre-allocated colors & high-voltage glitch strobe palette (zero per-frame allocations)
   const baseBodyColor = new THREE.Color(0x12091f);
+  const bossBodyColor = new THREE.Color(0x1a0628);
   const baseBodyEmissive = new THREE.Color(0x1a092e);
+  const bossBodyEmissive = new THREE.Color(0x2a0845);
   const hitBodyEmissive = new THREE.Color(0xffeff8);
   const baseEdgeColor = new THREE.Color(0x8b5cf6);
+  const bossEdgeColor = new THREE.Color(0xff2a85);
   const armoredEdgeColor = new THREE.Color(0xffc83d);
   const hitEdgeColor = new THREE.Color(0xffffff);
   const strobePalette: readonly THREE.Color[] = [
@@ -1708,6 +1888,18 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     new THREE.Color(0x9d00ff),
     new THREE.Color(0xff1a4b),
   ];
+
+  let lastSparkHitSeq = 0;
+  let cutFlashTimer = 0;
+  let cutFlashDuration = 0.14;
+  let cutFlashBaseScale = 1.0;
+  let cutFlashAngle = 0.45;
+  let impactRingTimer = 0;
+  const impactRingDuration = 0.16;
+  let impactRingBaseScale = 1.0;
+  let sparkFloorY = 0;
+  let lastRenderTimeSec =
+    typeof performance !== 'undefined' ? performance.now() * 0.001 : 0;
 
   function triggerImpactBurst(fb: HitFeedbackState, hitHeightY: number): void {
     const w = fb.hitWeight;
@@ -1720,7 +1912,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
     const lenBase = w === 1 ? 0.85 : w === 2 ? 1.08 : w === 3 ? 1.48 : w === 4 ? 1.38 : 1.65;
     const widthBase = w === 1 ? 0.85 : w === 2 ? 1.0 : w === 3 ? 1.32 : w === 4 ? 1.25 : 1.45;
     const lifeBase = w === 1 ? 0.17 : w === 2 ? 0.21 : w === 3 ? 0.28 : w === 4 ? 0.26 : 0.34;
-
     const seed = fb.hitSeq * 73;
 
     for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
@@ -1750,7 +1941,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       slot.lenScale = lenBase * (0.72 + speedNorm * 0.65);
       slot.widthScale = widthBase * (0.75 + (((i * 13 + seed) % 100) * 0.01) * 0.45);
 
-      // Color-coded sparks by HitWeight
       if (w === 1) {
         slot.mat.color.copy(i % 3 === 0 ? sparkColorWhite : sparkColorCyan);
       } else if (w === 2) {
@@ -1774,7 +1964,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       slot.mesh.visible = true;
     }
 
-    // Trigger Slash Cut Flash & 3D Neon Impact Shock Ring at contact point (including mid-air height!)
     const hitFloor = sampleFloorY(fb.hitX, fb.hitZ);
     sparkFloorY = hitFloor > -1.5 ? hitFloor : 0;
 
@@ -1796,11 +1985,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       cutPrimaryMat.color.copy(sparkColorGoldWhite);
       cutAccentMat.color.copy(sparkColorGold);
       impactRingMat.color.copy(sparkColorGold);
-    } else if (w === 5) {
-      cutPrimaryMat.color.copy(sparkColorWhite);
-      cutAccentMat.color.copy(sparkColorMagenta);
-      impactRingMat.color.copy(sparkColorMagenta);
-    } else if (w === 3) {
+    } else if (w === 5 || w === 3) {
       cutPrimaryMat.color.copy(sparkColorWhite);
       cutAccentMat.color.copy(sparkColorMagenta);
       impactRingMat.color.copy(sparkColorMagenta);
@@ -1816,28 +2001,50 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
   }
 
   function updateVisuals(
-    enemy: Enemy3DState,
+    enemyList: readonly Enemy3DState[],
     time: TimeDilationState,
     alpha: number,
     feedback?: HitFeedbackState,
   ): void {
-    // Real-time VFX delta so sparks & cut-flash burst vividly even during hitstop!
-    const nowSec = typeof performance !== 'undefined' ? performance.now() * 0.001 : lastRenderTimeSec;
+    const nowSec =
+      typeof performance !== 'undefined' ? performance.now() * 0.001 : lastRenderTimeSec;
     const vfxDt = Math.min(0.05, Math.max(0, nowSec - lastRenderTimeSec));
     lastRenderTimeSec = nowSec;
 
-    const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
-    const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
-    const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
-    const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
-
-    // Trigger new Impact Sparks + Slash Cut Flash on hitSeq increment
-    if (feedback && feedback.hitSeq !== lastSparkHitSeq) {
-      lastSparkHitSeq = feedback.hitSeq;
-      triggerImpactBurst(feedback, iy);
+    // Update shared iridescent rainbow crystal hue bands ONCE per frame (slows with world time!)
+    let refClock = 0;
+    for (let i = 0; i < enemyList.length; i++) {
+      if (isEnemyAlive(enemyList[i])) {
+        refClock = enemyList[i].worldClock;
+        break;
+      }
+    }
+    const hueBase = (refClock * 0.38) % 1;
+    for (let s = 0; s < sharedRainbowMats.length; s++) {
+      const mat = sharedRainbowMats[s];
+      const hue = (hueBase + CRYSTAL_SHARDS[s].hueOffset) % 1;
+      const emHue = (hue + 0.09) % 1;
+      mat.color.setHSL(hue, 0.95, 0.58);
+      mat.emissive.setHSL(emHue, 1.0, 0.52);
     }
 
-    // Advance 3D Neon Impact Sparks in real-time
+    // Trigger shared Impact Sparks + Cut Flash + Shock Ring on hitSeq increment
+    if (feedback && feedback.hitSeq !== lastSparkHitSeq) {
+      lastSparkHitSeq = feedback.hitSeq;
+      const hitFloor = sampleFloorY(feedback.hitX, feedback.hitZ);
+      let hitY = hitFloor > -1.5 ? hitFloor : 0;
+      // Match vertical height if an airborne enemy was struck
+      for (let i = 0; i < enemyList.length; i++) {
+        const e = enemyList[i];
+        if (e.hitFlashTimer >= 0.12 && Math.hypot(e.x - feedback.hitX, e.z - feedback.hitZ) < 2.2) {
+          hitY = e.y;
+          break;
+        }
+      }
+      triggerImpactBurst(feedback, hitY);
+    }
+
+    // Advance shared 18 Impact Sparks
     for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
       const s = impactSparks[i];
       if (!s.active) continue;
@@ -1847,7 +2054,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
         s.mesh.visible = false;
         continue;
       }
-
       const drag = Math.max(0, 1 - 3.2 * vfxDt);
       s.vx *= drag;
       s.vz *= drag;
@@ -1859,12 +2065,10 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
         s.y = sparkFloorY + 0.04;
         if (s.vy < 0) s.vy = -s.vy * 0.42;
       }
-
       const lifeNorm = s.age / s.life;
       const horizSpeed = Math.hypot(s.vx, s.vz);
       const yaw = Math.atan2(s.vx, s.vz);
       const pitch = -Math.atan2(s.vy, Math.max(0.001, horizSpeed));
-
       s.mesh.position.set(s.x, s.y, s.z);
       s.mesh.rotation.set(pitch, yaw, 0, 'YXZ');
       const taper = 1 - lifeNorm * 0.72;
@@ -1876,14 +2080,13 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       s.mat.opacity = Math.pow(Math.max(0, 1 - lifeNorm), 1.35);
     }
 
-    // Advance Slash Cut Flash in real-time (blazing during hitstop, snaps thin & fades cleanly)
+    // Advance shared Slash Cut Flash
     if (cutFlashTimer > 0) {
       cutFlashTimer = Math.max(0, cutFlashTimer - vfxDt);
       const t = 1 - cutFlashTimer / cutFlashDuration;
       const pop = t < 0.22 ? 0.55 + (t / 0.22) * 0.65 : 1.2 - (t - 0.22) * 0.22;
       const pinch = t < 0.25 ? 1.0 : Math.max(0.05, 1 - (t - 0.25) / 0.75);
       const fade = Math.pow(Math.max(0, 1 - t), 1.45);
-
       cutFlashGroup.visible = cutFlashTimer > 0;
       cutFlashFace.rotation.z = cutFlashAngle + t * 0.12;
       cutPrimaryMesh.scale.set(cutFlashBaseScale * pinch, cutFlashBaseScale * pop, 1);
@@ -1899,7 +2102,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       cutFlashGroup.visible = false;
     }
 
-    // Advance 3D Neon Impact Shock Ring in real-time (0.16s rapid snap-out)
+    // Advance shared Impact Shock Ring
     if (impactRingTimer > 0) {
       impactRingTimer = Math.max(0, impactRingTimer - vfxDt);
       const rt = 1 - impactRingTimer / impactRingDuration;
@@ -1912,7 +2115,7 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       impactRingMesh.visible = false;
     }
 
-    // --- Time-Freeze Pulse Ring (independent of enemy phase) ---
+    // Advance shared Time-Freeze Pulse Ring
     if (time.pulseTimer > 0) {
       const pNorm = Math.min(1, Math.max(0, 1 - time.pulseTimer / PULSE_DURATION));
       const easeOut = 1 - Math.pow(1 - pNorm, 3);
@@ -1932,38 +2135,231 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
       pulseRing.visible = false;
     }
 
-    // --- Respawn phase: Data-Shard Explosion! ---
-    if (enemy.phase === 'respawn') {
-      if (!wasRespawning) {
-        wasRespawning = true;
-        burstOriginX = enemy.x;
-        const bFloor = sampleFloorY(enemy.x, enemy.z);
-        burstOriginY = bFloor > -1.5 ? bFloor : 0;
-        burstOriginZ = enemy.z;
+    // --- Update Each Enemy Unit Visual ---
+    const count = Math.min(enemyList.length, units.length);
+    for (let i = 0; i < count; i++) {
+      const enemy = enemyList[i];
+      const u = units[i];
+
+      if (enemy.phase === 'dead') {
+        u.unitGroup.visible = false;
+        u.wasBursting = false;
+        continue;
       }
 
-      cubeMesh.visible = false;
-      glowDisc.visible = false;
-      hpGroup.visible = false;
-      telegraphGroup.visible = false;
-      attackArcGroup.visible = false;
+      if (enemy.phase === 'dead_burst') {
+        u.unitGroup.visible = false;
+        if (!u.wasBursting) {
+          u.wasBursting = true;
+          burstOriginX = enemy.x;
+          burstOriginY = enemy.groundY;
+          burstOriginZ = enemy.z;
+          burstDuration = DEAD_BURST_DURATION;
+          burstTimer = DEAD_BURST_DURATION;
+          burstScaleMult = enemy.isBoss ? 1.55 : enemy.cubeSize >= 1.4 ? 1.25 : 1.0;
+        }
+        continue;
+      }
 
-      const burstElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
-      shardBurstGroup.visible = true;
+      u.wasBursting = false;
+      u.unitGroup.visible = true;
+
+      const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
+      const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
+      const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
+      const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
+      const cs = enemy.cubeSize;
+      const halfCube = cs * 0.5;
+      const heightAboveGround = Math.max(0, iy - enemy.groundY);
+
+      if (enemy.phase === 'dying') {
+        u.hpGroup.visible = false;
+        u.telegraphGroup.visible = false;
+        u.attackArcGroup.visible = false;
+
+        const dyingElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
+        const dyingT =
+          enemy.phaseDuration > 0 ? Math.min(1, dyingElapsed / enemy.phaseDuration) : 1;
+        const amp = (0.08 + 0.24 * dyingT) * (cs / ENEMY_CUBE_SIZE);
+        const jx = (Math.sin(dyingElapsed * 173) + Math.cos(dyingElapsed * 293) * 0.6) * amp;
+        const jy = Math.abs(Math.sin(dyingElapsed * 137)) * (0.14 + 0.24 * dyingT);
+        const jz = (Math.cos(dyingElapsed * 197) + Math.sin(dyingElapsed * 251) * 0.6) * amp;
+
+        u.cubeMesh.position.set(ix + jx, iy + halfCube + jy, iz + jz);
+        u.cubeMesh.rotation.set(
+          Math.sin(dyingElapsed * 95) * 0.38 * (0.35 + dyingT),
+          iYaw + dyingElapsed * 9.5,
+          Math.cos(dyingElapsed * 113) * 0.38 * (0.35 + dyingT),
+        );
+        u.cubeMesh.scale.set(
+          cs * (1 + Math.sin(dyingElapsed * 160) * 0.38 * (0.3 + dyingT)),
+          cs * (1 + Math.cos(dyingElapsed * 190) * 0.42 * (0.3 + dyingT)),
+          cs * (1 + Math.sin(dyingElapsed * 145 + 1.4) * 0.38 * (0.3 + dyingT)),
+        );
+        u.glowDisc.position.set(ix, enemy.groundY + 0.02, iz);
+        u.glowDisc.scale.setScalar(cs * Math.max(0.45, 1 - heightAboveGround * 0.14));
+
+        const strobeIdx = Math.floor(dyingElapsed * 42) % strobePalette.length;
+        u.cubeMat.color.copy(strobePalette[(strobeIdx + 1) % strobePalette.length]);
+        u.cubeMat.emissive.copy(strobePalette[strobeIdx]);
+        u.cubeMat.emissiveIntensity = 2.6 + 2.0 * dyingT;
+        u.edgesMat.color.copy(strobePalette[(strobeIdx + 2) % strobePalette.length]);
+
+        for (let s = 0; s < u.shardMeshes.length; s++) {
+          u.shardMeshes[s].material = sharedHitWhiteShardMat;
+        }
+        continue;
+      }
+
+      // Normal alive rendering
+      u.hpGroup.visible = true;
+
+      let jitterX = 0;
+      let jitterZ = 0;
+      let squashAmp = 0;
+      if (enemy.microDelayTimer > 0) {
+        const jPhase = enemy.microDelayTimer * 180;
+        jitterX += Math.sin(jPhase) * 0.065;
+        jitterZ += Math.cos(jPhase * 1.3) * 0.065;
+      }
+
+      if (feedback && enemy.hitFlashTimer > 0 && (feedback.hitstopTimer > 0 || enemy.hitFlashTimer > 0)) {
+        const w = feedback.hitWeight;
+        const weightAmp = w === 1 ? 0.68 : w === 2 ? 0.95 : w === 3 ? 1.55 : w === 4 ? 1.45 : 1.8;
+        const inHitstop = feedback.hitstopTimer > 0;
+        const decay = inHitstop ? 1.0 : Math.min(1, enemy.hitFlashTimer / 0.14) * 0.65;
+        const perpX = -feedback.hitDirZ;
+        const perpZ = feedback.hitDirX;
+        const vibWave = Math.sin(nowSec * 165) * (inHitstop ? 0.15 : 0.085) * weightAmp * decay;
+        jitterX += perpX * vibWave;
+        jitterZ += perpZ * vibWave;
+        squashAmp = 0.18 * weightAmp * decay;
+      }
+
+      u.cubeMesh.position.set(ix + jitterX, iy + halfCube, iz + jitterZ);
+      u.cubeMesh.rotation.set(0, iYaw, 0);
+      u.glowDisc.position.set(ix, enemy.groundY + 0.02, iz);
+      u.glowDisc.scale.setScalar(cs * Math.max(0.45, 1 - heightAboveGround * 0.14));
+      u.glowDiscMat.opacity = Math.max(0.2, 0.72 - heightAboveGround * 0.16);
+
+      let sx = 1;
+      let sy = 1;
+      let sz = 1;
+      if (enemy.phase === 'airborne') {
+        u.cubeMesh.rotation.x = Math.max(-0.55, Math.min(0.55, -enemy.vy * 0.04));
+        u.cubeMesh.rotation.z = Math.sin(enemy.worldClock * 11) * 0.22;
+        sx = 0.94;
+        sy = 1.08;
+        sz = 0.94;
+      } else if (enemy.phase === 'windup') {
+        const p = enemy.telegraphFlashActive ? 0.5 + 0.5 * enemy.telegraphProgress : 0.35;
+        sx = 1 + 0.08 * p;
+        sy = 1 - 0.1 * p;
+        sz = 1 + 0.08 * p;
+      } else if (enemy.phase === 'attack') {
+        sx = 0.88;
+        sy = 0.92;
+        sz = 1.24;
+      } else if (enemy.phase === 'stagger') {
+        const st = enemy.phaseDuration > 0 ? enemy.phaseTimer / enemy.phaseDuration : 0;
+        sx = 1 + 0.08 * st;
+        sy = 1 - 0.06 * st;
+        sz = 1 - 0.08 * st;
+        u.cubeMesh.rotation.z = Math.sin(st * Math.PI * 3) * 0.14 * st;
+      }
+
+      if (squashAmp > 0) {
+        sx *= 1 + squashAmp * 0.85;
+        sy *= 1 + squashAmp * 0.55;
+        sz *= Math.max(0.62, 1 - squashAmp * 1.15);
+      }
+      u.cubeMesh.scale.set(cs * sx, cs * sy, cs * sz);
+
+      const isHitFlashing = enemy.hitFlashTimer > 0;
+      if (isHitFlashing) {
+        u.cubeMat.color.copy(enemy.isBoss ? bossBodyColor : baseBodyColor);
+        u.cubeMat.emissive.copy(hitBodyEmissive);
+        u.cubeMat.emissiveIntensity = 1.9;
+        u.edgesMat.color.copy(hitEdgeColor);
+        for (let s = 0; s < u.shardMeshes.length; s++) {
+          u.shardMeshes[s].material = sharedHitWhiteShardMat;
+        }
+      } else {
+        u.cubeMat.color.copy(enemy.isBoss ? bossBodyColor : baseBodyColor);
+        u.cubeMat.emissive.copy(enemy.isBoss ? bossBodyEmissive : baseBodyEmissive);
+        u.cubeMat.emissiveIntensity =
+          enemy.telegraphFlashActive || enemy.armoredWindupActive ? 1.2 : 0.8;
+        u.edgesMat.color.copy(
+          enemy.telegraphFlashActive || enemy.armoredWindupActive
+            ? armoredEdgeColor
+            : enemy.isBoss
+              ? bossEdgeColor
+              : baseEdgeColor,
+        );
+        for (let s = 0; s < u.shardMeshes.length; s++) {
+          u.shardMeshes[s].material = sharedRainbowMats[s];
+        }
+      }
+
+      // Telegraph Cross-Star Flash
+      if (enemy.telegraphFlashActive) {
+        const p = enemy.telegraphProgress;
+        u.telegraphGroup.visible = true;
+        u.telegraphGroup.position.set(ix, iy + cs * 1.08, iz);
+        const flareScale =
+          (p < 0.22 ? 0.35 + (p / 0.22) * 0.95 : 1.3 - (p - 0.22) * 0.35) * cs;
+        const pulse = 1 + Math.sin(p * Math.PI * 3) * 0.12;
+        u.starFace.scale.setScalar(flareScale * pulse);
+        u.starFace.rotation.z = p * 0.65;
+        u.starRing.scale.setScalar(Math.max(0.3, 1.65 - p * 1.15));
+        const flashAlpha = p < 0.12 ? p / 0.12 : 1.0;
+        u.starMainMat.opacity = 0.96 * flashAlpha;
+        u.starAccentMat.opacity = (0.75 + 0.25 * p) * flashAlpha;
+        u.starRingMat.opacity = (0.55 + 0.45 * p) * flashAlpha;
+      } else {
+        u.telegraphGroup.visible = false;
+      }
+
+      // Enemy Attack Arc
+      if (enemy.phase === 'attack' && enemy.phaseDuration > 0) {
+        const t = Math.min(1, Math.max(0, 1 - enemy.phaseTimer / enemy.phaseDuration));
+        const inv = 1 - t;
+        const easeOut = 1 - inv * inv * inv;
+        u.attackArcGroup.visible = true;
+        u.attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
+        u.attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
+        const arcScale = (0.8 + easeOut * 0.35) * cs;
+        u.attackArcGroup.scale.set(arcScale, cs, arcScale);
+        u.enemyArcMat.opacity = 0.95 * (1 - t * 0.8);
+      } else {
+        u.attackArcGroup.visible = false;
+      }
+
+      // Minimal Diegetic 3D HP Strip
+      const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+      u.hpGroup.position.set(ix, iy + cs + 0.72, iz);
+      u.hpGroup.scale.setScalar(enemy.isBoss ? 1.55 : enemy.cubeSize >= 1.4 ? 1.2 : 1.0);
+      u.hpFillMesh.scale.x = Math.max(0.001, hpRatio);
+      u.hpFillMesh.visible = hpRatio > 0;
+    }
+
+    // --- Advance Shared Data-Shard Death Burst ---
+    if (burstTimer > 0) {
+      burstTimer = Math.max(0, burstTimer - vfxDt);
+      const burstElapsed = burstDuration - burstTimer;
+      shardBurstGroup.visible = burstTimer > 0;
       shardBurstGroup.position.set(burstOriginX, burstOriginY, burstOriginZ);
 
-      // Initial detonation shockwave ring & bright core flash (0..0.32s)
       if (burstElapsed < 0.32) {
         const bt = burstElapsed / 0.32;
         const bEase = 1 - Math.pow(1 - bt, 3);
         burstRingMesh.visible = true;
-        const rScale = 0.55 + bEase * 4.9;
+        const rScale = (0.55 + bEase * 4.9) * burstScaleMult;
         burstRingMesh.scale.set(rScale, rScale, 1);
         burstRingMat.opacity = (1 - bt) * 0.92;
 
         burstCoreMesh.visible = true;
-        const cScale = 0.75 + bEase * 1.9;
-        burstCoreMesh.scale.setScalar(cScale);
+        burstCoreMesh.scale.setScalar((0.75 + bEase * 1.9) * burstScaleMult);
         burstCoreMesh.rotation.set(bt * 4, bt * 6, 0);
         burstCoreMat.opacity = Math.pow(1 - bt, 1.8) * 0.95;
       } else {
@@ -1971,9 +2367,8 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
         burstCoreMesh.visible = false;
       }
 
-      // Analytic 3D data-shard trajectories with floor bounce, fast tumble & digital shrink/fade
       const gravity = 22.0;
-      const startY = halfCube * 0.95;
+      const startY = 0.65 * burstScaleMult;
       const floorY = 0.08;
 
       for (let i = 0; i < dataShards.length; i++) {
@@ -1985,8 +2380,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
         s.mesh.visible = true;
         const t = burstElapsed;
         const lifeNorm = t / s.life;
-
-        // Solve first floor bounce analytically
         const disc = s.vy * s.vy + 2 * gravity * (startY - floorY);
         const tHit = (s.vy + Math.sqrt(disc)) / gravity;
 
@@ -1995,15 +2388,15 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
         let pz: number;
         if (t <= tHit) {
           py = startY + s.vy * t - 0.5 * gravity * t * t;
-          px = s.vx * t;
-          pz = s.vz * t;
+          px = s.vx * t * burstScaleMult;
+          pz = s.vz * t * burstScaleMult;
         } else {
           const dtAfter = t - tHit;
           const vImpact = gravity * tHit - s.vy;
           const vBounce = vImpact * 0.48;
           py = Math.max(floorY, floorY + vBounce * dtAfter - 0.5 * gravity * dtAfter * dtAfter);
-          px = s.vx * tHit + s.vx * 0.62 * dtAfter;
-          pz = s.vz * tHit + s.vz * 0.62 * dtAfter;
+          px = (s.vx * tHit + s.vx * 0.62 * dtAfter) * burstScaleMult;
+          pz = (s.vz * tHit + s.vz * 0.62 * dtAfter) * burstScaleMult;
         }
 
         s.mesh.position.set(px, py, pz);
@@ -2012,252 +2405,46 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
           s.ry0 + s.ryRate * t,
           s.rz0 + s.rzRate * t,
         );
-
-        const shrink = lifeNorm < 0.62 ? 1.0 : Math.max(0.01, 1 - (lifeNorm - 0.62) / 0.38);
-        s.mesh.scale.setScalar(s.baseScale * shrink);
+        const shrink =
+          lifeNorm < 0.62 ? 1.0 : Math.max(0.01, 1 - (lifeNorm - 0.62) / 0.38);
+        s.mesh.scale.setScalar(s.baseScale * shrink * burstScaleMult);
         s.mat.opacity = Math.pow(Math.max(0, 1 - lifeNorm), 1.35);
       }
-      return;
-    }
-
-    wasRespawning = false;
-    shardBurstGroup.visible = false;
-
-    // --- Dying phase: Heavy Knockback Skid + Violent Color-Strobe Glitch Spasm ---
-    if (enemy.phase === 'dying') {
-      cubeMesh.visible = true;
-      glowDisc.visible = true;
-      hpGroup.visible = false;
-      telegraphGroup.visible = false;
-      attackArcGroup.visible = false;
-
-      const dyingElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
-      const dyingT =
-        enemy.phaseDuration > 0 ? Math.min(1, dyingElapsed / enemy.phaseDuration) : 1;
-
-      const amp = 0.08 + 0.24 * dyingT;
-      const jx = (Math.sin(dyingElapsed * 173) + Math.cos(dyingElapsed * 293) * 0.6) * amp;
-      const jy = Math.abs(Math.sin(dyingElapsed * 137)) * (0.14 + 0.24 * dyingT);
-      const jz = (Math.cos(dyingElapsed * 197) + Math.sin(dyingElapsed * 251) * 0.6) * amp;
-
-      cubeMesh.position.set(ix + jx, iy + halfCube + jy, iz + jz);
-      cubeMesh.rotation.set(
-        Math.sin(dyingElapsed * 95) * 0.38 * (0.35 + dyingT),
-        iYaw + dyingElapsed * 9.5,
-        Math.cos(dyingElapsed * 113) * 0.38 * (0.35 + dyingT),
-      );
-      cubeMesh.scale.set(
-        1 + Math.sin(dyingElapsed * 160) * 0.38 * (0.3 + dyingT),
-        1 + Math.cos(dyingElapsed * 190) * 0.42 * (0.3 + dyingT),
-        1 + Math.sin(dyingElapsed * 145 + 1.4) * 0.38 * (0.3 + dyingT),
-      );
-      const dyingFloor = sampleFloorY(ix, iz);
-      const dyingGround = dyingFloor > -1.5 ? dyingFloor : 0;
-      const dyingAbove = Math.max(0, iy - dyingGround);
-      glowDisc.position.set(ix, dyingGround + 0.02, iz);
-      glowDisc.scale.setScalar(Math.max(0.45, 1 - dyingAbove * 0.14));
-      glowDiscMat.opacity = Math.max(0.2, 0.75 - dyingAbove * 0.16);
-
-      // Rapid hyper-vivid neon color strobe across body, edges, & all 12 crystal shards
-      const strobeIdx = Math.floor(dyingElapsed * 42) % strobePalette.length;
-      cubeMat.color.copy(strobePalette[(strobeIdx + 1) % strobePalette.length]);
-      cubeMat.emissive.copy(strobePalette[strobeIdx]);
-      cubeMat.emissiveIntensity = 2.6 + 2.0 * dyingT;
-      edgesMat.color.copy(strobePalette[(strobeIdx + 2) % strobePalette.length]);
-
-      for (let i = 0; i < shardMaterials.length; i++) {
-        const mat = shardMaterials[i];
-        const sColor = strobePalette[(strobeIdx + i) % strobePalette.length];
-        mat.color.copy(sColor);
-        mat.emissive.copy(sColor);
-        mat.emissiveIntensity = 3.2;
-      }
-      return;
-    }
-
-    cubeMesh.visible = true;
-    glowDisc.visible = true;
-    hpGroup.visible = true;
-
-    // Tactile micro-delay shudder + Hybrid A+B hitstop vibration & squash recoil
-    let jitterX = 0;
-    let jitterZ = 0;
-    let squashAmp = 0;
-
-    if (enemy.microDelayTimer > 0) {
-      const jPhase = enemy.microDelayTimer * 180;
-      jitterX += Math.sin(jPhase) * 0.065;
-      jitterZ += Math.cos(jPhase * 1.3) * 0.065;
-    }
-
-    if (feedback && (feedback.hitstopTimer > 0 || enemy.hitFlashTimer > 0)) {
-      const w = feedback.hitWeight;
-      const weightAmp = w === 1 ? 0.68 : w === 2 ? 0.95 : w === 3 ? 1.55 : w === 4 ? 1.45 : 1.8;
-      const inHitstop = feedback.hitstopTimer > 0;
-      const decay = inHitstop
-        ? 1.0
-        : Math.min(1, enemy.hitFlashTimer / 0.14) * 0.65;
-
-      // Rapid bold micro-vibration perpendicular to impact vector
-      const perpX = -feedback.hitDirZ;
-      const perpZ = feedback.hitDirX;
-      const vibWave = Math.sin(nowSec * 165) * (inHitstop ? 0.15 : 0.085) * weightAmp * decay;
-      jitterX += perpX * vibWave;
-      jitterZ += perpZ * vibWave;
-
-      // Bolder squash/stretch recoil amplitude along impact axis
-      squashAmp = 0.18 * weightAmp * decay;
-    }
-
-    const curFloor = sampleFloorY(ix, iz);
-    const curGround = curFloor > -1.5 ? curFloor : 0;
-    const heightAboveGround = Math.max(0, iy - curGround);
-
-    cubeMesh.position.set(ix + jitterX, iy + halfCube, iz + jitterZ);
-    cubeMesh.rotation.set(0, iYaw, 0);
-    glowDisc.position.set(ix, curGround + 0.02, iz);
-    glowDisc.scale.setScalar(Math.max(0.45, 1 - heightAboveGround * 0.14));
-    glowDiscMat.opacity = Math.max(0.2, 0.75 - heightAboveGround * 0.16);
-
-    // Kinetic deformation by phase + hit squash/stretch recoil
-    let sx = 1;
-    let sy = 1;
-    let sz = 1;
-    if (enemy.phase === 'airborne') {
-      cubeMesh.rotation.x = Math.max(-0.55, Math.min(0.55, -enemy.vy * 0.04));
-      cubeMesh.rotation.z = Math.sin(enemy.worldClock * 11) * 0.22;
-      sx = 0.94;
-      sy = 1.08;
-      sz = 0.94;
-    } else if (enemy.phase === 'windup') {
-      const p = enemy.telegraphFlashActive ? 0.5 + 0.5 * enemy.telegraphProgress : 0.35;
-      sx = 1 + 0.08 * p;
-      sy = 1 - 0.1 * p;
-      sz = 1 + 0.08 * p;
-    } else if (enemy.phase === 'attack') {
-      sx = 0.88;
-      sy = 0.92;
-      sz = 1.24;
-    } else if (enemy.phase === 'stagger') {
-      const st = enemy.phaseDuration > 0 ? enemy.phaseTimer / enemy.phaseDuration : 0;
-      sx = 1 + 0.08 * st;
-      sy = 1 - 0.06 * st;
-      sz = 1 - 0.08 * st;
-      cubeMesh.rotation.z = Math.sin(st * Math.PI * 3) * 0.14 * st;
-    }
-
-    if (squashAmp > 0) {
-      sx *= 1 + squashAmp * 0.85;
-      sy *= 1 + squashAmp * 0.55;
-      sz *= Math.max(0.62, 1 - squashAmp * 1.15);
-    }
-    cubeMesh.scale.set(sx, sy, sz);
-
-    // --- Hit-flash & Iridescent Rainbow Shimmer (driven by enemy.worldClock!) ---
-    const isHitFlashing = enemy.hitFlashTimer > 0;
-    const hueBase = (enemy.worldClock * 0.38) % 1;
-
-    if (isHitFlashing) {
-      cubeMat.color.copy(baseBodyColor);
-      cubeMat.emissive.copy(hitBodyEmissive);
-      cubeMat.emissiveIntensity = 1.9;
-      edgesMat.color.copy(hitEdgeColor);
     } else {
-      cubeMat.color.copy(baseBodyColor);
-      cubeMat.emissive.copy(baseBodyEmissive);
-      cubeMat.emissiveIntensity = enemy.telegraphFlashActive || armoredWindupActive ? 1.15 : 0.72;
-      edgesMat.color.copy(
-        enemy.telegraphFlashActive || armoredWindupActive ? armoredEdgeColor : baseEdgeColor,
-      );
+      shardBurstGroup.visible = false;
     }
-
-    for (let i = 0; i < shardMaterials.length; i++) {
-      const mat = shardMaterials[i];
-      if (isHitFlashing) {
-        mat.color.setRGB(1, 1, 1);
-        mat.emissive.setRGB(1, 0.92, 0.98);
-        mat.emissiveIntensity = 2.4;
-      } else {
-        const hue = (hueBase + CRYSTAL_SHARDS[i].hueOffset) % 1;
-        const emHue = (hue + 0.09) % 1;
-        mat.color.setHSL(hue, 0.95, 0.58);
-        mat.emissive.setHSL(emHue, 1.0, 0.52);
-        mat.emissiveIntensity = enemy.telegraphFlashActive ? 1.85 : 1.35;
-      }
-    }
-
-    // --- Telegraph Cross-Star Flash ---
-    if (enemy.telegraphFlashActive) {
-      const p = enemy.telegraphProgress;
-      telegraphGroup.visible = true;
-      telegraphGroup.position.set(ix, iy + cubeSize * 1.08, iz);
-
-      // Sharp dramatic flash-in, tight intensify toward strike moment (p -> 1)
-      const flareScale = p < 0.22 ? 0.35 + (p / 0.22) * 0.95 : 1.3 - (p - 0.22) * 0.35;
-      const pulse = 1 + Math.sin(p * Math.PI * 3) * 0.12;
-      starFace.scale.setScalar(flareScale * pulse);
-      starFace.rotation.z = p * 0.65;
-
-      // Ring contracts inward toward the strike moment for super intuitive dodge timing!
-      const ringScale = 1.65 - p * 1.15;
-      starRing.scale.setScalar(Math.max(0.3, ringScale));
-
-      const flashAlpha = p < 0.12 ? p / 0.12 : 1.0;
-      starMainMat.opacity = 0.96 * flashAlpha;
-      starAccentMat.opacity = (0.75 + 0.25 * p) * flashAlpha;
-      starRingMat.opacity = (0.55 + 0.45 * p) * flashAlpha;
-    } else {
-      telegraphGroup.visible = false;
-    }
-
-    // --- Enemy Attack Arc VFX ---
-    if (enemy.phase === 'attack' && enemy.phaseDuration > 0) {
-      const t = Math.min(1, Math.max(0, 1 - enemy.phaseTimer / enemy.phaseDuration));
-      const inv = 1 - t;
-      const easeOut = 1 - inv * inv * inv;
-
-      attackArcGroup.visible = true;
-      attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
-      attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
-      const arcScale = 0.8 + easeOut * 0.35;
-      attackArcGroup.scale.set(arcScale, 1, arcScale);
-      enemyArcMat.opacity = 0.95 * (1 - t * 0.8);
-    } else {
-      attackArcGroup.visible = false;
-    }
-
-    // --- Minimal Diegetic 3D HP Strip ---
-    const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-    hpGroup.position.set(ix, iy + cubeSize + 0.72, iz);
-    hpFillMesh.scale.x = Math.max(0.001, hpRatio);
-    hpFillMesh.visible = hpRatio > 0;
   }
 
   function dispose(): void {
-    cubeGeo.dispose();
-    cubeMat.dispose();
-    edgesGeo.dispose();
-    edgesMat.dispose();
-    glowDiscGeo.dispose();
-    glowDiscMat.dispose();
-    glowDiscTex.dispose();
-    shardGeo.dispose();
-    for (let i = 0; i < shardMaterials.length; i++) {
-      shardMaterials[i].dispose();
+    sharedCubeGeo.dispose();
+    sharedEdgesGeo.dispose();
+    sharedShardGeo.dispose();
+    sharedGlowDiscGeo.dispose();
+    sharedGlowDiscTex.dispose();
+    sharedMainBladeGeo.dispose();
+    sharedDiagBladeGeo.dispose();
+    sharedCoreStarGeo.dispose();
+    sharedStarRingGeo.dispose();
+    sharedEnemyArcGeo.dispose();
+    sharedHpBgGeo.dispose();
+    sharedHpFillGeo.dispose();
+    sharedHpBgMat.dispose();
+    sharedHpFillMat.dispose();
+    sharedBossHpFillMat.dispose();
+    sharedHitWhiteShardMat.dispose();
+    for (let i = 0; i < sharedRainbowMats.length; i++) {
+      sharedRainbowMats[i].dispose();
     }
-    mainBladeGeo.dispose();
-    diagBladeGeo.dispose();
-    coreStarGeo.dispose();
-    starRingGeo.dispose();
-    starMainMat.dispose();
-    starAccentMat.dispose();
-    starRingMat.dispose();
-    enemyArcGeo.dispose();
-    enemyArcMat.dispose();
-    hpBgGeo.dispose();
-    hpBgMat.dispose();
-    hpFillGeo.dispose();
-    hpFillMat.dispose();
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      u.cubeMat.dispose();
+      u.edgesMat.dispose();
+      u.glowDiscMat.dispose();
+      u.starMainMat.dispose();
+      u.starAccentMat.dispose();
+      u.starRingMat.dispose();
+      u.enemyArcMat.dispose();
+    }
     pulseRingGeo.dispose();
     pulseRingMat.dispose();
     innerPulseGeo.dispose();
@@ -2287,8 +2474,6 @@ export function createEnemyVisuals(cubeSize: number): EnemyVisuals3D {
 
   return {
     root,
-    cubeMesh,
-    pulseRing,
     updateVisuals,
     dispose,
   };

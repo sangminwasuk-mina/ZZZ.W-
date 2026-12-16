@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import {
-  createEnemyVisuals,
+  createEnemyPoolVisuals,
   ENEMY_CUBE_SIZE,
-  type EnemyVisuals3D,
+  type EnemyPoolVisuals3D,
+  findNearestAliveEnemy,
 } from './entities/enemy';
 import {
   createPlayerVisuals,
@@ -59,6 +60,7 @@ const FOCUS_SETTLE_EPSILON = 0.003;
 const LOCKON_YAW_RATE = 9.5;
 const LOCKON_PITCH_RATE = 6.5;
 const LOCKON_ENEMY_BIAS = 0.24;
+const LOCKON_MAX_RANGE = 30.0;
 
 const SLOW_BLEND_IN_RATE = 18.0;
 const SLOW_BLEND_OUT_RATE = 7.5;
@@ -74,11 +76,27 @@ function computePlayerFocusY(player: Player3DState): number {
   return player.groundY + (player.y - player.groundY) * 0.55 + FOCUS_BASE_Y;
 }
 
+function findLockTarget(
+  enemies: readonly Enemy3DState[],
+  player: Player3DState,
+): Enemy3DState | null {
+  const nearest = findNearestAliveEnemy(enemies, player.x, player.z);
+  if (nearest === null) {
+    return null;
+  }
+  const dx = nearest.x - player.x;
+  const dz = nearest.z - player.z;
+  if (dx * dx + dz * dz > LOCKON_MAX_RANGE * LOCKON_MAX_RANGE) {
+    return null;
+  }
+  return nearest;
+}
+
 /**
  * Fullscreen 3D Three.js renderer for Neon Space.
- * Renders the 7-Zone Multi-Elevation Neon Rift with O(1) zone visibility culling,
- * dpr <= 1.5 fill-rate cap, ZZZ-style 3rd-person orbit camera with smooth wheel zoom,
- * terrain-aware floor clearance, and ZERO camera shake or per-frame allocations.
+ * Renders the 7-Zone Multi-Elevation Neon Rift, 2-character swappable player, and
+ * shared-geometry 13-enemy Hollow pool with dpr <= 1.0, NoToneMapping, ZZZ-style
+ * 3rd-person orbit/zoom camera, terrain-aware floor clearance, and ZERO camera shake.
  */
 export class NeonRenderer3D {
   private readonly renderer: THREE.WebGLRenderer;
@@ -87,9 +105,9 @@ export class NeonRenderer3D {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly mapVisuals: NeonMapVisuals;
   private readonly playerVisuals: PlayerVisuals3D;
-  private readonly enemyVisuals: EnemyVisuals3D;
+  private readonly enemyPoolVisuals: EnemyPoolVisuals3D;
 
-  // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active & enemy alive)
+  // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active & target in range)
   private readonly lockReticleGroup: THREE.Group;
   private readonly lockDiamondMesh: THREE.Mesh;
   private readonly lockOuterRingMesh: THREE.Mesh;
@@ -131,7 +149,7 @@ export class NeonRenderer3D {
   private lastCssH = 0;
   private lastDpr = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, enemies: readonly Enemy3DState[]) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -148,16 +166,15 @@ export class NeonRenderer3D {
 
     this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 520);
 
-    // Allocate 7-zone instanced map, player, and enemy hierarchies ONCE
+    // Allocate 7-zone instanced map, player, and 13-enemy shared pool ONCE
     this.mapVisuals = createNeonMapVisuals();
     this.scene.add(this.mapVisuals.root);
 
     this.playerVisuals = createPlayerVisuals(PLAYER_CUBE_SIZE);
     this.scene.add(this.playerVisuals.root);
 
-    this.enemyVisuals = createEnemyVisuals(ENEMY_CUBE_SIZE);
-    this.enemyVisuals.root.visible = false;
-    this.scene.add(this.enemyVisuals.root);
+    this.enemyPoolVisuals = createEnemyPoolVisuals(enemies);
+    this.scene.add(this.enemyPoolVisuals.root);
 
     // Pre-allocated sleek 3D neon lock-on diamond/ring reticle
     this.lockReticleGroup = new THREE.Group();
@@ -285,7 +302,7 @@ export class NeonRenderer3D {
 
   stepCamera(
     player: Player3DState,
-    enemy: Enemy3DState | null,
+    enemies: readonly Enemy3DState[],
     input: InputSnapshot,
     dt: number,
     time?: TimeDilationState,
@@ -297,13 +314,14 @@ export class NeonRenderer3D {
     this.prevFocusY = this.focusY;
     this.prevFocusZ = this.focusZ;
 
-    const enemyAlive =
-      enemy !== null && enemy.phase !== 'respawn' && enemy.phase !== 'dying';
+    const lockedEnemy = this.lockOnEnabled
+      ? findLockTarget(enemies, player)
+      : null;
 
     // 1. Apply Pointer Lock mouse look or O-key Lock-On tracking
-    if (this.lockOnEnabled && enemyAlive) {
-      const dx = enemy.x - player.x;
-      const dz = enemy.z - player.z;
+    if (lockedEnemy !== null) {
+      const dx = lockedEnemy.x - player.x;
+      const dz = lockedEnemy.z - player.z;
       const distXZ = Math.hypot(dx, dz);
       if (distXZ > 0.35) {
         const targetYaw = Math.atan2(dx, dz);
@@ -332,7 +350,7 @@ export class NeonRenderer3D {
       }
     }
 
-    // 2. Smooth Mouse Wheel Camera Zoom (clamped 3.2 .. 13.5)
+    // 2. Smooth Mouse Wheel Camera Zoom (clamped 3.2 .. 18.0)
     if (input.zoomDelta !== 0) {
       const nextTargetDist =
         this.targetCameraDist + input.zoomDelta * ZOOM_SENSITIVITY;
@@ -358,12 +376,12 @@ export class NeonRenderer3D {
     let targetFocusZ = player.z;
     let targetFocusY = computePlayerFocusY(player);
 
-    if (this.lockOnEnabled && enemyAlive) {
-      targetFocusX = player.x + (enemy.x - player.x) * LOCKON_ENEMY_BIAS;
-      targetFocusZ = player.z + (enemy.z - player.z) * LOCKON_ENEMY_BIAS;
+    if (lockedEnemy !== null) {
+      targetFocusX = player.x + (lockedEnemy.x - player.x) * LOCKON_ENEMY_BIAS;
+      targetFocusZ = player.z + (lockedEnemy.z - player.z) * LOCKON_ENEMY_BIAS;
       targetFocusY =
         targetFocusY * (1 - LOCKON_ENEMY_BIAS) +
-        (enemy.y + FOCUS_BASE_Y) * LOCKON_ENEMY_BIAS;
+        (lockedEnemy.y + FOCUS_BASE_Y) * LOCKON_ENEMY_BIAS;
     }
 
     const xzFactor = 1 - Math.exp(-FOCUS_FOLLOW_XZ_RATE * dt);
@@ -432,22 +450,14 @@ export class NeonRenderer3D {
 
   render(
     player: Player3DState,
-    enemy: Enemy3DState | null,
+    enemies: readonly Enemy3DState[],
     time: TimeDilationState,
     alpha: number,
     feedback?: HitFeedbackState,
   ): void {
-    // O(1) zone visibility culling (no-op unless player enters a new zone)
     this.mapVisuals.updateVisibleZones(player.zoneGroupId);
-
     this.playerVisuals.updateVisuals(player, alpha);
-
-    if (enemy !== null) {
-      this.enemyVisuals.root.visible = true;
-      this.enemyVisuals.updateVisuals(enemy, time, alpha, feedback);
-    } else {
-      this.enemyVisuals.root.visible = false;
-    }
+    this.enemyPoolVisuals.updateVisuals(enemies, time, alpha, feedback);
 
     // Time-freeze electric cyan-indigo background/fog shift & smooth FOV tighten (NO hit shake!)
     const slowT =
@@ -488,21 +498,28 @@ export class NeonRenderer3D {
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(fx, fy, fz);
 
-    // Update 3D Lock-On reticle on enemy when Lock-On is active and enemy exists
-    const enemyAlive =
-      enemy !== null && enemy.phase !== 'respawn' && enemy.phase !== 'dying';
-    if (this.lockOnEnabled && enemyAlive) {
-      const ex = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
-      const ey = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
-      const ez = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
+    // Update 3D Lock-On reticle on nearest in-range enemy when Lock-On is active
+    const lockedEnemy = this.lockOnEnabled
+      ? findLockTarget(enemies, player)
+      : null;
+    if (lockedEnemy !== null) {
+      const ex = lockedEnemy.prevX + (lockedEnemy.x - lockedEnemy.prevX) * alpha;
+      const ey = lockedEnemy.prevY + (lockedEnemy.y - lockedEnemy.prevY) * alpha;
+      const ez = lockedEnemy.prevZ + (lockedEnemy.z - lockedEnemy.prevZ) * alpha;
 
+      const sizeScale = lockedEnemy.cubeSize / ENEMY_CUBE_SIZE;
       this.lockReticleGroup.visible = true;
-      this.lockReticleGroup.position.set(ex, ey + enemy.cubeSize * 0.52, ez);
+      this.lockReticleGroup.position.set(
+        ex,
+        ey + lockedEnemy.cubeSize * 0.52,
+        ez,
+      );
       this.lockReticleGroup.quaternion.copy(this.camera.quaternion);
+      this.lockReticleGroup.scale.setScalar(sizeScale);
 
-      const spin = enemy.worldClock * 1.8;
+      const spin = lockedEnemy.worldClock * 1.8;
       this.lockDiamondMesh.rotation.z = spin;
-      const pulse = 1 + Math.sin(enemy.worldClock * 5.2) * 0.06;
+      const pulse = 1 + Math.sin(lockedEnemy.worldClock * 5.2) * 0.06;
       this.lockOuterRingMesh.scale.setScalar(pulse);
     } else {
       this.lockReticleGroup.visible = false;
@@ -513,7 +530,7 @@ export class NeonRenderer3D {
 
   dispose(): void {
     this.playerVisuals.dispose();
-    this.enemyVisuals.dispose();
+    this.enemyPoolVisuals.dispose();
     this.mapVisuals.dispose();
 
     this.lockDiamondGeo.dispose();

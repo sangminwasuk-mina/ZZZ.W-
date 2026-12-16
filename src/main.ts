@@ -2,10 +2,12 @@ import { NeonAudioEngine } from './engine/audio';
 import { InputManager } from './engine/input';
 import { FixedStepLoop } from './engine/loop';
 import {
-  createEnemy3DState,
+  countAliveEnemies,
   createHitFeedbackState,
+  createHollowEnemies,
   createTimeDilationState,
-  stepCombat3D,
+  findNearestAliveEnemy,
+  stepEnemiesCombat3D,
 } from './entities/enemy';
 import {
   createPlayer3DState,
@@ -16,8 +18,14 @@ import { NeonRenderer3D } from './renderer';
 import type { AttackTarget3D, CharacterId, Enemy3DState } from './types';
 import { ARENA_BOUNDS } from './world/space';
 
-// Toggle monster spawning (enabled for 7-zone combat, 2-character swapping & Assist Parry)
-const ENABLE_ENEMIES = true;
+function hasActiveEnemyPhase(enemies: readonly Enemy3DState[]): boolean {
+  for (let i = 0; i < enemies.length; i++) {
+    if (enemies[i].phase !== 'dead') {
+      return true;
+    }
+  }
+  return false;
+}
 
 function bootstrap(): void {
   const canvasEl = document.getElementById('game-canvas');
@@ -25,32 +33,45 @@ function bootstrap(): void {
     throw new Error('Missing #game-canvas element');
   }
 
-  // Optional minimal prototype energy & 2-character party HUD (updated strictly on change)
+  // Optional minimal prototype energy, 2-character party & enemy count HUD (strictly change-guarded)
   const energyHudEl = document.getElementById('energy-hud');
   const energyLabelEl = document.getElementById('energy-label');
   const energyValueEl = document.getElementById('energy-value');
   const energyFillEl = document.getElementById('energy-fill');
   const charPill0El = document.getElementById('char-pill-0');
   const charPill1El = document.getElementById('char-pill-1');
+  const enemyCounterEl = document.getElementById('enemy-counter');
 
   let lastHudEnergy = -1;
   let lastHudMode = -1; // 0 = enhanced ready, 1 = basic ready, 2 = cooldown
   let lastHudCdTenths = -1;
   let lastHudLockOn = false;
   let lastHudChar: CharacterId | -1 = -1;
+  let lastAliveEnemies = -1;
 
-  const renderer = new NeonRenderer3D(canvasEl);
-  const audio = new NeonAudioEngine();
   const player = createPlayer3DState();
-  const enemy: Enemy3DState | null = ENABLE_ENEMIES
-    ? createEnemy3DState()
-    : null;
+  const enemies = createHollowEnemies();
+  const totalEnemies = enemies.length;
   const time = createTimeDilationState();
   const feedback = createHitFeedbackState();
   const attackTarget: AttackTarget3D = { x: 0, z: 0, active: false };
+
+  const renderer = new NeonRenderer3D(canvasEl, enemies);
+  const audio = new NeonAudioEngine();
   renderer.snapCameraToPlayer(player);
 
-  const syncEnergyHud = (): void => {
+  const syncHud = (): void => {
+    // 1. Enemy counter (change-guarded)
+    if (enemyCounterEl) {
+      const alive = countAliveEnemies(enemies);
+      if (alive !== lastAliveEnemies) {
+        lastAliveEnemies = alive;
+        enemyCounterEl.textContent = `ENEMIES: ${alive}/${totalEnemies}`;
+        enemyCounterEl.classList.toggle('is-cleared', alive === 0);
+      }
+    }
+
+    // 2. Energy bar, active character pill & lock-on badge (change-guarded)
     if (!energyHudEl || !energyLabelEl || !energyValueEl || !energyFillEl) {
       return;
     }
@@ -105,7 +126,7 @@ function bootstrap(): void {
 
     if (activeChar !== lastHudChar) {
       lastHudChar = activeChar;
-      energyHudEl.classList.toggle('is-amber', activeChar === 1);
+      energyHudEl.classList.toggle('is-purple', activeChar === 1);
       if (charPill0El) {
         charPill0El.classList.toggle('is-active', activeChar === 0);
       }
@@ -156,42 +177,33 @@ function bootstrap(): void {
         renderer.toggleLockOn();
       }
 
-      if (enemy !== null) {
-        // Update pre-allocated attack target in place (zero per-frame allocations)
-        attackTarget.x = enemy.x;
-        attackTarget.z = enemy.z;
-        attackTarget.active =
-          enemy.phase !== 'respawn' && enemy.phase !== 'dying';
-
-        // Player runs camera-relative WASD at full real-time dt even while world time is dilated
-        stepPlayer3D(
-          player,
-          input.snapshot,
-          ARENA_BOUNDS,
-          dt,
-          attackTarget,
-          renderer.getCameraYaw(),
-        );
-        // Combat & enemy AI run on worldDt = dt * time.worldTimeScale
-        stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
+      // Update pre-allocated attack target in place from nearest alive Hollow enemy
+      const nearest = findNearestAliveEnemy(enemies, player.x, player.z);
+      if (nearest !== null) {
+        attackTarget.x = nearest.x;
+        attackTarget.z = nearest.z;
+        attackTarget.active = true;
       } else {
-        // Free exploration mode (no monsters spawned)
-        stepPlayer3D(
-          player,
-          input.snapshot,
-          ARENA_BOUNDS,
-          dt,
-          null,
-          renderer.getCameraYaw(),
-        );
+        attackTarget.active = false;
       }
 
+      // Player runs camera-relative WASD at full real-time dt even while world time is dilated
+      stepPlayer3D(
+        player,
+        input.snapshot,
+        ARENA_BOUNDS,
+        dt,
+        attackTarget,
+        renderer.getCameraYaw(),
+      );
+      // Multi-enemy Hollow combat & strict Assist Parry run on worldDt = dt * time.worldTimeScale
+      stepEnemiesCombat3D(player, enemies, time, ARENA_BOUNDS, dt, feedback);
       // 3rd-person orbit & zoom camera updates at full dt (no shake or hit zoom punch)
-      renderer.stepCamera(player, enemy, input.snapshot, dt, time);
+      renderer.stepCamera(player, enemies, input.snapshot, dt, time);
       input.consumeTransient();
 
-      // Update prototype energy bar, party strip & lock badge DOM only when values change
-      syncEnergyHud();
+      // Update minimal HUD strictly when values change
+      syncHud();
 
       // Trigger procedural neon SFX on sequence transitions
       if (player.swapSeq !== lastSwapSeq) {
@@ -208,13 +220,18 @@ function bootstrap(): void {
       }
       if (player.skillHitSeq !== lastSkillHitSeq) {
         lastSkillHitSeq = player.skillHitSeq;
-        if (player.skillHitKind === 'launch') {
+        const kind = player.skillHitKind;
+        if (kind === 'launch') {
           audio.playSkillLaunch(player.skillType === 'enhanced');
-        } else if (player.skillHitKind === 'diag_send') {
+        } else if (kind === 'upper1' || kind === 'upper2' || kind === 'upper3') {
+          audio.playSkillLaunch(kind === 'upper3');
+        } else if (kind === 'hammer_slam' || kind === 'hammer_send') {
+          audio.playSlashSwing(4, true);
+        } else if (kind === 'diag_send') {
           audio.playSlashSwing(4, false);
-        } else if (player.skillHitKind === 'air_hit1') {
+        } else if (kind === 'air_hit1') {
           audio.playSlashSwing(2, true);
-        } else if (player.skillHitKind === 'air_hit2') {
+        } else if (kind === 'air_hit2') {
           audio.playSlashSwing(3, true);
         }
       }
@@ -259,14 +276,13 @@ function bootstrap(): void {
     render(alpha: number): void {
       // Hold exact post-impact pose (alpha = 1) during hitstop while sparks & vibration animate
       const renderAlpha = feedback.hitstopTimer > 0 ? 1 : alpha;
-      renderer.render(player, enemy, time, renderAlpha, feedback);
+      renderer.render(player, enemies, time, renderAlpha, feedback);
     },
     shouldStayAwake(): boolean {
-      if (enemy !== null) {
-        // Enemy AI & iridescent crystal shimmer stay live while tab is visible
+      if (hasActiveEnemyPhase(enemies)) {
         return true;
       }
-      // On-demand IDLE SLEEP when exploring without monsters
+      // Once all 13 Hollow enemies are cleared, cleanly support on-demand IDLE SLEEP
       return (
         input.hasActiveInput() ||
         !isPlayer3DSettled(player) ||
@@ -275,8 +291,8 @@ function bootstrap(): void {
     },
   });
 
-  // Initial energy bar & party HUD sync + fullscreen sizing before first frame
-  syncEnergyHud();
+  // Initial HUD sync + fullscreen sizing before first frame
+  syncHud();
   renderer.resize(
     window.innerWidth,
     window.innerHeight,

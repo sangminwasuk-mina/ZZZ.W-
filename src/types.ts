@@ -73,7 +73,25 @@ export type SkillPhase =
   | 'air_hit1'
   | 'air_hit2'
   | 'plunge'
-  | 'shockwave';
+  | 'shockwave'
+  | 'hammer_slam'
+  | 'upper1'
+  | 'upper2'
+  | 'upper3'
+  | 'hammer_send';
+
+export type SkillHitKind =
+  | 'none'
+  | 'launch'
+  | 'diag_send'
+  | 'air_hit1'
+  | 'air_hit2'
+  | 'shockwave'
+  | 'hammer_slam'
+  | 'upper1'
+  | 'upper2'
+  | 'upper3'
+  | 'hammer_send';
 
 export interface Player3DState {
   // Position in 3D (world Y >= groundY; cube center at Y + cubeSize / 2)
@@ -99,11 +117,22 @@ export interface Player3DState {
 
   readonly cubeSize: number;
 
-  // 2-Character Tag / Swapping state (0 = Cyan Blade, 1 = Amber Breaker)
+  // 2-Character Tag / Swapping state (0 = Blue Sword, 1 = Purple Hammer)
   activeChar: CharacterId;
   swapCooldown: number;
   swapFlashTimer: number;
   swapSeq: number;
+  /** Outgoing character afterimage/exit state while incoming character enters from behind */
+  swapGhostTimer: number;
+  swapGhostChar: CharacterId;
+  swapGhostX: number;
+  swapGhostY: number;
+  swapGhostZ: number;
+  swapGhostYaw: number;
+  /** Brief forward entry slide timer after appearing behind outgoing character */
+  swapEntryTimer: number;
+  swapEntryDirX: number;
+  swapEntryDirZ: number;
   /** Independent energy per character [char0, char1] */
   charEnergies: [number, number];
   /** Independent basic E cooldown per character [char0, char1] */
@@ -146,9 +175,9 @@ export interface Player3DState {
   skillPhase: SkillPhase;
   skillTimer: number;
   skillDuration: number;
-  /** Increments on each discrete damaging skill strike (launch, diag_send, air_hit1, air_hit2, shockwave) */
+  /** Increments on each discrete damaging skill strike */
   skillHitSeq: number;
-  skillHitKind: 'none' | 'launch' | 'diag_send' | 'air_hit1' | 'air_hit2' | 'shockwave';
+  skillHitKind: SkillHitKind;
   /** World position of latest Enhanced Skill ground shockwave */
   shockwaveX: number;
   shockwaveZ: number;
@@ -176,15 +205,21 @@ export type EnemyPhase =
   | 'stagger'
   | 'airborne'
   | 'dying'
+  | 'dead_burst'
+  | 'dead'
   | 'respawn';
 
 export interface Enemy3DState {
+  readonly id: number;
+  readonly homeZoneId: number;
+  readonly isBoss: boolean;
   x: number;
   y: number;
   z: number;
   prevX: number;
   prevY: number;
   prevZ: number;
+  groundY: number;
   vx: number;
   vy: number;
   vz: number;
@@ -205,6 +240,15 @@ export interface Enemy3DState {
   /** Micro-delay pause applied when player hits enemy during armored pre-attack window */
   microDelayTimer: number;
 
+  /** Per-enemy poise & tactical AI state (P2P-friendly plain numbers) */
+  consecutiveStaggers: number;
+  poiseAttackTimer: number;
+  armoredWindupActive: boolean;
+  tacticalStance: 0 | 1 | 2; // 0=strafe, 1=hold, 2=commit
+  tacticalTimer: number;
+  strafeDir: number;
+  tacticalCounter: number;
+
   /** Hit feedback */
   hitFlashTimer: number;
   lastHitByAttackSeq: number;
@@ -215,6 +259,8 @@ export interface Enemy3DState {
   /** Attack execution tracking */
   attackSeq: number;
   attackHitPlayer: boolean;
+  /** True when a Defensive Assist Parry completely blocked this entire attack */
+  attackBlocked: boolean;
   perfectDodgedThisAttack: boolean;
   attackDirX: number;
   attackDirZ: number;

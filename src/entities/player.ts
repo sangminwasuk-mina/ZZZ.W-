@@ -38,20 +38,32 @@ const ATTACK_COOLDOWN = 0.24;
 const ATTACK_LUNGE_SPEED = 7.2;
 const ATTACK_BUFFER_TIME = 0.14;
 
-// 4-hit combo timing & lunge profiles (index 0..3 = Hit 1..4)
-const COMBO_DURATIONS: readonly number[] = [0.19, 0.19, 0.23, 0.3];
-const COMBO_COOLDOWNS: readonly number[] = [0.2, 0.2, 0.24, 0.38];
-const COMBO_RESET_WINDOWS: readonly number[] = [0.65, 0.65, 0.72, 0];
-const COMBO_LUNGE_SPEEDS: readonly number[] = [6.8, 7.2, 9.8, 12.6];
+// Char 0 (BLUE Sword): 4-hit fast combo profiles
+const BLUE_COMBO_DURATIONS: readonly number[] = [0.19, 0.19, 0.23, 0.3];
+const BLUE_COMBO_COOLDOWNS: readonly number[] = [0.2, 0.2, 0.24, 0.38];
+const BLUE_COMBO_RESET_WINDOWS: readonly number[] = [0.65, 0.65, 0.72, 0];
+const BLUE_COMBO_LUNGE_SPEEDS: readonly number[] = [6.8, 7.2, 9.8, 12.6];
 
-// E-Key Basic & Enhanced Aerial Skill tuning
+// Char 1 (PURPLE Great Hammer): 3-hit heavy combo profiles (L->R, R->L, Overhead Front-Slam)
+const PURPLE_COMBO_DURATIONS: readonly number[] = [0.23, 0.23, 0.34];
+const PURPLE_COMBO_COOLDOWNS: readonly number[] = [0.25, 0.25, 0.42];
+const PURPLE_COMBO_RESET_WINDOWS: readonly number[] = [0.74, 0.74, 0];
+const PURPLE_COMBO_LUNGE_SPEEDS: readonly number[] = [7.4, 7.8, 11.4];
+
+// E-Key Basic & Enhanced Skill tuning
 const SKILL_START_ENERGY = 60;
 const SKILL_MAX_ENERGY = 100;
 const SKILL_ENHANCED_COST = 60;
 const SKILL_BASIC_COOLDOWN = 3.5;
 const SHOCKWAVE_VFX_DURATION = 0.48;
+
+// Behind-the-player Space Swap constants
 const SWAP_COOLDOWN = 0.6;
 const SWAP_FLASH_DURATION = 0.28;
+const SWAP_GHOST_DURATION = 0.28;
+const SWAP_ENTRY_DURATION = 0.14;
+const SWAP_BEHIND_DIST = 2.8;
+const SWAP_ENTRY_SPEED = 20.0;
 
 const VELOCITY_SNAP_EPSILON = 0.02;
 const YAW_SNAP_EPSILON = 0.002;
@@ -75,7 +87,7 @@ function wrapAngle(rad: number): number {
 
 /**
  * Spawns the eyeless 3D neon cube at Zone 0 Start Pad facing East (+X) down the exit corridor.
- * Yaw convention: dirX = Math.sin(yaw), dirZ = Math.cos(yaw).
+ * Char 0 = Blue Sword, Char 1 = Purple Great Hammer.
  */
 export function createPlayer3DState(): Player3DState {
   return {
@@ -97,6 +109,15 @@ export function createPlayer3DState(): Player3DState {
     swapCooldown: 0,
     swapFlashTimer: 0,
     swapSeq: 0,
+    swapGhostTimer: 0,
+    swapGhostChar: 0,
+    swapGhostX: PLAYER_SPAWN.x,
+    swapGhostY: PLAYER_SPAWN.y,
+    swapGhostZ: PLAYER_SPAWN.z,
+    swapGhostYaw: PLAYER_SPAWN.yaw,
+    swapEntryTimer: 0,
+    swapEntryDirX: Math.sin(PLAYER_SPAWN.yaw),
+    swapEntryDirZ: Math.cos(PLAYER_SPAWN.yaw),
     charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY],
     charSkillCooldowns: [0, 0],
     dashTimer: 0,
@@ -141,8 +162,9 @@ export function createPlayer3DState(): Player3DState {
 }
 
 /**
- * Advances 3D player movement, directional dash, and forward slash physics by fixed step `dt`.
- * Zero per-frame allocations.
+ * Advances 3D player movement, behind-the-player character swapping, directional dash,
+ * Blue Sword (4-hit + Aerial E) & Purple Great Hammer (3-hit + Grounded E) combat.
+ * Strictly zero per-frame allocations.
  */
 export function stepPlayer3D(
   p: Player3DState,
@@ -158,10 +180,11 @@ export function stepPlayer3D(
   p.prevZ = p.z;
   p.prevYaw = p.yaw;
 
-  // Sync latest energy for active character & tick both characters' skill cooldowns
+  // Sync latest energy for active character & tick both characters' cooldowns
   p.charEnergies[p.activeChar] = p.energy;
   if (p.swapCooldown > 0) p.swapCooldown = Math.max(0, p.swapCooldown - dt);
   if (p.swapFlashTimer > 0) p.swapFlashTimer = Math.max(0, p.swapFlashTimer - dt);
+  if (p.swapGhostTimer > 0) p.swapGhostTimer = Math.max(0, p.swapGhostTimer - dt);
   if (p.charSkillCooldowns[0] > 0) {
     p.charSkillCooldowns[0] = Math.max(0, p.charSkillCooldowns[0] - dt);
   }
@@ -170,7 +193,7 @@ export function stepPlayer3D(
   }
   p.skillCooldown = p.charSkillCooldowns[p.activeChar];
 
-  // Tick cooldowns, active attack timer, skill timers, and combat feedback timers (full real-time dt)
+  // Tick cooldowns, active attack timer, shockwave, and combat feedback timers
   if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
   if (p.attackCooldown > 0) p.attackCooldown = Math.max(0, p.attackCooldown - dt);
   if (p.attackTimer > 0) p.attackTimer = Math.max(0, p.attackTimer - dt);
@@ -180,16 +203,60 @@ export function stepPlayer3D(
   if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
   if (p.dodgeCounterTimer > 0) p.dodgeCounterTimer = Math.max(0, p.dodgeCounterTimer - dt);
 
-  // --- Space Key: Real-Time 2-Character Swap (0 = CYAN BLADE <-> 1 = AMBER BREAKER) ---
+  // --- Space Key: Behind-the-Player Real-Time 2-Character Swap (0 = BLUE <-> 1 = PURPLE) ---
   if (input.swapPressed && p.swapCooldown <= 0) {
+    // Save outgoing character afterimage state
+    p.swapGhostChar = p.activeChar;
+    p.swapGhostX = p.x;
+    p.swapGhostY = p.y;
+    p.swapGhostZ = p.z;
+    p.swapGhostYaw = p.yaw;
+    p.swapGhostTimer = SWAP_GHOST_DURATION;
+
+    // Determine forward direction toward nearby target or current facing
+    let fwdX = Math.sin(p.yaw);
+    let fwdZ = Math.cos(p.yaw);
+    if (target && target.active) {
+      const tdx = target.x - p.x;
+      const tdz = target.z - p.z;
+      const tDist = Math.hypot(tdx, tdz);
+      if (tDist > 1e-4 && tDist <= 14.0) {
+        fwdX = tdx / tDist;
+        fwdZ = tdz / tDist;
+      }
+    }
+
+    // Save & flip character state
     p.charEnergies[p.activeChar] = p.energy;
     p.charSkillCooldowns[p.activeChar] = p.skillCooldown;
-
     p.activeChar = p.activeChar === 0 ? 1 : 0;
     p.energy = p.charEnergies[p.activeChar];
     p.skillCooldown = p.charSkillCooldowns[p.activeChar];
 
-    // Cleanly cancel active skill / attack / dash & reset combo
+    // Spawn incoming character ~2.8 units BEHIND outgoing position (safely clamped to walkable zones!)
+    const behindX = p.x - fwdX * SWAP_BEHIND_DIST;
+    const behindZ = p.z - fwdZ * SWAP_BEHIND_DIST;
+    resolveMapPosition(p.x, p.z, behindX, behindZ, p.cubeSize * 0.5, mapOut);
+    p.x = mapOut.x;
+    p.z = mapOut.z;
+    p.prevX = mapOut.x;
+    p.prevZ = mapOut.z;
+    p.groundY = mapOut.floorY;
+    p.y = mapOut.floorY;
+    p.prevY = mapOut.floorY;
+    p.vy = 0;
+    p.zoneGroupId = mapOut.groupId;
+
+    const entryYaw = Math.atan2(fwdX, fwdZ);
+    p.yaw = entryYaw;
+    p.prevYaw = entryYaw;
+    p.swapEntryTimer = SWAP_ENTRY_DURATION;
+    p.swapEntryDirX = fwdX;
+    p.swapEntryDirZ = fwdZ;
+    p.vx = fwdX * SWAP_ENTRY_SPEED;
+    p.vz = fwdZ * SWAP_ENTRY_SPEED;
+
+    // Cleanly reset active skill / attack / dash / combo
     p.skillPhase = 'none';
     p.skillType = 'none';
     p.skillHitKind = 'none';
@@ -203,33 +270,14 @@ export function stepPlayer3D(
     p.hasAttackTarget = false;
     p.dashTimer = 0;
     p.isSprinting = false;
-    if (p.y > p.groundY) {
-      p.vy = Math.min(p.vy, 0);
-    }
 
     p.swapCooldown = SWAP_COOLDOWN;
     p.swapFlashTimer = SWAP_FLASH_DURATION;
     p.swapSeq += 1;
     p.invulnTimer = Math.max(p.invulnTimer, 0.25);
-
-    // Crisp tag-in slide impulse toward target (or current facing direction)
-    if (target && target.active) {
-      const dx = target.x - p.x;
-      const dz = target.z - p.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > 1e-4) {
-        p.yaw = Math.atan2(dx, dz);
-        const tagSpeed = dist > 2.2 ? 12.5 : 4.5;
-        p.vx = (dx / dist) * tagSpeed;
-        p.vz = (dz / dist) * tagSpeed;
-      }
-    } else {
-      p.vx = Math.sin(p.yaw) * 10.5;
-      p.vz = Math.cos(p.yaw) * 10.5;
-    }
   }
 
-  // --- E-Key Skill Trigger (Basic / Enhanced Skill, locked during 0.11s dash startup; STRICTLY NO invincibility) ---
+  // --- E-Key Skill Trigger (Char 0 = Aerial Combo, Char 1 = Grounded Hammer Skills; STRICTLY NO invincibility) ---
   if (
     input.skillPressed &&
     p.skillPhase === 'none' &&
@@ -248,10 +296,8 @@ export function stepPlayer3D(
 
     if (triggeredType !== 'none') {
       p.dashTimer = 0;
+      p.swapEntryTimer = 0;
       p.skillType = triggeredType;
-      p.skillPhase = 'launch';
-      p.skillDuration = 0.2;
-      p.skillTimer = 0.2;
       p.comboStep = 0;
       p.comboResetTimer = 0;
       p.attackBufferTimer = 0;
@@ -269,8 +315,8 @@ export function stepPlayer3D(
           p.hasAttackTarget = true;
           p.attackTargetX = target.x;
           p.attackTargetZ = target.z;
-          if (dist > 1.55) {
-            const closingSpeed = Math.min(24, Math.max(10.0, (dist - 1.35) / 0.14));
+          if (dist > 1.65) {
+            const closingSpeed = Math.min(24, Math.max(10.0, (dist - 1.45) / 0.14));
             p.vx = (dx / dist) * closingSpeed;
             p.vz = (dz / dist) * closingSpeed;
           } else {
@@ -288,19 +334,48 @@ export function stepPlayer3D(
         p.vz = Math.cos(p.yaw) * 7.5;
       }
 
-      p.vy = 2.0;
-      p.skillHitSeq += 1;
-      p.skillHitKind = 'launch';
       p.slashYaw = p.yaw;
       p.slashOriginX = p.x;
       p.slashOriginZ = p.z;
-      p.attackDuration = 0.2;
-      p.attackTimer = 0.2;
-      p.attackCooldown = 0.2;
+      p.skillHitSeq += 1;
+
+      if (p.activeChar === 1) {
+        // PURPLE GREAT HAMMER: Grounded skills (NO player jump!)
+        p.vy = 0;
+        if (triggeredType === 'basic') {
+          // Basic E: launch uppercut (0.22s) -> grounded hammer_slam (0.28s)
+          p.skillPhase = 'launch';
+          p.skillDuration = 0.22;
+          p.skillTimer = 0.22;
+          p.skillHitKind = 'launch';
+          p.attackDuration = 0.22;
+          p.attackTimer = 0.22;
+          p.attackCooldown = 0.22;
+        } else {
+          // Enhanced E: upper1 (0.18s) -> upper2 (0.18s) -> upper3 (0.18s) -> hammer_send (0.28s)
+          p.skillPhase = 'upper1';
+          p.skillDuration = 0.18;
+          p.skillTimer = 0.18;
+          p.skillHitKind = 'upper1';
+          p.attackDuration = 0.18;
+          p.attackTimer = 0.18;
+          p.attackCooldown = 0.18;
+        }
+      } else {
+        // BLUE SWORD: Aerial Launch Skill
+        p.skillPhase = 'launch';
+        p.skillDuration = 0.2;
+        p.skillTimer = 0.2;
+        p.vy = 2.0;
+        p.skillHitKind = 'launch';
+        p.attackDuration = 0.2;
+        p.attackTimer = 0.2;
+        p.attackCooldown = 0.2;
+      }
     }
   }
 
-  // --- Active Skill State Machine (skips normal WASD / attack / dash while executing) ---
+  // --- Active Skill State Machine ---
   if (p.skillPhase !== 'none') {
     if (target && target.active) {
       p.attackTargetX = target.x;
@@ -311,7 +386,7 @@ export function stepPlayer3D(
       p.skillTimer = Math.max(0, p.skillTimer - dt);
       if (p.hasAttackTarget) {
         const dT = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
-        if (dT <= 1.45) {
+        if (dT <= 1.55) {
           p.vx *= 0.2;
           p.vz *= 0.2;
         }
@@ -321,36 +396,142 @@ export function stepPlayer3D(
         p.vz *= damp;
       }
 
-      p.y = Math.max(p.groundY, p.y + p.vy * dt);
-      p.vy = Math.max(0, p.vy - 10 * dt);
+      if (p.activeChar === 0) {
+        p.y = Math.max(p.groundY, p.y + p.vy * dt);
+        p.vy = Math.max(0, p.vy - 10 * dt);
+      } else {
+        // Purple Hammer stays firmly grounded!
+        p.y = p.groundY;
+        p.vy = 0;
+      }
 
       if (p.skillTimer <= 0) {
-        const isEnh = p.skillType === 'enhanced';
-        const jumpDur = isEnh ? 0.18 : 0.2;
-        p.skillPhase = 'jump';
-        p.skillDuration = jumpDur;
-        p.skillTimer = jumpDur;
-        p.vy = isEnh ? 16.5 : 14.5;
-
         if (target && target.active) {
           const dx = target.x - p.x;
           const dz = target.z - p.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > 1e-4) {
+          if (Math.hypot(dx, dz) > 1e-4) {
             p.yaw = Math.atan2(dx, dz);
           }
-          if (dist > 1.35 && dist <= 6.5) {
-            const closeV = Math.min(18, (dist - 1.25) / jumpDur);
-            p.vx = (dx / dist) * closeV;
-            p.vz = (dz / dist) * closeV;
-          } else {
-            p.vx *= 0.3;
-            p.vz *= 0.3;
-          }
-        } else {
-          p.vx = Math.sin(p.yaw) * 4.0;
-          p.vz = Math.cos(p.yaw) * 4.0;
         }
+
+        if (p.activeChar === 1) {
+          // Purple Hammer Basic E phase 2: Grounded overhead-to-forward vertical slam!
+          p.skillPhase = 'hammer_slam';
+          p.skillDuration = 0.28;
+          p.skillTimer = 0.28;
+          p.vy = 0;
+          p.vx = Math.sin(p.yaw) * 4.5;
+          p.vz = Math.cos(p.yaw) * 4.5;
+          p.skillHitSeq += 1;
+          p.skillHitKind = 'hammer_slam';
+          p.slashYaw = p.yaw;
+          p.slashOriginX = p.x;
+          p.slashOriginZ = p.z;
+          p.attackDuration = 0.28;
+          p.attackTimer = 0.28;
+        } else {
+          const isEnh = p.skillType === 'enhanced';
+          const jumpDur = isEnh ? 0.18 : 0.2;
+          p.skillPhase = 'jump';
+          p.skillDuration = jumpDur;
+          p.skillTimer = jumpDur;
+          p.vy = isEnh ? 16.5 : 14.5;
+
+          if (target && target.active) {
+            const dx = target.x - p.x;
+            const dz = target.z - p.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 1.35 && dist <= 6.5) {
+              const closeV = Math.min(18, (dist - 1.25) / jumpDur);
+              p.vx = (dx / dist) * closeV;
+              p.vz = (dz / dist) * closeV;
+            } else {
+              p.vx *= 0.3;
+              p.vz *= 0.3;
+            }
+          } else {
+            p.vx = Math.sin(p.yaw) * 4.0;
+            p.vz = Math.cos(p.yaw) * 4.0;
+          }
+        }
+      }
+    } else if (
+      p.skillPhase === 'upper1' ||
+      p.skillPhase === 'upper2' ||
+      p.skillPhase === 'upper3'
+    ) {
+      // Purple Hammer Enhanced E: 3 consecutive grounded upward uppercut swings!
+      p.skillTimer = Math.max(0, p.skillTimer - dt);
+      p.y = p.groundY;
+      p.vy = 0;
+      if (p.hasAttackTarget) {
+        const dT = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
+        if (dT <= 1.6) {
+          p.vx *= 0.2;
+          p.vz *= 0.2;
+        }
+      } else {
+        const damp = Math.max(0, 1 - 8 * dt);
+        p.vx *= damp;
+        p.vz *= damp;
+      }
+
+      if (p.skillTimer <= 0) {
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          if (Math.hypot(dx, dz) > 1e-4) {
+            p.yaw = Math.atan2(dx, dz);
+          }
+        }
+        p.slashYaw = p.yaw;
+        p.slashOriginX = p.x;
+        p.slashOriginZ = p.z;
+        p.skillHitSeq += 1;
+
+        if (p.skillPhase === 'upper1') {
+          p.skillPhase = 'upper2';
+          p.skillDuration = 0.18;
+          p.skillTimer = 0.18;
+          p.skillHitKind = 'upper2';
+          p.attackDuration = 0.18;
+          p.attackTimer = 0.18;
+          p.vx = Math.sin(p.yaw) * 3.5;
+          p.vz = Math.cos(p.yaw) * 3.5;
+        } else if (p.skillPhase === 'upper2') {
+          p.skillPhase = 'upper3';
+          p.skillDuration = 0.18;
+          p.skillTimer = 0.18;
+          p.skillHitKind = 'upper3';
+          p.attackDuration = 0.18;
+          p.attackTimer = 0.18;
+          p.vx = Math.sin(p.yaw) * 3.5;
+          p.vz = Math.cos(p.yaw) * 3.5;
+        } else {
+          // Final home-run forward smash!
+          p.skillPhase = 'hammer_send';
+          p.skillDuration = 0.28;
+          p.skillTimer = 0.28;
+          p.skillHitKind = 'hammer_send';
+          p.attackDuration = 0.28;
+          p.attackTimer = 0.28;
+          p.vx = Math.sin(p.yaw) * 7.5;
+          p.vz = Math.cos(p.yaw) * 7.5;
+        }
+      }
+    } else if (p.skillPhase === 'hammer_slam' || p.skillPhase === 'hammer_send') {
+      p.skillTimer = Math.max(0, p.skillTimer - dt);
+      p.y = p.groundY;
+      p.vy = 0;
+      const damp = Math.max(0, 1 - 10 * dt);
+      p.vx *= damp;
+      p.vz *= damp;
+
+      if (p.skillTimer <= 0) {
+        p.skillPhase = 'none';
+        p.skillType = 'none';
+        p.skillHitKind = 'none';
+        p.hasAttackTarget = false;
       }
     } else if (p.skillPhase === 'jump') {
       p.skillTimer = Math.max(0, p.skillTimer - dt);
@@ -377,30 +558,7 @@ export function stepPlayer3D(
         p.slashOriginX = p.x;
         p.slashOriginZ = p.z;
 
-        if (p.activeChar === 1) {
-          // AMBER BREAKER: Basic E leaps straight into heavy vertical plunge -> shockwave;
-          // Enhanced E performs heavy mid-air cleave (air_hit1) -> colossal plunge -> shockwave!
-          if (p.skillType === 'basic') {
-            p.skillPhase = 'plunge';
-            p.skillDuration = 0.45;
-            p.skillTimer = 0.45;
-            p.vx = 0;
-            p.vz = 0;
-            p.vy = -27.0;
-            p.skillHitKind = 'none';
-          } else {
-            p.skillPhase = 'air_hit1';
-            p.skillDuration = 0.2;
-            p.skillTimer = 0.2;
-            p.vx = 0;
-            p.vy = 0;
-            p.vz = 0;
-            p.skillHitSeq += 1;
-            p.skillHitKind = 'air_hit1';
-            p.attackDuration = 0.2;
-            p.attackTimer = 0.2;
-          }
-        } else if (p.skillType === 'basic') {
+        if (p.skillType === 'basic') {
           p.skillPhase = 'diag_send';
           p.skillDuration = 0.24;
           p.skillTimer = 0.24;
@@ -431,34 +589,23 @@ export function stepPlayer3D(
       p.vz = 0;
 
       if (p.skillTimer <= 0) {
-        if (p.activeChar === 1) {
-          // AMBER BREAKER Enhanced E: straight into colossal vertical plunge!
-          p.skillPhase = 'plunge';
-          p.skillDuration = 0.45;
-          p.skillTimer = 0.45;
-          p.vx = 0;
-          p.vz = 0;
-          p.vy = -30.0;
-          p.skillHitKind = 'none';
-        } else {
-          if (target && target.active) {
-            const dx = target.x - p.x;
-            const dz = target.z - p.z;
-            if (Math.hypot(dx, dz) > 1e-4) {
-              p.yaw = Math.atan2(dx, dz);
-            }
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          if (Math.hypot(dx, dz) > 1e-4) {
+            p.yaw = Math.atan2(dx, dz);
           }
-          p.skillPhase = 'air_hit2';
-          p.skillDuration = 0.16;
-          p.skillTimer = 0.16;
-          p.skillHitSeq += 1;
-          p.skillHitKind = 'air_hit2';
-          p.slashYaw = p.yaw;
-          p.slashOriginX = p.x;
-          p.slashOriginZ = p.z;
-          p.attackDuration = 0.16;
-          p.attackTimer = 0.16;
         }
+        p.skillPhase = 'air_hit2';
+        p.skillDuration = 0.16;
+        p.skillTimer = 0.16;
+        p.skillHitSeq += 1;
+        p.skillHitKind = 'air_hit2';
+        p.slashYaw = p.yaw;
+        p.slashOriginX = p.x;
+        p.slashOriginZ = p.z;
+        p.attackDuration = 0.16;
+        p.attackTimer = 0.16;
       }
     } else if (p.skillPhase === 'air_hit2') {
       p.skillTimer = Math.max(0, p.skillTimer - dt);
@@ -541,7 +688,7 @@ export function stepPlayer3D(
     return;
   }
 
-  // Attack input buffer for smooth 4-hit combo chaining
+  // Attack input buffer for smooth combo chaining
   if (input.attackPressed) {
     p.attackBufferTimer = ATTACK_BUFFER_TIME;
   } else if (p.attackBufferTimer > 0) {
@@ -579,7 +726,7 @@ export function stepPlayer3D(
     }
   }
 
-  // Trigger directional dash (Mouse Left Click / L) — STRICTLY resets combo chain
+  // Trigger directional dash (Mouse Right Click / L) — STRICTLY resets combo chain
   if (input.dashPressed && p.dashCooldown <= 0) {
     const dirX = hasMoveInput ? inX : Math.sin(p.yaw);
     const dirZ = hasMoveInput ? inZ : Math.cos(p.yaw);
@@ -588,6 +735,7 @@ export function stepPlayer3D(
     p.dashTimer = DASH_DURATION;
     p.dashCooldown = DASH_COOLDOWN;
     p.dashSeq += 1;
+    p.swapEntryTimer = 0;
     p.isSprinting = true;
     p.comboStep = 0;
     p.comboResetTimer = 0;
@@ -604,7 +752,7 @@ export function stepPlayer3D(
     p.comboResetTimer = 0;
   }
 
-  // Trigger 4-hit combo slash / magnetic dash-slash / Dodge Counter (blocked during first 0.11s of dash; buffer preserved!)
+  // Trigger Combo Attack (Char 0: 4-hit Sword / Char 1: 3-hit Hammer; blocked during first 0.11s of dash)
   if (
     p.attackBufferTimer > 0 &&
     p.attackCooldown <= 0 &&
@@ -612,31 +760,40 @@ export function stepPlayer3D(
   ) {
     p.attackBufferTimer = 0;
     p.isSprinting = false;
+    p.swapEntryTimer = 0;
 
+    const isPurple = p.activeChar === 1;
+    const maxCombo = isPurple ? 3 : 4;
     let lungeSpeed = ATTACK_LUNGE_SPEED;
-
-    const isAmber = p.activeChar === 1;
-    const heavyAdd = isAmber ? 0.04 : 0;
 
     if (p.dodgeCounterTimer > 0) {
       p.dodgeCounterTimer = 0;
       p.attackIsCounter = true;
       p.comboStep = 1;
-      p.attackDuration = ATTACK_DURATION + heavyAdd;
-      p.attackTimer = ATTACK_DURATION + heavyAdd;
-      p.attackCooldown = ATTACK_COOLDOWN + heavyAdd;
-      p.comboResetTimer = COMBO_RESET_WINDOWS[0];
-      lungeSpeed = isAmber ? 11.8 : 10.5;
+      p.attackDuration = isPurple ? 0.26 : ATTACK_DURATION;
+      p.attackTimer = p.attackDuration;
+      p.attackCooldown = isPurple ? 0.28 : ATTACK_COOLDOWN;
+      p.comboResetTimer = isPurple ? PURPLE_COMBO_RESET_WINDOWS[0] : BLUE_COMBO_RESET_WINDOWS[0];
+      lungeSpeed = isPurple ? 11.5 : 10.5;
     } else {
       p.attackIsCounter = false;
-      const nextStep = p.comboStep >= 4 || p.comboResetTimer <= 0 ? 1 : p.comboStep + 1;
+      const nextStep =
+        p.comboStep >= maxCombo || p.comboResetTimer <= 0 ? 1 : p.comboStep + 1;
       const idx = nextStep - 1;
       p.comboStep = nextStep;
-      p.attackDuration = COMBO_DURATIONS[idx] + heavyAdd;
-      p.attackTimer = COMBO_DURATIONS[idx] + heavyAdd;
-      p.attackCooldown = COMBO_COOLDOWNS[idx] + heavyAdd;
-      p.comboResetTimer = COMBO_RESET_WINDOWS[idx];
-      lungeSpeed = COMBO_LUNGE_SPEEDS[idx] * (isAmber ? 1.12 : 1.0);
+      if (isPurple) {
+        p.attackDuration = PURPLE_COMBO_DURATIONS[idx];
+        p.attackTimer = PURPLE_COMBO_DURATIONS[idx];
+        p.attackCooldown = PURPLE_COMBO_COOLDOWNS[idx];
+        p.comboResetTimer = PURPLE_COMBO_RESET_WINDOWS[idx];
+        lungeSpeed = PURPLE_COMBO_LUNGE_SPEEDS[idx];
+      } else {
+        p.attackDuration = BLUE_COMBO_DURATIONS[idx];
+        p.attackTimer = BLUE_COMBO_DURATIONS[idx];
+        p.attackCooldown = BLUE_COMBO_COOLDOWNS[idx];
+        p.comboResetTimer = BLUE_COMBO_RESET_WINDOWS[idx];
+        lungeSpeed = BLUE_COMBO_LUNGE_SPEEDS[idx];
+      }
     }
 
     p.attackSeq += 1;
@@ -651,12 +808,12 @@ export function stepPlayer3D(
         p.yaw = Math.atan2(dx, dz);
       }
 
-      const dashSlashRange = p.attackIsCounter ? 6.8 : p.comboStep === 4 ? 6.0 : 5.5;
+      const isFinisher = p.comboStep === maxCombo;
+      const dashSlashRange = p.attackIsCounter ? 6.8 : isFinisher ? 6.2 : 5.5;
       if (dist <= dashSlashRange) {
         p.hasAttackTarget = true;
         p.attackTargetX = target.x;
         p.attackTargetZ = target.z;
-        // Cleanly cancel tail of dash into magnetic dash-slash / dodge counter
         if (p.dashTimer > 0) {
           p.dashTimer = 0;
         }
@@ -667,7 +824,7 @@ export function stepPlayer3D(
         } else {
           const fx = Math.sin(p.yaw);
           const fz = Math.cos(p.yaw);
-          const closeStep = p.comboStep === 4 ? 4.2 : 3.0;
+          const closeStep = isFinisher ? 4.2 : 3.0;
           p.vx = fx * closeStep;
           p.vz = fz * closeStep;
         }
@@ -690,13 +847,22 @@ export function stepPlayer3D(
   }
 
   // Update horizontal velocity & facing yaw
-  if (p.dashTimer > 0) {
+  if (p.swapEntryTimer > 0) {
+    p.swapEntryTimer = Math.max(0, p.swapEntryTimer - dt);
+    const entryRatio = p.swapEntryTimer / SWAP_ENTRY_DURATION;
+    const speed = SWAP_ENTRY_SPEED * (0.35 + 0.65 * entryRatio);
+    p.vx = p.swapEntryDirX * speed;
+    p.vz = p.swapEntryDirZ * speed;
+    if (p.swapEntryTimer <= 0 && !hasMoveInput) {
+      p.vx *= 0.25;
+      p.vz *= 0.25;
+    }
+  } else if (p.dashTimer > 0) {
     p.dashTimer = Math.max(0, p.dashTimer - dt);
     p.vx = p.dashDirX * DASH_SPEED;
     p.vz = p.dashDirZ * DASH_SPEED;
     if (p.dashTimer <= 0) {
       if (hasMoveInput) {
-        // Carry seamlessly from dash into sprint speed
         p.vx = p.dashDirX * SPRINT_SPEED;
         p.vz = p.dashDirZ * SPRINT_SPEED;
       } else {
@@ -707,11 +873,10 @@ export function stepPlayer3D(
     }
   } else if (p.attackTimer > 0 && p.hasAttackTarget) {
     const distToTarget = Math.hypot(p.attackTargetX - p.x, p.attackTargetZ - p.z);
-    if (distToTarget <= 1.45) {
-      // Stop cleanly right in front of enemy without clipping through
+    if (distToTarget <= 1.5) {
       p.vx *= 0.2;
       p.vz *= 0.2;
-    } else if (p.attackTimer <= ATTACK_DURATION * 0.4) {
+    } else if (p.attackTimer <= p.attackDuration * 0.4) {
       const decelDelta = MOVE_DECEL * 0.7 * dt;
       const speed = Math.hypot(p.vx, p.vz);
       if (speed <= decelDelta) {
@@ -740,7 +905,6 @@ export function stepPlayer3D(
       p.vz += dvz * scale;
     }
 
-    // Smooth shortest-angle turn toward movement direction
     const targetYaw = Math.atan2(inX, inZ);
     const yawDiff = wrapAngle(targetYaw - p.yaw);
     const maxTurn = TURN_SPEED * dt;
@@ -750,10 +914,9 @@ export function stepPlayer3D(
       p.yaw = wrapAngle(p.yaw + Math.sign(yawDiff) * maxTurn);
     }
   } else {
-    // Releasing movement keys exits sprint state
     p.isSprinting = false;
     const speed = Math.hypot(p.vx, p.vz);
-    const decelRate = p.attackTimer > ATTACK_DURATION * 0.45 ? MOVE_DECEL * 0.6 : MOVE_DECEL;
+    const decelRate = p.attackTimer > p.attackDuration * 0.45 ? MOVE_DECEL * 0.6 : MOVE_DECEL;
     const decelDelta = decelRate * dt;
     if (speed <= decelDelta || speed < VELOCITY_SNAP_EPSILON) {
       p.vx = 0;
@@ -794,15 +957,19 @@ export function stepPlayer3D(
     }
   }
 
-  // Ensure crisp settle when idle
-  if (!hasMoveInput && p.dashTimer <= 0 && Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
+  if (
+    !hasMoveInput &&
+    p.dashTimer <= 0 &&
+    p.swapEntryTimer <= 0 &&
+    Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON
+  ) {
     p.vx = 0;
     p.vz = 0;
   }
 }
 
 /**
- * Returns true when player position, facing, dash, and attack timers are fully settled.
+ * Returns true when player position, facing, swap, dash, and attack timers are fully settled.
  */
 export function isPlayer3DSettled(p: Player3DState): boolean {
   return (
@@ -827,6 +994,8 @@ export function isPlayer3DSettled(p: Player3DState): boolean {
     p.charSkillCooldowns[1] <= 0 &&
     p.swapCooldown <= 0 &&
     p.swapFlashTimer <= 0 &&
+    p.swapGhostTimer <= 0 &&
+    p.swapEntryTimer <= 0 &&
     p.shockwaveTimer <= 0 &&
     p.invulnTimer <= 0 &&
     p.hitFlashTimer <= 0 &&
@@ -836,7 +1005,6 @@ export function isPlayer3DSettled(p: Player3DState): boolean {
 
 /**
  * Builds a tapered curved 3D crescent blade geometry in the XZ plane, centered around +Z forward.
- * Allocated ONCE during `createPlayerVisuals`.
  */
 function createCrescentArcGeometry(
   innerRadius: number,
@@ -849,14 +1017,12 @@ function createCrescentArcGeometry(
   const colors = new Float32Array(vertexCount * 3);
   const indices: number[] = [];
 
-  // Arc sweeps around local +Z (angle 0 -> (0, 0, +r))
   const startAngle = -arcAngle * 0.5;
 
   for (let i = 0; i <= segments; i++) {
-    const t = i / segments; // 0 = trailing tail, 1 = leading blade tip
+    const t = i / segments;
     const angle = startAngle + t * arcAngle;
 
-    // Taper thickness smoothly from razor tail to bold sweeping leading edge, pinching sharply at tip
     const widthProfile = Math.sin(Math.pow(t, 0.72) * Math.PI);
     const thickness = (outerRadius - innerRadius) * (0.08 + 0.92 * widthProfile);
     const rOut = outerRadius;
@@ -864,8 +1030,6 @@ function createCrescentArcGeometry(
 
     const sinA = Math.sin(angle);
     const cosA = Math.cos(angle);
-
-    // Slight stylish vertical ribbon curve
     const yLift = (t - 0.5) * 0.08;
 
     const vIn = i * 2;
@@ -879,7 +1043,6 @@ function createCrescentArcGeometry(
     positions[vOut * 3 + 1] = yLift;
     positions[vOut * 3 + 2] = cosA * rOut;
 
-    // Vertex color gradient: violet-magenta tail -> bright neon cyan mid -> hot white leading tip
     const tailFade = Math.pow(t, 0.65);
     const leadHot = Math.pow(t, 2.6);
 
@@ -913,7 +1076,7 @@ function createCrescentArcGeometry(
 }
 
 /**
- * Generates a one-time radial glow disc texture for the subtle under-cube floor reflection.
+ * Generates a white radial glow disc texture tinted cleanly per character.
  */
 function createCubeGlowDiscTexture(): THREE.CanvasTexture {
   const size = 128;
@@ -936,36 +1099,35 @@ function createCubeGlowDiscTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Creates all reusable 3D player visuals ONCE:
- * - Pure geometric eyeless 3D neon cyan cube (NO eyes, NO face, NO limbs!)
- * - Pre-allocated 3D forward neon crescent slash VFX
- * - Pre-allocated expanding dash pulse ring
+ * Creates all reusable lightweight 3D player visuals ONCE (MeshLambertMaterial / MeshBasicMaterial):
+ * - Eyeless 3D neon cube (Char 0 = Blue Sword, Char 1 = Purple Great Hammer)
+ * - Attached 3D Neon Sword (`swordGroup`) & 3D Neon Great Hammer (`hammerGroup`)
+ * - Translucent fading `swapGhostMesh` for behind-the-player character swap
+ * - Reusable crescent slash, dash/swap ring, & ground shockwave VFX
  */
 export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   const root = new THREE.Group();
   root.name = 'Player3DRoot';
 
-  // --- 1. Pure Geometric Eyeless 3D Neon Cube ---
+  const halfCube = cubeSize * 0.5;
+
+  // --- 1. Pure Geometric Eyeless 3D Neon Cube (Lightweight Lambert!) ---
   const cubeGeo = new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize);
-  const cubeMat = new THREE.MeshStandardMaterial({
+  const cubeMat = new THREE.MeshLambertMaterial({
     color: 0x0b253d,
     emissive: 0x063858,
-    emissiveIntensity: 0.85,
-    metalness: 0.65,
-    roughness: 0.2,
+    emissiveIntensity: 0.9,
   });
   const cubeMesh = new THREE.Mesh(cubeGeo, cubeMat);
-  cubeMesh.position.y = cubeSize * 0.5;
+  cubeMesh.position.y = halfCube;
   root.add(cubeMesh);
 
-  // Crisp luminous neon cyan wireframe edge trim (pure geometric cube outline)
   const edgesGeo = new THREE.EdgesGeometry(cubeGeo);
   const edgesMat = new THREE.LineBasicMaterial({ color: 0x4df9ff });
   const edgeLines = new THREE.LineSegments(edgesGeo, edgesMat);
-  edgeLines.scale.setScalar(1.005);
+  edgeLines.scale.setScalar(1.006);
   cubeMesh.add(edgeLines);
 
-  // Soft outer additive neon aura shell around the cube
   const auraGeo = new THREE.BoxGeometry(cubeSize * 1.08, cubeSize * 1.08, cubeSize * 1.08);
   const auraMat = new THREE.MeshBasicMaterial({
     color: 0x18e8ff,
@@ -977,7 +1139,107 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   const auraMesh = new THREE.Mesh(auraGeo, auraMat);
   cubeMesh.add(auraMesh);
 
-  // Subtle cyan floor contact glow beneath the cube
+  // --- 1b. Char 0 Weapon: Sleek 3D Neon Sword (attached to cubeMesh) ---
+  const swordGroup = new THREE.Group();
+  swordGroup.position.set(cubeSize * 0.72, 0.06, cubeSize * 0.12);
+  cubeMesh.add(swordGroup);
+
+  const weaponDarkMat = new THREE.MeshLambertMaterial({ color: 0x11182c });
+  const swordGuardMat = new THREE.MeshBasicMaterial({ color: 0x22f3ff });
+  const swordBladeMat = new THREE.MeshBasicMaterial({ color: 0x67f8ff });
+  const swordCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  const swordHiltGeo = new THREE.BoxGeometry(0.08, 0.3, 0.08);
+  const swordHilt = new THREE.Mesh(swordHiltGeo, weaponDarkMat);
+  swordHilt.position.y = -0.18;
+  swordGroup.add(swordHilt);
+
+  const swordGuardGeo = new THREE.BoxGeometry(0.32, 0.07, 0.12);
+  const swordGuard = new THREE.Mesh(swordGuardGeo, swordGuardMat);
+  swordGuard.position.y = 0.0;
+  swordGroup.add(swordGuard);
+
+  const swordBladeGeo = new THREE.BoxGeometry(0.07, 1.32, 0.16);
+  const swordBlade = new THREE.Mesh(swordBladeGeo, swordBladeMat);
+  swordBlade.position.y = 0.68;
+  swordGroup.add(swordBlade);
+
+  const swordTipGeo = new THREE.ConeGeometry(0.1, 0.32, 4);
+  const swordTip = new THREE.Mesh(swordTipGeo, swordCoreMat);
+  swordTip.rotation.y = Math.PI * 0.25;
+  swordTip.position.y = 1.48;
+  swordGroup.add(swordTip);
+
+  const swordEdgeGeo = new THREE.BoxGeometry(0.03, 1.3, 0.2);
+  const swordEdge = new THREE.Mesh(swordEdgeGeo, swordCoreMat);
+  swordEdge.position.y = 0.68;
+  swordGroup.add(swordEdge);
+
+  // --- 1c. Char 1 Weapon: Sleek 3D Neon Great Hammer (attached to cubeMesh) ---
+  const hammerGroup = new THREE.Group();
+  hammerGroup.position.set(cubeSize * 0.76, 0.08, cubeSize * 0.08);
+  hammerGroup.visible = false;
+  cubeMesh.add(hammerGroup);
+
+  const hammerHeadMat = new THREE.MeshLambertMaterial({
+    color: 0x240b3f,
+    emissive: 0x7e22ce,
+    emissiveIntensity: 0.95,
+  });
+  const hammerNeonMat = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
+  const hammerFaceMat = new THREE.MeshBasicMaterial({ color: 0xf5d0fe });
+
+  const hammerShaftGeo = new THREE.BoxGeometry(0.1, 1.62, 0.1);
+  const hammerShaft = new THREE.Mesh(hammerShaftGeo, weaponDarkMat);
+  hammerShaft.position.y = 0.56;
+  hammerGroup.add(hammerShaft);
+
+  const hammerPommelGeo = new THREE.BoxGeometry(0.16, 0.14, 0.16);
+  const hammerPommel = new THREE.Mesh(hammerPommelGeo, hammerNeonMat);
+  hammerPommel.position.y = -0.26;
+  hammerGroup.add(hammerPommel);
+
+  const hammerHeadGeo = new THREE.BoxGeometry(0.54, 0.5, 0.92);
+  const hammerHead = new THREE.Mesh(hammerHeadGeo, hammerHeadMat);
+  hammerHead.position.y = 1.42;
+  hammerGroup.add(hammerHead);
+
+  const hammerBandGeo = new THREE.BoxGeometry(0.58, 0.1, 0.96);
+  const hammerBand = new THREE.Mesh(hammerBandGeo, hammerNeonMat);
+  hammerBand.position.y = 1.42;
+  hammerGroup.add(hammerBand);
+
+  const hammerFaceGeo = new THREE.BoxGeometry(0.42, 0.38, 0.06);
+  const hammerFaceFront = new THREE.Mesh(hammerFaceGeo, hammerFaceMat);
+  hammerFaceFront.position.set(0, 1.42, 0.47);
+  hammerGroup.add(hammerFaceFront);
+
+  const hammerFaceBack = new THREE.Mesh(hammerFaceGeo, hammerFaceMat);
+  hammerFaceBack.position.set(0, 1.42, -0.47);
+  hammerGroup.add(hammerFaceBack);
+
+  // --- 1d. Pre-allocated Swap Ghost Mesh (fading outgoing character afterimage!) ---
+  const swapGhostMat = new THREE.MeshBasicMaterial({
+    color: 0x22f3ff,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const swapGhostMesh = new THREE.Mesh(cubeGeo, swapGhostMat);
+  swapGhostMesh.visible = false;
+  root.add(swapGhostMesh);
+
+  const swapGhostEdgeMat = new THREE.LineBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0,
+  });
+  const swapGhostEdges = new THREE.LineSegments(edgesGeo, swapGhostEdgeMat);
+  swapGhostEdges.scale.setScalar(1.01);
+  swapGhostMesh.add(swapGhostEdges);
+
+  // --- 1e. Floor Contact Glow Disc ---
   const glowDiscTex = createCubeGlowDiscTexture();
   const glowDiscGeo = new THREE.PlaneGeometry(cubeSize * 2.5, cubeSize * 2.5);
   const glowDiscMat = new THREE.MeshBasicMaterial({
@@ -989,10 +1251,10 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   });
   const glowDisc = new THREE.Mesh(glowDiscGeo, glowDiscMat);
   glowDisc.rotation.x = -Math.PI * 0.5;
-  glowDisc.position.y = 0.018;
+  glowDisc.position.y = 0.02;
   root.add(glowDisc);
 
-  // --- 2. Pre-allocated 3D Neon Forward Crescent Slash VFX ---
+  // --- 2. Pre-allocated 3D Neon Crescent Slash VFX ---
   const slashGroup = new THREE.Group();
   slashGroup.visible = false;
   root.add(slashGroup);
@@ -1001,7 +1263,7 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     cubeSize * 0.85,
     cubeSize * 1.98,
     Math.PI * 0.82,
-    28,
+    24,
   );
   const mainArcMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
@@ -1014,12 +1276,11 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   const mainArcMesh = new THREE.Mesh(mainArcGeo, mainArcMat);
   slashGroup.add(mainArcMesh);
 
-  // Bright hot cyan-white razor leading edge
   const coreArcGeo = createCrescentArcGeometry(
     cubeSize * 1.72,
     cubeSize * 2.02,
     Math.PI * 0.72,
-    24,
+    20,
   );
   const coreArcMat = new THREE.MeshBasicMaterial({
     color: 0xeaffff,
@@ -1033,12 +1294,11 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   coreArcMesh.position.y = 0.015;
   slashGroup.add(coreArcMesh);
 
-  // Outer magenta-violet energy halo behind the main arc
   const haloArcGeo = createCrescentArcGeometry(
     cubeSize * 0.7,
     cubeSize * 2.18,
     Math.PI * 0.88,
-    24,
+    20,
   );
   const haloArcMat = new THREE.MeshBasicMaterial({
     color: 0xd946ef,
@@ -1052,8 +1312,8 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   haloArcMesh.position.y = -0.015;
   slashGroup.add(haloArcMesh);
 
-  // --- 3. Pre-allocated Expanding Dash Pulse Ring ---
-  const dashRingGeo = new THREE.RingGeometry(cubeSize * 0.42, cubeSize * 0.62, 32);
+  // --- 3. Pre-allocated Expanding Dash / Swap Pulse Ring ---
+  const dashRingGeo = new THREE.RingGeometry(cubeSize * 0.42, cubeSize * 0.62, 28);
   const dashRingMat = new THREE.MeshBasicMaterial({
     color: 0x38f8ff,
     transparent: true,
@@ -1068,12 +1328,12 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   dashRing.visible = false;
   root.add(dashRing);
 
-  // --- 4. Pre-allocated 3D Neon Ground Shockwave VFX (Enhanced Skill floor slam) ---
+  // --- 4. Pre-allocated 3D Neon Ground Shockwave VFX ---
   const shockwaveGroup = new THREE.Group();
   shockwaveGroup.visible = false;
   root.add(shockwaveGroup);
 
-  const swOuterRingGeo = new THREE.RingGeometry(0.64, 1.0, 48);
+  const swOuterRingGeo = new THREE.RingGeometry(0.64, 1.0, 40);
   const swOuterRingMat = new THREE.MeshBasicMaterial({
     color: 0x22f3ff,
     transparent: true,
@@ -1087,7 +1347,7 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   swOuterRing.position.y = 0.05;
   shockwaveGroup.add(swOuterRing);
 
-  const swMidRingGeo = new THREE.RingGeometry(0.76, 0.96, 48);
+  const swMidRingGeo = new THREE.RingGeometry(0.76, 0.96, 40);
   const swMidRingMat = new THREE.MeshBasicMaterial({
     color: 0xf43fff,
     transparent: true,
@@ -1101,7 +1361,7 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   swMidRing.position.y = 0.065;
   shockwaveGroup.add(swMidRing);
 
-  const swCoreDiscGeo = new THREE.RingGeometry(0.08, 0.92, 32);
+  const swCoreDiscGeo = new THREE.RingGeometry(0.08, 0.92, 28);
   const swCoreDiscMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
@@ -1115,7 +1375,7 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   swCoreDisc.position.y = 0.08;
   shockwaveGroup.add(swCoreDisc);
 
-  const swPillarGeo = new THREE.CylinderGeometry(0.45, 0.85, 5.4, 20, 1, true);
+  const swPillarGeo = new THREE.CylinderGeometry(0.45, 0.85, 5.4, 16, 1, true);
   const swPillarMat = new THREE.MeshBasicMaterial({
     color: 0x4df9ff,
     transparent: true,
@@ -1128,24 +1388,22 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   swPillar.position.y = 2.7;
   shockwaveGroup.add(swPillar);
 
-  const halfCube = cubeSize * 0.5;
+  // Pre-allocated colors (Char 0 = BLUE Sword, Char 1 = PURPLE Great Hammer — ZERO per-frame allocations!)
+  const blueBodyColor = new THREE.Color(0x0b253d);
+  const blueEmissiveColor = new THREE.Color(0x063858);
+  const blueEdgeColor = new THREE.Color(0x4df9ff);
+  const blueAuraColor = new THREE.Color(0x18e8ff);
+  const blueGlowColor = new THREE.Color(0x22f3ff);
 
-  // Pre-allocated colors for Char 0 (CYAN), Char 1 (AMBER BREAKER), hit-flash, & VFX (zero allocations)
-  const cyanBodyColor = new THREE.Color(0x0b253d);
-  const cyanEmissiveColor = new THREE.Color(0x063858);
-  const cyanEdgeColor = new THREE.Color(0x4df9ff);
-  const cyanAuraColor = new THREE.Color(0x18e8ff);
-  const cyanGlowColor = new THREE.Color(0x22f3ff);
-
-  const amberBodyColor = new THREE.Color(0x2d1406);
-  const amberEmissiveColor = new THREE.Color(0xff7a00);
-  const amberEdgeColor = new THREE.Color(0xffc43d);
-  const amberAuraColor = new THREE.Color(0xff5500);
-  const amberGlowColor = new THREE.Color(0xff8c1a);
+  const purpleBodyColor = new THREE.Color(0x1f0836);
+  const purpleEmissiveColor = new THREE.Color(0x7e22ce);
+  const purpleEdgeColor = new THREE.Color(0xd8b4fe);
+  const purpleAuraColor = new THREE.Color(0xa855f7);
+  const purpleGlowColor = new THREE.Color(0xa855f7);
 
   const hitEmissiveColor = new THREE.Color(0xff3d66);
   const hitEdgeColor = new THREE.Color(0xffd6df);
-  const swapFlashColor = new THREE.Color(0xffffff);
+  const whiteColor = new THREE.Color(0xffffff);
 
   const normalCoreArcColor = new THREE.Color(0xeaffff);
   const normalHaloArcColor = new THREE.Color(0xd946ef);
@@ -1155,20 +1413,44 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   const finisherHaloArcColor = new THREE.Color(0xf43fff);
   const counterCoreArcColor = new THREE.Color(0xfff5b8);
   const counterHaloArcColor = new THREE.Color(0xffc83d);
-  const amberCoreArcColor = new THREE.Color(0xffe082);
-  const amberHaloArcColor = new THREE.Color(0xff3d81);
-  const amberMainTint = new THREE.Color(0xff9e1b);
-  const whiteTint = new THREE.Color(0xffffff);
+  const purpleCoreArcColor = new THREE.Color(0xf3e8ff);
+  const purpleHaloArcColor = new THREE.Color(0xc026d3);
+  const purpleMainTint = new THREE.Color(0xc084fc);
 
   function updateVisuals(p: Player3DState, alpha: number): void {
     const ix = p.prevX + (p.x - p.prevX) * alpha;
     const iy = p.prevY + (p.y - p.prevY) * alpha;
     const iz = p.prevZ + (p.z - p.prevZ) * alpha;
     const iYaw = p.prevYaw + wrapAngle(p.yaw - p.prevYaw) * alpha;
-    const isAmber = p.activeChar === 1;
-    const charScale = isAmber ? 1.12 : 1.0;
+    const isPurple = p.activeChar === 1;
+    const charScale = isPurple ? 1.1 : 1.0;
 
-    // Position cube at 3D height (iy + halfCube * charScale) & keep ground glow disc flush on floor/ramp
+    // Show attached 3D weapon matching active character
+    swordGroup.visible = !isPurple;
+    hammerGroup.visible = isPurple;
+
+    // Update outgoing swap ghost afterimage
+    if (p.swapGhostTimer > 0) {
+      const gt = 1 - p.swapGhostTimer / SWAP_GHOST_DURATION;
+      const ghostIsPurple = p.swapGhostChar === 1;
+      const ghostScale = (ghostIsPurple ? 1.1 : 1.0) * (1 - gt * 0.14);
+      swapGhostMesh.visible = true;
+      swapGhostMesh.position.set(
+        p.swapGhostX,
+        p.swapGhostY + halfCube * ghostScale,
+        p.swapGhostZ,
+      );
+      swapGhostMesh.rotation.set(0, p.swapGhostYaw, 0);
+      swapGhostMesh.scale.setScalar(ghostScale);
+      swapGhostMat.color.copy(ghostIsPurple ? purpleAuraColor : blueGlowColor);
+      swapGhostMat.opacity = (1 - gt) * 0.45;
+      swapGhostEdgeMat.color.copy(ghostIsPurple ? purpleEdgeColor : blueEdgeColor);
+      swapGhostEdgeMat.opacity = (1 - gt) * 0.72;
+    } else {
+      swapGhostMesh.visible = false;
+    }
+
+    // Position cube at 3D height & keep ground glow disc flush on floor/ramp
     cubeMesh.position.set(ix, iy + halfCube * charScale, iz);
     cubeMesh.rotation.set(0, iYaw, 0);
     const heightAboveFloor = Math.max(0, iy - p.groundY);
@@ -1176,11 +1458,11 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     const heightScale = Math.max(0.45, 1 - heightAboveFloor * 0.14) * charScale;
     glowDisc.scale.setScalar(heightScale);
     glowDiscMat.opacity = Math.max(0.2, 0.82 - heightAboveFloor * 0.18);
-    glowDiscMat.color.copy(isAmber ? amberGlowColor : cyanGlowColor);
-    auraMat.color.copy(isAmber ? amberAuraColor : cyanAuraColor);
+    glowDiscMat.color.copy(isPurple ? purpleGlowColor : blueGlowColor);
+    auraMat.color.copy(isPurple ? purpleAuraColor : blueAuraColor);
 
     // Character theme colors + hit flash / tag-in swap flash
-    cubeMat.color.copy(isAmber ? amberBodyColor : cyanBodyColor);
+    cubeMat.color.copy(isPurple ? purpleBodyColor : blueBodyColor);
     if (p.hitFlashTimer > 0) {
       const flashT = Math.min(1, p.hitFlashTimer / 0.2);
       cubeMat.emissive.copy(hitEmissiveColor);
@@ -1188,16 +1470,16 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       edgesMat.color.copy(hitEdgeColor);
     } else if (p.swapFlashTimer > 0) {
       const swT = Math.min(1, p.swapFlashTimer / SWAP_FLASH_DURATION);
-      cubeMat.emissive.copy(isAmber ? amberEdgeColor : cyanEdgeColor);
-      cubeMat.emissiveIntensity = 1.1 + 1.6 * swT;
-      edgesMat.color.copy(swapFlashColor);
+      cubeMat.emissive.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
+      cubeMat.emissiveIntensity = 1.1 + 1.5 * swT;
+      edgesMat.color.copy(whiteColor);
     } else {
-      cubeMat.emissive.copy(isAmber ? amberEmissiveColor : cyanEmissiveColor);
-      cubeMat.emissiveIntensity = p.skillPhase !== 'none' ? 1.35 : isAmber ? 0.95 : 0.85;
-      edgesMat.color.copy(isAmber ? amberEdgeColor : cyanEdgeColor);
+      cubeMat.emissive.copy(isPurple ? purpleEmissiveColor : blueEmissiveColor);
+      cubeMat.emissiveIntensity = p.skillPhase !== 'none' ? 1.35 : isPurple ? 0.95 : 0.9;
+      edgesMat.color.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
     }
 
-    // Kinetic dash / plunge / sprint stretch & tag-in swap ring pulse (zero allocations)
+    // Kinetic stretch & ring pulse
     if (p.skillPhase === 'plunge') {
       cubeMesh.scale.set(0.76 * charScale, 1.42 * charScale, 0.76 * charScale);
       auraMat.opacity = 0.44;
@@ -1217,7 +1499,7 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       auraMat.opacity = 0.14 + 0.24 * stretch;
 
       dashRing.visible = true;
-      dashRingMat.color.copy(isAmber ? amberEdgeColor : cyanGlowColor);
+      dashRingMat.color.copy(isPurple ? purpleEdgeColor : blueGlowColor);
       const ringScale = 0.85 + dashProgress * 1.65;
       dashRing.scale.set(ringScale, ringScale, 1);
       dashRing.position.set(
@@ -1228,27 +1510,31 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       dashRingMat.opacity = (1 - dashProgress) * 0.82;
     } else if (p.swapFlashTimer > 0) {
       const swProg = 1 - p.swapFlashTimer / SWAP_FLASH_DURATION;
-      const pop = 1 + Math.sin(swProg * Math.PI) * 0.14;
-      cubeMesh.scale.set(charScale * pop, charScale * pop, charScale * pop);
-      auraMat.opacity = 0.18 + (1 - swProg) * 0.38;
+      const stretch = p.swapEntryTimer > 0 ? 0.24 : 0;
+      cubeMesh.scale.set(
+        (1 - 0.12 * stretch) * charScale,
+        charScale,
+        (1 + stretch) * charScale,
+      );
+      auraMat.opacity = 0.18 + (1 - swProg) * 0.36;
 
       dashRing.visible = true;
-      dashRingMat.color.copy(isAmber ? amberEdgeColor : cyanEdgeColor);
-      const ringScale = 0.9 + swProg * 2.8;
+      dashRingMat.color.copy(isPurple ? purpleEdgeColor : blueEdgeColor);
+      const ringScale = 0.9 + swProg * 2.6;
       dashRing.scale.set(ringScale, ringScale, 1);
       dashRing.position.set(ix, p.groundY + 0.035, iz);
-      dashRingMat.opacity = (1 - swProg) * 0.92;
+      dashRingMat.opacity = (1 - swProg) * 0.9;
     } else if (p.isSprinting) {
       cubeMesh.scale.set(0.95 * charScale, 0.96 * charScale, 1.09 * charScale);
       auraMat.opacity = 0.22;
       dashRing.visible = false;
     } else {
       cubeMesh.scale.set(charScale, charScale, charScale);
-      auraMat.opacity = isAmber ? 0.18 : 0.14;
+      auraMat.opacity = isPurple ? 0.18 : 0.14;
       dashRing.visible = false;
     }
 
-    // 3D Neon Ground Shockwave VFX (color-matched to Cyan or Amber Breaker!)
+    // 3D Neon Ground Shockwave VFX (Blue Enhanced Plunge)
     if (p.shockwaveTimer > 0) {
       const swNorm = Math.min(
         1,
@@ -1256,11 +1542,6 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       );
       const easeOut = 1 - Math.pow(1 - swNorm, 3);
       const fade = Math.pow(Math.max(0, 1 - swNorm), 1.4);
-      const breakerScale = isAmber ? 1.22 : 1.0;
-
-      swOuterRingMat.color.copy(isAmber ? amberMainTint : cyanGlowColor);
-      swMidRingMat.color.copy(isAmber ? amberHaloArcColor : finisherHaloArcColor);
-      swPillarMat.color.copy(isAmber ? amberEdgeColor : cyanEdgeColor);
 
       shockwaveGroup.visible = true;
       const swFloorY = sampleFloorY(p.shockwaveX, p.shockwaveZ);
@@ -1270,31 +1551,37 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
         p.shockwaveZ,
       );
 
-      const outerScale = (0.65 + easeOut * 5.6) * breakerScale;
+      const outerScale = 0.65 + easeOut * 5.6;
       swOuterRing.scale.set(outerScale, outerScale, 1);
       swOuterRingMat.opacity = 0.94 * fade;
 
-      const midScale = (0.45 + easeOut * 4.7) * breakerScale;
+      const midScale = 0.45 + easeOut * 4.7;
       swMidRing.scale.set(midScale, midScale, 1);
       swMidRingMat.opacity = 0.86 * fade;
 
-      const coreScale = (0.4 + easeOut * 2.5) * breakerScale;
+      const coreScale = 0.4 + easeOut * 2.5;
       swCoreDisc.scale.set(coreScale, coreScale, 1);
       swCoreDiscMat.opacity = Math.pow(Math.max(0, 1 - swNorm * 1.8), 1.6) * 0.9;
 
-      const pillarWidth = Math.max(0.05, (1.15 - easeOut * 0.95) * breakerScale);
+      const pillarWidth = Math.max(0.05, 1.15 - easeOut * 0.95);
       swPillar.scale.set(pillarWidth, 0.8 + easeOut * 0.55, pillarWidth);
       swPillarMat.opacity = Math.pow(Math.max(0, 1 - swNorm * 1.45), 1.5) * 0.62;
     } else {
       shockwaveGroup.visible = false;
     }
 
-    // Reusable 3D neon 4-hit combo & E-Skill aerial crescent slash animation
+    // Default idle weapon poses (animated cleanly below during attacks/skills)
+    swordGroup.position.set(cubeSize * 0.72, 0.06, cubeSize * 0.12);
+    swordGroup.rotation.set(0.32, 0.12, -0.22);
+    hammerGroup.position.set(cubeSize * 0.76, 0.08, cubeSize * 0.06);
+    hammerGroup.rotation.set(-0.35, -0.1, -0.26);
+
+    // Reusable 3D neon crescent slash & attached 3D Sword / Great Hammer swing animations
     if (p.attackTimer > 0 && p.attackDuration > 0) {
       const t = Math.min(1, Math.max(0, 1 - p.attackTimer / p.attackDuration));
       const inv = 1 - t;
       const easeOut = 1 - inv * inv * inv;
-      const step = p.comboStep >= 1 && p.comboStep <= 4 ? p.comboStep : 1;
+      const step = p.comboStep >= 1 ? p.comboStep : 1;
       const isSkillSlash = p.skillPhase !== 'none';
       const isEnhancedSkill = p.skillType === 'enhanced';
 
@@ -1305,136 +1592,235 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       let tiltZ = 0.08;
       let stepScale = 1.0;
       let twistAmp = 0.26;
+      let isOverheadSlam = false;
+      let isUppercut = false;
 
-      if (isSkillSlash && p.skillPhase === 'launch') {
-        // Steep dramatic upward vertical rising slash!
-        swingSign = 1;
-        sweepStart = -0.95;
-        sweepSpan = 1.95;
-        tiltX = -1.05;
-        tiltZ = 1.28;
-        stepScale = isEnhancedSkill ? 1.42 : 1.24;
-        twistAmp = 0.36;
-      } else if (isSkillSlash && p.skillPhase === 'diag_send') {
-        // Bold downward diagonal mid-air smash!
-        swingSign = -1;
-        sweepStart = -1.08;
-        sweepSpan = 2.12;
-        tiltX = 0.64;
-        tiltZ = 0.78;
-        stepScale = 1.4;
-        twistAmp = 0.4;
-      } else if (isSkillSlash && p.skillPhase === 'air_hit1') {
-        // Aerial X-cross Slash 1
-        swingSign = 1;
-        sweepStart = -0.96;
-        sweepSpan = 1.92;
-        tiltX = 0.36;
-        tiltZ = 0.68;
-        stepScale = 1.3;
-        twistAmp = 0.34;
-      } else if (isSkillSlash && p.skillPhase === 'air_hit2') {
-        // Aerial reverse X-cross Slash 2
-        swingSign = -1;
-        sweepStart = -1.02;
-        sweepSpan = 2.04;
-        tiltX = -0.36;
-        tiltZ = 0.68;
-        stepScale = 1.38;
-        twistAmp = 0.38;
-      } else if (p.attackIsCounter) {
-        swingSign = (p.attackSeq & 1) === 1 ? 1 : -1;
-        sweepStart = -0.94;
-        sweepSpan = 1.84;
-        tiltX = 0.08;
-        tiltZ = 0.16;
-        stepScale = 1.22;
-        twistAmp = 0.32;
-      } else if (step === 1) {
-        // Hit 1: Fast horizontal cyan slash L -> R
-        swingSign = 1;
-        sweepStart = -0.82;
-        sweepSpan = 1.54;
-        tiltX = 0;
-        tiltZ = 0.08;
-        stepScale = 1.0;
-        twistAmp = 0.24;
-      } else if (step === 2) {
-        // Hit 2: Snappy reverse diagonal slash R -> L
-        swingSign = -1;
-        sweepStart = -0.86;
-        sweepSpan = 1.64;
-        tiltX = 0.16;
-        tiltZ = 0.34;
-        stepScale = 1.06;
-        twistAmp = 0.28;
-      } else if (step === 3) {
-        // Hit 3: Wide high-energy cross slash
-        swingSign = 1;
-        sweepStart = -1.0;
-        sweepSpan = 1.94;
-        tiltX = -0.16;
-        tiltZ = 0.28;
-        stepScale = 1.24;
-        twistAmp = 0.34;
+      if (isPurple) {
+        if (isSkillSlash && (p.skillPhase === 'launch' || p.skillPhase === 'upper1' || p.skillPhase === 'upper2' || p.skillPhase === 'upper3')) {
+          // Grounded upward uppercut hammer swing!
+          isUppercut = true;
+          swingSign = p.skillPhase === 'upper2' ? -1 : 1;
+          sweepStart = -0.92;
+          sweepSpan = 1.88;
+          tiltX = -1.12;
+          tiltZ = 1.32;
+          stepScale = p.skillPhase === 'upper3' ? 1.48 : 1.28;
+          twistAmp = 0.34;
+          // Hammer sweeps bottom -> high overhead!
+          hammerGroup.position.set(cubeSize * 0.32, -0.15 + easeOut * 0.5, cubeSize * 0.65);
+          hammerGroup.rotation.set(1.45 - easeOut * 2.85, 0, swingSign * 0.18);
+        } else if (isSkillSlash && p.skillPhase === 'hammer_slam') {
+          // Grounded overhead-to-forward vertical smash!
+          isOverheadSlam = true;
+          swingSign = 1;
+          sweepStart = -1.05;
+          sweepSpan = 2.15;
+          tiltX = 0.15;
+          tiltZ = 1.48;
+          stepScale = 1.55;
+          twistAmp = 0.22;
+          hammerGroup.position.set(0, 0.55 - easeOut * 0.5, cubeSize * (0.25 + easeOut * 0.72));
+          hammerGroup.rotation.set(-1.95 + easeOut * 3.55, 0, 0);
+        } else if (isSkillSlash && p.skillPhase === 'hammer_send') {
+          // Massive forward home-run horizontal smash!
+          swingSign = -1;
+          sweepStart = -1.24;
+          sweepSpan = 2.55;
+          tiltX = 0.08;
+          tiltZ = 0.12;
+          stepScale = 1.72;
+          twistAmp = 0.52;
+          hammerGroup.position.set(
+            cubeSize * (0.65 - easeOut * 1.25),
+            0.22,
+            cubeSize * (0.35 + Math.sin(t * Math.PI) * 0.55),
+          );
+          hammerGroup.rotation.set(1.38, -1.3 + easeOut * 2.6, 0.25);
+        } else if (p.attackIsCounter) {
+          swingSign = 1;
+          sweepStart = -1.02;
+          sweepSpan = 2.04;
+          tiltX = 0.12;
+          tiltZ = 0.22;
+          stepScale = 1.38;
+          twistAmp = 0.38;
+          hammerGroup.position.set(cubeSize * (0.6 - easeOut * 1.1), 0.18, cubeSize * 0.65);
+          hammerGroup.rotation.set(1.35, -1.1 + easeOut * 2.2, 0.2);
+        } else if (step === 1) {
+          // Hammer Hit 1: Horizontal swing L -> R
+          swingSign = 1;
+          sweepStart = -0.98;
+          sweepSpan = 1.94;
+          tiltX = 0.04;
+          tiltZ = 0.1;
+          stepScale = 1.2;
+          twistAmp = 0.34;
+          hammerGroup.position.set(cubeSize * (-0.55 + easeOut * 1.2), 0.18, cubeSize * 0.62);
+          hammerGroup.rotation.set(1.42, 1.15 - easeOut * 2.3, -0.15);
+        } else if (step === 2) {
+          // Hammer Hit 2: Reverse horizontal swing R -> L
+          swingSign = -1;
+          sweepStart = -0.98;
+          sweepSpan = 1.96;
+          tiltX = 0.06;
+          tiltZ = 0.16;
+          stepScale = 1.25;
+          twistAmp = 0.36;
+          hammerGroup.position.set(cubeSize * (0.65 - easeOut * 1.2), 0.2, cubeSize * 0.64);
+          hammerGroup.rotation.set(1.42, -1.15 + easeOut * 2.3, 0.18);
+        } else {
+          // Hammer Hit 3: Overhead vertical Forward Front-Slam!
+          isOverheadSlam = true;
+          swingSign = 1;
+          sweepStart = -1.08;
+          sweepSpan = 2.22;
+          tiltX = 0.12;
+          tiltZ = 1.48;
+          stepScale = 1.56;
+          twistAmp = 0.2;
+          hammerGroup.position.set(0, 0.58 - easeOut * 0.52, cubeSize * (0.2 + easeOut * 0.78));
+          hammerGroup.rotation.set(-2.1 + easeOut * 3.68, 0, 0);
+        }
       } else {
-        // Hit 4 (Finisher!): Massive wide overdrive cleave
-        swingSign = -1;
-        sweepStart = -1.16;
-        sweepSpan = 2.38;
-        tiltX = 0.06;
-        tiltZ = 0.06;
-        stepScale = 1.5;
-        twistAmp = 0.44;
+        // BLUE SWORD animations & slash profiles
+        if (isSkillSlash && p.skillPhase === 'launch') {
+          isUppercut = true;
+          swingSign = 1;
+          sweepStart = -0.95;
+          sweepSpan = 1.95;
+          tiltX = -1.05;
+          tiltZ = 1.28;
+          stepScale = isEnhancedSkill ? 1.42 : 1.24;
+          twistAmp = 0.36;
+          swordGroup.position.set(cubeSize * 0.45, -0.1 + easeOut * 0.55, cubeSize * 0.65);
+          swordGroup.rotation.set(1.5 - easeOut * 2.9, 0, -0.2);
+        } else if (isSkillSlash && p.skillPhase === 'diag_send') {
+          swingSign = -1;
+          sweepStart = -1.08;
+          sweepSpan = 2.12;
+          tiltX = 0.64;
+          tiltZ = 0.78;
+          stepScale = 1.4;
+          twistAmp = 0.4;
+          swordGroup.position.set(cubeSize * (0.5 - easeOut * 0.9), 0.35 - easeOut * 0.5, cubeSize * 0.7);
+          swordGroup.rotation.set(-0.9 + easeOut * 2.4, -0.6 + easeOut * 1.2, 0.5);
+        } else if (isSkillSlash && p.skillPhase === 'air_hit1') {
+          swingSign = 1;
+          sweepStart = -0.96;
+          sweepSpan = 1.92;
+          tiltX = 0.36;
+          tiltZ = 0.68;
+          stepScale = 1.3;
+          twistAmp = 0.34;
+          swordGroup.position.set(cubeSize * (-0.4 + easeOut * 0.9), 0.15, cubeSize * 0.68);
+          swordGroup.rotation.set(1.3, 0.95 - easeOut * 1.9, -0.45);
+        } else if (isSkillSlash && p.skillPhase === 'air_hit2') {
+          swingSign = -1;
+          sweepStart = -1.02;
+          sweepSpan = 2.04;
+          tiltX = -0.36;
+          tiltZ = 0.68;
+          stepScale = 1.38;
+          twistAmp = 0.38;
+          swordGroup.position.set(cubeSize * (0.5 - easeOut * 0.9), 0.2, cubeSize * 0.68);
+          swordGroup.rotation.set(1.3, -0.95 + easeOut * 1.9, 0.45);
+        } else if (p.attackIsCounter) {
+          swingSign = (p.attackSeq & 1) === 1 ? 1 : -1;
+          sweepStart = -0.94;
+          sweepSpan = 1.84;
+          tiltX = 0.08;
+          tiltZ = 0.16;
+          stepScale = 1.22;
+          twistAmp = 0.32;
+          swordGroup.position.set(cubeSize * 0.5 * swingSign * (easeOut * 2 - 1), 0.12, cubeSize * 0.65);
+          swordGroup.rotation.set(1.35, -swingSign * (1.0 - easeOut * 2.0), 0.2);
+        } else if (step === 1) {
+          swingSign = 1;
+          sweepStart = -0.82;
+          sweepSpan = 1.54;
+          tiltX = 0;
+          tiltZ = 0.08;
+          stepScale = 1.0;
+          twistAmp = 0.24;
+          swordGroup.position.set(cubeSize * (-0.45 + easeOut * 1.0), 0.12, cubeSize * 0.62);
+          swordGroup.rotation.set(1.42, 1.0 - easeOut * 2.0, -0.1);
+        } else if (step === 2) {
+          swingSign = -1;
+          sweepStart = -0.86;
+          sweepSpan = 1.64;
+          tiltX = 0.16;
+          tiltZ = 0.34;
+          stepScale = 1.06;
+          twistAmp = 0.28;
+          swordGroup.position.set(cubeSize * (0.55 - easeOut * 1.0), 0.18, cubeSize * 0.64);
+          swordGroup.rotation.set(1.32, -1.0 + easeOut * 2.0, 0.32);
+        } else if (step === 3) {
+          swingSign = 1;
+          sweepStart = -1.0;
+          sweepSpan = 1.94;
+          tiltX = -0.16;
+          tiltZ = 0.28;
+          stepScale = 1.24;
+          twistAmp = 0.34;
+          swordGroup.position.set(cubeSize * (-0.5 + easeOut * 1.05), 0.2, cubeSize * 0.68);
+          swordGroup.rotation.set(1.35, 1.15 - easeOut * 2.3, -0.35);
+        } else {
+          swingSign = -1;
+          sweepStart = -1.16;
+          sweepSpan = 2.38;
+          tiltX = 0.06;
+          tiltZ = 0.06;
+          stepScale = 1.5;
+          twistAmp = 0.44;
+          swordGroup.position.set(cubeSize * (0.6 - easeOut * 1.2), 0.16, cubeSize * 0.72);
+          swordGroup.rotation.set(1.45, -1.35 + easeOut * 2.7, 0.12);
+        }
       }
 
       slashGroup.visible = true;
-      // Anchor slightly ahead of the cube at current 3D height iy
       const anchorX = p.slashOriginX * 0.25 + ix * 0.75;
       const anchorZ = p.slashOriginZ * 0.25 + iz * 0.75;
       slashGroup.position.set(
         anchorX,
-        iy + halfCube * (step === 4 || isSkillSlash ? 1.12 : 1.04),
+        iy + halfCube * (isOverheadSlam ? 1.3 : isUppercut ? 1.05 : 1.1),
         anchorZ,
       );
 
       const sweepOffset = swingSign * (sweepStart + easeOut * sweepSpan);
       slashGroup.rotation.set(tiltX, p.slashYaw + sweepOffset, swingSign * tiltZ);
 
-      const charArcMult = isAmber ? 1.22 : 1.0;
-      const scaleMag = (0.76 + easeOut * 0.36) * stepScale * charArcMult;
+      const scaleMag = (0.76 + easeOut * 0.36) * stepScale;
       slashGroup.scale.set(
         swingSign * scaleMag,
-        step === 4 || isSkillSlash || isAmber ? 1.28 : 1,
+        isOverheadSlam || isSkillSlash || step === 4 ? 1.28 : 1,
         scaleMag,
       );
 
-      // Sharp attack flash-in, clean fade-out
       const fade =
         t < 0.14 ? t / 0.14 : Math.pow(Math.max(0, 1 - (t - 0.14) / 0.86), 1.55);
-      mainArcMat.opacity = (step === 4 || isSkillSlash || isAmber ? 1.0 : 0.96) * fade;
+      mainArcMat.opacity = (isPurple || step === 4 || isSkillSlash ? 1.0 : 0.96) * fade;
       coreArcMat.opacity =
-        (p.attackIsCounter || step === 4 || isSkillSlash || isAmber ? 1.0 : 0.92) * fade;
+        (p.attackIsCounter || isPurple || step === 4 || isSkillSlash ? 1.0 : 0.92) * fade;
       haloArcMat.opacity =
         (p.attackIsCounter
-          ? 0.56
-          : isEnhancedSkill
+          ? 0.58
+          : isEnhancedSkill || isOverheadSlam
             ? 0.72
-            : step === 4 || isSkillSlash || isAmber
-              ? 0.64
+            : isPurple || step === 4 || isSkillSlash
+              ? 0.62
               : step === 3
                 ? 0.48
                 : 0.38) * fade;
 
-      mainArcMat.color.copy(isAmber ? amberMainTint : whiteTint);
+      mainArcMat.color.copy(isPurple ? purpleMainTint : whiteColor);
 
       if (p.attackIsCounter) {
         coreArcMat.color.copy(counterCoreArcColor);
         haloArcMat.color.copy(counterHaloArcColor);
-      } else if (isAmber) {
-        coreArcMat.color.copy(step === 4 ? finisherCoreArcColor : amberCoreArcColor);
-        haloArcMat.color.copy(amberHaloArcColor);
-        if (step === 4 || isSkillSlash) {
+      } else if (isPurple) {
+        coreArcMat.color.copy(isOverheadSlam || isSkillSlash ? finisherCoreArcColor : purpleCoreArcColor);
+        haloArcMat.color.copy(purpleHaloArcColor);
+        if (isOverheadSlam || isSkillSlash) {
           auraMat.opacity = 0.22 + 0.34 * Math.sin(t * Math.PI);
         }
       } else if (isSkillSlash && isEnhancedSkill) {
@@ -1456,9 +1842,11 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
         haloArcMat.color.copy(normalHaloArcColor);
       }
 
-      // Subtle kinetic cube follow-through during slash (smooth 0 -> peak -> 0 envelope)
       if (p.dashTimer <= 0) {
         cubeMesh.rotation.y = iYaw + swingSign * Math.sin(t * Math.PI) * twistAmp;
+        if (isOverheadSlam) {
+          cubeMesh.rotation.x = Math.sin(t * Math.PI) * 0.22;
+        }
       }
     } else {
       slashGroup.visible = false;
@@ -1472,6 +1860,25 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     edgesMat.dispose();
     auraGeo.dispose();
     auraMat.dispose();
+    weaponDarkMat.dispose();
+    swordGuardMat.dispose();
+    swordBladeMat.dispose();
+    swordCoreMat.dispose();
+    swordHiltGeo.dispose();
+    swordGuardGeo.dispose();
+    swordBladeGeo.dispose();
+    swordTipGeo.dispose();
+    swordEdgeGeo.dispose();
+    hammerHeadMat.dispose();
+    hammerNeonMat.dispose();
+    hammerFaceMat.dispose();
+    hammerShaftGeo.dispose();
+    hammerPommelGeo.dispose();
+    hammerHeadGeo.dispose();
+    hammerBandGeo.dispose();
+    hammerFaceGeo.dispose();
+    swapGhostMat.dispose();
+    swapGhostEdgeMat.dispose();
     glowDiscGeo.dispose();
     glowDiscMat.dispose();
     glowDiscTex.dispose();
