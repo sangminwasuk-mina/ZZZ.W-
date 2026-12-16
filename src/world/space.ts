@@ -2,279 +2,279 @@ import * as THREE from 'three';
 import type { ArenaBounds3D, MapResolveOut, WalkZone3D } from '../types';
 
 /**
- * Outer bounding extents for the 7-Zone Multi-Elevation 3D Neon Rift Map.
+ * Outer bounding extents for the expanded 1.8x 7-Zone Multi-Elevation 3D Neon Rift Map.
  */
 export const ARENA_BOUNDS: ArenaBounds3D = {
-  halfX: 56,
-  halfZ: 34,
-  wallHeight: 8,
+  halfX: 102,
+  halfZ: 62,
+  wallHeight: 11,
 };
 
 /**
  * Initial player spawn in Zone 0 (Start) facing East (+X) down the exit corridor.
  */
 export const PLAYER_SPAWN = {
-  x: -28,
-  y: 4.0,
-  z: -22,
+  x: -50.4,
+  y: 5.4,
+  z: -39.6,
   yaw: Math.PI * 0.5,
   zoneGroupId: 0,
 } as const;
 
 /**
- * Adjacency graph for O(1) on-demand Zone Culling.
- * Zone 0 and Zone 6 include each other so the Boss Dome landmark is visible from Start.
+ * Sightline-safe 2-hop adjacency graph for O(1) on-demand Zone Culling.
+ * Guarantees no sibling branch at any ㅓ / T-junction ever disappears.
  */
 export const ZONE_NEIGHBORS: readonly (readonly number[])[] = [
-  [0, 1, 6],
-  [0, 1, 2],
-  [1, 2, 3, 4],
-  [2, 3],
+  [0, 1, 2, 6],
+  [0, 1, 2, 4, 6],
+  [0, 1, 2, 3, 4],
+  [2, 3, 4],
+  [2, 3, 4, 5, 6],
   [2, 4, 5, 6],
-  [4, 5],
-  [4, 6, 0],
+  [0, 1, 4, 5, 6],
 ];
 
 /**
- * Pure serializable walkable rooms, circular Boss Dome, and connecting ramps (Zones 0..6).
- * Slight 0.5 overlaps at seams ensure zero cracks or doorway snags.
+ * Pure serializable walkable rooms, circular Boss Dome, and connecting ramps (1.8x XZ, ~1.35x Y).
+ * Generous 0.9 seam overlaps ensure zero cracks or doorway snags at junctions.
  */
 export const WALK_ZONES: readonly WalkZone3D[] = [
-  // --- Zone 0: Start Room (Y = 4.0) + ㄱ-corridor East & South Ramp (4 -> 2) ---
+  // --- Zone 0: Start Room (Y = 5.4) + ㄱ-corridor East & South Ramp (5.4 -> 2.7) ---
   {
     id: 'z0_start',
     groupId: 0,
-    minX: -34,
-    maxX: -22,
-    minZ: -28,
-    maxZ: -16,
-    yStart: 4.0,
-    yEnd: 4.0,
+    minX: -61.2,
+    maxX: -39.6,
+    minZ: -50.4,
+    maxZ: -28.8,
+    yStart: 5.4,
+    yEnd: 5.4,
     slopeAxis: 'none',
   },
   {
     id: 'z0_corr_e',
     groupId: 0,
-    minX: -22.5,
-    maxX: -12,
-    minZ: -24,
-    maxZ: -20,
-    yStart: 4.0,
-    yEnd: 4.0,
+    minX: -40.5,
+    maxX: -21.6,
+    minZ: -43.2,
+    maxZ: -36.0,
+    yStart: 5.4,
+    yEnd: 5.4,
     slopeAxis: 'none',
   },
   {
     id: 'z0_ramp_s',
     groupId: 0,
-    minX: -16,
-    maxX: -12,
-    minZ: -20.5,
-    maxZ: -7.5,
-    yStart: 4.0,
-    yEnd: 2.0,
+    minX: -28.8,
+    maxX: -21.6,
+    minZ: -36.9,
+    maxZ: -13.5,
+    yStart: 5.4,
+    yEnd: 2.7,
     slopeAxis: 'z',
   },
 
-  // --- Zone 1: Room 1 (Y = 2.0) + ㄴ-corridor East & North Ramp (5 -> 2 along +Z) ---
+  // --- Zone 1: Room 1 (Y = 2.7) + ㄴ-corridor East & North Ramp (6.8 -> 2.7 along +Z) ---
   {
     id: 'z1_room',
     groupId: 1,
-    minX: -20,
-    maxX: -8,
-    minZ: -8,
-    maxZ: 8,
-    yStart: 2.0,
-    yEnd: 2.0,
+    minX: -36.0,
+    maxX: -14.4,
+    minZ: -14.4,
+    maxZ: 14.4,
+    yStart: 2.7,
+    yEnd: 2.7,
     slopeAxis: 'none',
   },
   {
     id: 'z1_corr_e',
     groupId: 1,
-    minX: -8.5,
-    maxX: 4,
-    minZ: 0,
-    maxZ: 4,
-    yStart: 2.0,
-    yEnd: 2.0,
+    minX: -15.3,
+    maxX: 7.2,
+    minZ: 0.0,
+    maxZ: 7.2,
+    yStart: 2.7,
+    yEnd: 2.7,
     slopeAxis: 'none',
   },
   {
     id: 'z1_ramp_n',
     groupId: 1,
-    minX: 0,
-    maxX: 4,
-    minZ: -13.5,
-    maxZ: 0.5,
-    yStart: 5.0,
-    yEnd: 2.0,
+    minX: 0.0,
+    maxX: 7.2,
+    minZ: -24.3,
+    maxZ: 0.9,
+    yStart: 6.8,
+    yEnd: 2.7,
     slopeAxis: 'z',
   },
 
-  // --- Zone 2: Top Inverted-U Overpass (Y = 5.0) ---
+  // --- Zone 2: Top Inverted-U Overpass (Y = 6.8) ---
   {
     id: 'z2_left',
     groupId: 2,
-    minX: -2,
-    maxX: 6,
-    minZ: -28,
-    maxZ: -13,
-    yStart: 5.0,
-    yEnd: 5.0,
+    minX: -3.6,
+    maxX: 10.8,
+    minZ: -50.4,
+    maxZ: -23.4,
+    yStart: 6.8,
+    yEnd: 6.8,
     slopeAxis: 'none',
   },
   {
     id: 'z2_top',
     groupId: 2,
-    minX: -2,
-    maxX: 32,
-    minZ: -28,
-    maxZ: -20,
-    yStart: 5.0,
-    yEnd: 5.0,
+    minX: -3.6,
+    maxX: 57.6,
+    minZ: -50.4,
+    maxZ: -36.0,
+    yStart: 6.8,
+    yEnd: 6.8,
     slopeAxis: 'none',
   },
   {
     id: 'z2_right',
     groupId: 2,
-    minX: 24,
-    maxX: 32,
-    minZ: -28,
-    maxZ: -8,
-    yStart: 5.0,
-    yEnd: 5.0,
+    minX: 43.2,
+    maxX: 57.6,
+    minZ: -50.4,
+    maxZ: -14.4,
+    yStart: 6.8,
+    yEnd: 6.8,
     slopeAxis: 'none',
   },
 
-  // --- Zone 3: NE Sub Room A (Y = 6.0) ---
+  // --- Zone 3: NE Sub Room A (Y = 8.1) ---
   {
     id: 'z3_ramp_e',
     groupId: 3,
-    minX: 26,
-    maxX: 46,
-    minZ: -9,
-    maxZ: -5,
-    yStart: 5.0,
-    yEnd: 6.0,
+    minX: 46.8,
+    maxX: 82.8,
+    minZ: -16.2,
+    maxZ: -9.0,
+    yStart: 6.8,
+    yEnd: 8.1,
     slopeAxis: 'x',
   },
   {
     id: 'z3_corr_n',
     groupId: 3,
-    minX: 42,
-    maxX: 46,
-    minZ: -14.5,
-    maxZ: -8,
-    yStart: 6.0,
-    yEnd: 6.0,
+    minX: 75.6,
+    maxX: 82.8,
+    minZ: -26.1,
+    maxZ: -14.4,
+    yStart: 8.1,
+    yEnd: 8.1,
     slopeAxis: 'none',
   },
   {
     id: 'z3_room',
     groupId: 3,
-    minX: 38,
-    maxX: 52,
-    minZ: -25,
-    maxZ: -14,
-    yStart: 6.0,
-    yEnd: 6.0,
+    minX: 68.4,
+    maxX: 93.6,
+    minZ: -45.0,
+    maxZ: -25.2,
+    yStart: 8.1,
+    yEnd: 8.1,
     slopeAxis: 'none',
   },
 
-  // --- Zone 4: Central South Plaza (Y = 1.0) + Zig-Zag Ramps (5 -> 3 -> 1) ---
+  // --- Zone 4: Central South Plaza (Y = 1.4) + Zig-Zag Ramps (6.8 -> 4.1 -> 1.4) ---
   {
     id: 'z4_ramp_s1',
     groupId: 4,
-    minX: 24,
-    maxX: 28,
-    minZ: -8.5,
-    maxZ: 0.5,
-    yStart: 5.0,
-    yEnd: 3.0,
+    minX: 43.2,
+    maxX: 50.4,
+    minZ: -15.3,
+    maxZ: 0.9,
+    yStart: 6.8,
+    yEnd: 4.1,
     slopeAxis: 'z',
   },
   {
     id: 'z4_bridge_w',
     groupId: 4,
-    minX: 12,
-    maxX: 28,
-    minZ: 0,
-    maxZ: 4,
-    yStart: 3.0,
-    yEnd: 3.0,
+    minX: 21.6,
+    maxX: 50.4,
+    minZ: 0.0,
+    maxZ: 7.2,
+    yStart: 4.1,
+    yEnd: 4.1,
     slopeAxis: 'none',
   },
   {
     id: 'z4_ramp_s2',
     groupId: 4,
-    minX: 12,
-    maxX: 16,
-    minZ: 3.5,
-    maxZ: 16.5,
-    yStart: 3.0,
-    yEnd: 1.0,
+    minX: 21.6,
+    maxX: 28.8,
+    minZ: 6.3,
+    maxZ: 29.7,
+    yStart: 4.1,
+    yEnd: 1.4,
     slopeAxis: 'z',
   },
   {
     id: 'z4_plaza',
     groupId: 4,
-    minX: 4,
-    maxX: 22,
-    minZ: 16,
-    maxZ: 28,
-    yStart: 1.0,
-    yEnd: 1.0,
+    minX: 7.2,
+    maxX: 39.6,
+    minZ: 28.8,
+    maxZ: 50.4,
+    yStart: 1.4,
+    yEnd: 1.4,
     slopeAxis: 'none',
   },
 
-  // --- Zone 5: SE Sub Room B (Y = 1.0) ---
+  // --- Zone 5: SE Sub Room B (Y = 1.4) ---
   {
     id: 'z5_corr_e',
     groupId: 5,
-    minX: 21.5,
-    maxX: 35.5,
-    minZ: 20,
-    maxZ: 24,
-    yStart: 1.0,
-    yEnd: 1.0,
+    minX: 38.7,
+    maxX: 63.9,
+    minZ: 36.0,
+    maxZ: 43.2,
+    yStart: 1.4,
+    yEnd: 1.4,
     slopeAxis: 'none',
   },
   {
     id: 'z5_room',
     groupId: 5,
-    minX: 35,
-    maxX: 49,
-    minZ: 15,
-    maxZ: 29,
-    yStart: 1.0,
-    yEnd: 1.0,
+    minX: 63.0,
+    maxX: 88.2,
+    minZ: 27.0,
+    maxZ: 52.2,
+    yStart: 1.4,
+    yEnd: 1.4,
     slopeAxis: 'none',
   },
 
-  // --- Zone 6: Boss Dome (Y = 0.0) + Long West Ramp (0 -> 1 along +X) ---
+  // --- Zone 6: Boss Dome (Y = 0.0, radius = 25.2) + Long West Ramp (0.0 -> 1.4 along +X) ---
   {
     id: 'z6_ramp_w',
     groupId: 6,
-    minX: -22,
-    maxX: 4.5,
-    minZ: 20,
-    maxZ: 24,
+    minX: -39.6,
+    maxX: 8.1,
+    minZ: 36.0,
+    maxZ: 43.2,
     yStart: 0.0,
-    yEnd: 1.0,
+    yEnd: 1.4,
     slopeAxis: 'x',
   },
   {
     id: 'z6_boss_dome',
     groupId: 6,
-    minX: -46,
-    maxX: -18,
-    minZ: 2,
-    maxZ: 30,
+    minX: -82.8,
+    maxX: -32.4,
+    minZ: 3.6,
+    maxZ: 54.0,
     yStart: 0.0,
     yEnd: 0.0,
     slopeAxis: 'none',
-    circleCx: -32,
-    circleCz: 16,
-    circleRadius: 14,
+    circleCx: -57.6,
+    circleCz: 28.8,
+    circleRadius: 25.2,
   },
 ];
 
@@ -481,74 +481,53 @@ export function resolveMapPosition(
 }
 
 /**
- * Generates ONE shared procedural dark neon-grid CanvasTexture for all zone floors & ramps.
+ * Generates ONE compact 256x256 procedural dark neon-grid CanvasTexture shared across all zones.
+ * Pre-baked bright neon cyan grid directly into albedo so MeshLambertMaterial renders ultra-fast!
  */
-function createSharedFloorTextures(): {
-  colorMap: THREE.CanvasTexture;
-  emissiveMap: THREE.CanvasTexture;
-} {
+function createSharedFloorTexture(): THREE.CanvasTexture {
   const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#090f22';
+    ctx.fillRect(0, 0, size, size);
 
-  const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = size;
-  colorCanvas.height = size;
-  const cCtx = colorCanvas.getContext('2d');
-  if (cCtx) {
-    cCtx.fillStyle = '#080c1b';
-    cCtx.fillRect(0, 0, size, size);
+    const grad = ctx.createLinearGradient(0, 0, size, size);
+    grad.addColorStop(0, 'rgba(26, 46, 86, 0.28)');
+    grad.addColorStop(1, 'rgba(30, 22, 68, 0.24)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(4, 4, size - 8, size - 8);
 
-    const grad = cCtx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, 'rgba(22, 38, 72, 0.25)');
-    grad.addColorStop(1, 'rgba(26, 20, 60, 0.22)');
-    cCtx.fillStyle = grad;
-    cCtx.fillRect(4, 4, size - 8, size - 8);
+    // Subtle mid-tile cross lines
+    ctx.strokeStyle = 'rgba(42, 200, 245, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5, 0);
+    ctx.lineTo(size * 0.5, size);
+    ctx.moveTo(0, size * 0.5);
+    ctx.lineTo(size, size * 0.5);
+    ctx.stroke();
 
-    cCtx.strokeStyle = 'rgba(42, 195, 240, 0.16)';
-    cCtx.lineWidth = 1.5;
-    cCtx.beginPath();
-    cCtx.moveTo(size * 0.5, 0);
-    cCtx.lineTo(size * 0.5, size);
-    cCtx.moveTo(0, size * 0.5);
-    cCtx.lineTo(size, size * 0.5);
-    cCtx.stroke();
+    // Crisp luminous tile border
+    ctx.strokeStyle = 'rgba(56, 232, 255, 0.56)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
 
-    cCtx.strokeStyle = 'rgba(56, 228, 255, 0.42)';
-    cCtx.lineWidth = 3;
-    cCtx.strokeRect(1.5, 1.5, size - 3, size - 3);
+    // Corner intersection neon dots
+    ctx.fillStyle = 'rgba(180, 250, 255, 0.85)';
+    ctx.fillRect(0, 0, 5, 5);
+    ctx.fillRect(size - 5, 0, 5, 5);
+    ctx.fillRect(0, size - 5, 5, 5);
+    ctx.fillRect(size - 5, size - 5, 5, 5);
   }
 
-  const emCanvas = document.createElement('canvas');
-  emCanvas.width = size;
-  emCanvas.height = size;
-  const eCtx = emCanvas.getContext('2d');
-  if (eCtx) {
-    eCtx.fillStyle = '#000000';
-    eCtx.fillRect(0, 0, size, size);
-
-    eCtx.strokeStyle = 'rgba(20, 224, 255, 0.44)';
-    eCtx.lineWidth = 2.5;
-    eCtx.strokeRect(1.25, 1.25, size - 2.5, size - 2.5);
-
-    eCtx.fillStyle = 'rgba(165, 248, 255, 0.8)';
-    eCtx.fillRect(0, 0, 5, 5);
-    eCtx.fillRect(size - 5, 0, 5, 5);
-    eCtx.fillRect(0, size - 5, 5, 5);
-    eCtx.fillRect(size - 5, size - 5, 5, 5);
-  }
-
-  const colorMap = new THREE.CanvasTexture(colorCanvas);
-  colorMap.wrapS = THREE.RepeatWrapping;
-  colorMap.wrapT = THREE.RepeatWrapping;
-  colorMap.colorSpace = THREE.SRGBColorSpace;
-  colorMap.anisotropy = 4;
-
-  const emissiveMap = new THREE.CanvasTexture(emCanvas);
-  emissiveMap.wrapS = THREE.RepeatWrapping;
-  emissiveMap.wrapT = THREE.RepeatWrapping;
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  emissiveMap.anisotropy = 4;
-
-  return { colorMap, emissiveMap };
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
 }
 
 interface InstanceTransform {
@@ -572,9 +551,9 @@ function collectExposedRailSegments(
   railsOut: InstanceTransform[],
   postsOut: InstanceTransform[],
 ): void {
-  const segLen = 2.0;
-  const edgePad = 0.45;
-  const railHeight = 0.72;
+  const segLen = 3.6;
+  const edgePad = 0.52;
+  const railHeight = 0.82;
 
   if (
     zDef.circleRadius !== undefined &&
@@ -582,13 +561,13 @@ function collectExposedRailSegments(
     zDef.circleCz !== undefined
   ) {
     // Circular Boss Dome perimeter guardrails (skip East corridor entrance!)
-    const segs = 36;
+    const segs = 44;
     const r = zDef.circleRadius + edgePad;
     const arcChord = (2 * Math.PI * r) / segs;
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      const testX = zDef.circleCx + Math.cos(a) * (zDef.circleRadius + 0.9);
-      const testZ = zDef.circleCz + Math.sin(a) * (zDef.circleRadius + 0.9);
+      const testX = zDef.circleCx + Math.cos(a) * (zDef.circleRadius + 1.5);
+      const testZ = zDef.circleCz + Math.sin(a) * (zDef.circleRadius + 1.5);
       if (findHighestZoneAt(testX, testZ) >= 0) continue;
 
       const px = zDef.circleCx + Math.cos(a) * r;
@@ -600,9 +579,9 @@ function collectExposedRailSegments(
         rx: 0,
         ry: -a,
         rz: 0,
-        sx: 0.08,
-        sy: 0.08,
-        sz: arcChord * 1.02,
+        sx: 0.1,
+        sy: 0.1,
+        sz: arcChord * 1.03,
       });
       if (i % 2 === 0) {
         postsOut.push({
@@ -612,9 +591,9 @@ function collectExposedRailSegments(
           rx: 0,
           ry: -a,
           rz: 0,
-          sx: 0.22,
-          sy: railHeight + 0.2,
-          sz: 0.22,
+          sx: 0.24,
+          sy: railHeight + 0.22,
+          sz: 0.24,
         });
       }
     }
@@ -635,8 +614,7 @@ function collectExposedRailSegments(
       const x0 = zDef.minX + i * dx;
       const x1 = x0 + dx;
       const mx = (x0 + x1) * 0.5;
-      // Skip if another zone continues outside this edge
-      if (findHighestZoneAt(mx, edgeZ + outDir * 0.85) >= 0) continue;
+      if (findHighestZoneAt(mx, edgeZ + outDir * 1.35) >= 0) continue;
 
       const y0 = evalZoneFloorY(x0, edgeZ, zDef);
       const y1 = evalZoneFloorY(x1, edgeZ, zDef);
@@ -651,9 +629,9 @@ function collectExposedRailSegments(
         rx: 0,
         ry: 0,
         rz: slopeAngle,
-        sx: runLen + 0.06,
-        sy: 0.08,
-        sz: 0.08,
+        sx: runLen + 0.08,
+        sy: 0.1,
+        sz: 0.1,
       });
       if (i % 2 === 0 || i === xCount - 1) {
         postsOut.push({
@@ -663,9 +641,9 @@ function collectExposedRailSegments(
           rx: 0,
           ry: 0,
           rz: 0,
-          sx: 0.18,
-          sy: railHeight + 0.18,
-          sz: 0.18,
+          sx: 0.2,
+          sy: railHeight + 0.2,
+          sz: 0.2,
         });
       }
     }
@@ -682,7 +660,7 @@ function collectExposedRailSegments(
       const z0 = zDef.minZ + i * dz;
       const z1 = z0 + dz;
       const mz = (z0 + z1) * 0.5;
-      if (findHighestZoneAt(edgeX + outDir * 0.85, mz) >= 0) continue;
+      if (findHighestZoneAt(edgeX + outDir * 1.35, mz) >= 0) continue;
 
       const y0 = evalZoneFloorY(edgeX, z0, zDef);
       const y1 = evalZoneFloorY(edgeX, z1, zDef);
@@ -697,9 +675,9 @@ function collectExposedRailSegments(
         rx: slopeAngle,
         ry: 0,
         rz: 0,
-        sx: 0.08,
-        sy: 0.08,
-        sz: runLen + 0.06,
+        sx: 0.1,
+        sy: 0.1,
+        sz: runLen + 0.08,
       });
       if (i % 2 === 0 || i === zCount - 1) {
         postsOut.push({
@@ -709,9 +687,9 @@ function collectExposedRailSegments(
           rx: 0,
           ry: 0,
           rz: 0,
-          sx: 0.18,
-          sy: railHeight + 0.18,
-          sz: 0.18,
+          sx: 0.2,
+          sy: railHeight + 0.2,
+          sz: 0.2,
         });
       }
     }
@@ -719,8 +697,9 @@ function collectExposedRailSegments(
 }
 
 /**
- * Builds the ultra-lightweight 7-Zone Multi-Elevation 3D Neon Rift Map.
- * STRICT GPU OPTIMIZATION: ZERO PointLights, InstancedMesh batching, O(1) Zone Culling (< 25 draw calls visible!).
+ * Builds the ultra-lightweight 1.8x 7-Zone Multi-Elevation 3D Neon Rift Map.
+ * STRICT GPU OPTIMIZATION: ZERO PointLights, zero PBR on static map (MeshLambertMaterial / MeshBasicMaterial),
+ * compact 256x256 texture, InstancedMesh batching, and 2-hop Zone Culling (no overdraw planes!).
  */
 export function createNeonMapVisuals(): NeonMapVisuals {
   const root = new THREE.Group();
@@ -740,35 +719,29 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   };
 
   // --- 1. Ultra-Light Lighting (ZERO PointLights — only 1 Hemisphere + 1 Directional!) ---
-  const hemiLight = new THREE.HemisphereLight(0x5d88e8, 0x0b0820, 1.25);
-  hemiLight.position.set(0, 30, 0);
+  const hemiLight = new THREE.HemisphereLight(0x6d98f2, 0x0e0a26, 1.35);
+  hemiLight.position.set(0, 48, 0);
   root.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xdcf4ff, 1.35);
-  dirLight.position.set(22, 36, 18);
+  const dirLight = new THREE.DirectionalLight(0xe2f6ff, 1.35);
+  dirLight.position.set(36, 62, 28);
   root.add(dirLight);
 
-  // --- 2. Shared Floor Material & Instanced Structural Materials ---
-  const { colorMap, emissiveMap } = createSharedFloorTextures();
-  disposableTexs.push(colorMap, emissiveMap);
+  // --- 2. Lightweight Non-PBR Shared Materials (MeshLambertMaterial / MeshBasicMaterial) ---
+  const floorMap = createSharedFloorTexture();
+  disposableTexs.push(floorMap);
 
-  // Use world-scaled UVs on each merged zone floor geometry so all zones share 1 material & 1 draw call per zone!
   const sharedFloorMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: colorMap,
-      emissive: new THREE.Color(0x00d8ff),
-      emissiveMap,
-      emissiveIntensity: 0.65,
-      roughness: 0.3,
-      metalness: 0.58,
+    new THREE.MeshLambertMaterial({
+      map: floorMap,
+      emissive: new THREE.Color(0x062038),
+      emissiveIntensity: 0.55,
     }),
   );
 
   const sharedPostMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x0d132b,
-      roughness: 0.45,
-      metalness: 0.72,
+    new THREE.MeshLambertMaterial({
+      color: 0x101733,
     }),
   );
 
@@ -785,7 +758,7 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   const unitBoxGeo = trackGeo(new THREE.BoxGeometry(1, 1, 1));
   const dummy = new THREE.Object3D();
 
-  // --- 3. Build 7 Zone Groups (zoneGroups[0..6]) with Merged Floor Geometry & Instanced Guardrails ---
+  // --- 3. Build 7 Zone Groups (zoneGroups[0..6]) ---
   const zoneGroups: THREE.Group[] = [];
   for (let g = 0; g < 7; g++) {
     const zg = new THREE.Group();
@@ -794,7 +767,6 @@ export function createNeonMapVisuals(): NeonMapVisuals {
     root.add(zg);
   }
 
-  // Helper: build a merged BufferGeometry of all flat/ramp top surfaces + side skirts for a single zone (1 draw call!)
   for (let g = 0; g < 7; g++) {
     const zg = zoneGroups[g];
     const railInstances: InstanceTransform[] = [];
@@ -835,28 +807,27 @@ export function createNeonMapVisuals(): NeonMapVisuals {
         zDef.circleCx !== undefined &&
         zDef.circleCz !== undefined
       ) {
-        // Grand Circular Boss Dome Floor Slab (1 draw call)
+        // Grand Circular Boss Dome Floor Slab (radius 25.2, 1 draw call)
         const domeGeo = trackGeo(
           new THREE.CylinderGeometry(
-            zDef.circleRadius + 0.5,
-            zDef.circleRadius + 0.9,
-            0.8,
+            zDef.circleRadius + 0.6,
+            zDef.circleRadius + 1.2,
+            1.1,
             48,
           ),
         );
-        // Scale planar top UVs so grid texture tiles crisply on Boss Dome
         const posAttr = domeGeo.getAttribute('position');
         const uvAttr = domeGeo.getAttribute('uv');
         for (let vi = 0; vi < posAttr.count; vi++) {
-          uvAttr.setXY(vi, posAttr.getX(vi) * 0.25, posAttr.getZ(vi) * 0.25);
+          uvAttr.setXY(vi, posAttr.getX(vi) * 0.2, posAttr.getZ(vi) * 0.2);
         }
         const domeMesh = new THREE.Mesh(domeGeo, sharedFloorMat);
-        domeMesh.position.set(zDef.circleCx, zDef.yStart - 0.4, zDef.circleCz);
+        domeMesh.position.set(zDef.circleCx, zDef.yStart - 0.55, zDef.circleCz);
         zg.add(domeMesh);
 
         // Blazing Boss Arena Perimeter Ring
         const bossRingGeo = trackGeo(
-          new THREE.RingGeometry(zDef.circleRadius - 0.35, zDef.circleRadius + 0.2, 64),
+          new THREE.RingGeometry(zDef.circleRadius - 0.5, zDef.circleRadius + 0.3, 64),
         );
         const bossRingMat = trackMat(
           new THREE.MeshBasicMaterial({
@@ -866,30 +837,26 @@ export function createNeonMapVisuals(): NeonMapVisuals {
         );
         const bossRing = new THREE.Mesh(bossRingGeo, bossRingMat);
         bossRing.rotation.x = -Math.PI * 0.5;
-        bossRing.position.set(zDef.circleCx, zDef.yStart + 0.03, zDef.circleCz);
+        bossRing.position.set(zDef.circleCx, zDef.yStart + 0.035, zDef.circleCz);
         zg.add(bossRing);
 
-        // Inner Boss Dome cyan accent ring
-        const innerRingGeo = trackGeo(new THREE.RingGeometry(6.6, 6.85, 48));
+        // Inner Boss Dome cyan accent ring (non-blended basic for zero overdraw cost)
+        const innerRingGeo = trackGeo(new THREE.RingGeometry(11.6, 12.0, 48));
         const innerRingMat = trackMat(
           new THREE.MeshBasicMaterial({
-            color: 0x22f3ff,
-            transparent: true,
-            opacity: 0.55,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
+            color: 0x1ea8cc,
             side: THREE.DoubleSide,
           }),
         );
         const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
         innerRing.rotation.x = -Math.PI * 0.5;
-        innerRing.position.set(zDef.circleCx, zDef.yStart + 0.025, zDef.circleCz);
+        innerRing.position.set(zDef.circleCx, zDef.yStart + 0.03, zDef.circleCz);
         zg.add(innerRing);
         continue;
       }
 
       // Rectangular flat slab or tilted ramp (merged into 1 zone floor mesh!)
-      const pad = 0.45;
+      const pad = 0.55;
       const x0 = zDef.minX - pad;
       const x1 = zDef.maxX + pad;
       const z0 = zDef.minZ - pad;
@@ -900,7 +867,6 @@ export function createNeonMapVisuals(): NeonMapVisuals {
       const y11 = evalZoneFloorY(zDef.maxX, zDef.maxZ, zDef);
       const y01 = evalZoneFloorY(zDef.minX, zDef.maxZ, zDef);
 
-      // Compute clean surface normal
       const ux = x1 - x0;
       const uy = y10 - y00;
       const vz = z1 - z0;
@@ -913,13 +879,12 @@ export function createNeonMapVisuals(): NeonMapVisuals {
       ny /= nLen;
       nz /= nLen;
 
-      const uSpan = (x1 - x0) * 0.25;
-      const vSpan = (z1 - z0) * 0.25;
-      // Tiny per-zone Y bias avoids z-fighting at overlapping seams
-      const bias = g * 0.002;
-      const thick = 0.55;
+      const uSpan = (x1 - x0) * 0.2;
+      const vSpan = (z1 - z0) * 0.2;
+      const bias = g * 0.003;
+      const thick = 0.8;
 
-      // Top walkable surface (CCW looking from +Y -> front-facing upward)
+      // Top walkable surface
       pushQuad(
         x0, y01 + bias, z1,
         x1, y11 + bias, z1,
@@ -929,7 +894,7 @@ export function createNeonMapVisuals(): NeonMapVisuals {
         uSpan, vSpan,
       );
 
-      // 4 sleek dark slab side skirts for crisp 3D platform thickness
+      // 4 crisp slab side skirts
       pushQuad(
         x0, y01 - thick, z1,
         x1, y11 - thick, z1,
@@ -963,27 +928,26 @@ export function createNeonMapVisuals(): NeonMapVisuals {
         vSpan, 0.2,
       );
 
-      // Add sleek structural underside support pillars on elevated slabs (batched into postInstances!)
+      // Sleek underside support column on elevated slabs
       const avgY = (y00 + y11) * 0.5;
-      if (avgY >= 1.5 && zDef.slopeAxis === 'none') {
-        const pillarH = avgY + 6.5;
+      if (avgY >= 2.0 && zDef.slopeAxis === 'none') {
+        const pillarH = avgY + 12.0;
         const cx = (zDef.minX + zDef.maxX) * 0.5;
         const cz = (zDef.minZ + zDef.maxZ) * 0.5;
         postInstances.push({
           px: cx,
-          py: avgY - 0.55 - pillarH * 0.5,
+          py: avgY - thick - pillarH * 0.5,
           pz: cz,
           rx: 0,
           ry: 0,
           rz: 0,
-          sx: Math.min(2.2, (zDef.maxX - zDef.minX) * 0.24),
+          sx: Math.min(3.6, (zDef.maxX - zDef.minX) * 0.22),
           sy: pillarH,
-          sz: Math.min(2.2, (zDef.maxZ - zDef.minZ) * 0.24),
+          sz: Math.min(3.6, (zDef.maxZ - zDef.minZ) * 0.22),
         });
       }
     }
 
-    // Create 1 merged floor mesh per zone
     if (positions.length > 0) {
       const mergedGeo = trackGeo(new THREE.BufferGeometry());
       mergedGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -994,7 +958,6 @@ export function createNeonMapVisuals(): NeonMapVisuals {
       zg.add(floorMesh);
     }
 
-    // 1 InstancedMesh per zone for all glowing neon guardrails
     if (railInstances.length > 0) {
       const railMat = trackMat(new THREE.MeshBasicMaterial({ color: zoneRailColors[g] }));
       const railInst = new THREE.InstancedMesh(unitBoxGeo, railMat, railInstances.length);
@@ -1010,7 +973,6 @@ export function createNeonMapVisuals(): NeonMapVisuals {
       zg.add(railInst);
     }
 
-    // 1 InstancedMesh per zone for all guardrail posts & underside support columns
     if (postInstances.length > 0) {
       const postInst = new THREE.InstancedMesh(unitBoxGeo, sharedPostMat, postInstances.length);
       for (let i = 0; i < postInstances.length; i++) {
@@ -1026,8 +988,8 @@ export function createNeonMapVisuals(): NeonMapVisuals {
     }
   }
 
-  // Zone 0 Spawn Pad glowing circular ring at (-28, 4.02, -22)
-  const spawnRingGeo = trackGeo(new THREE.RingGeometry(2.4, 2.75, 48));
+  // Zone 0 Spawn Pad glowing circular ring at (-50.4, 5.43, -39.6)
+  const spawnRingGeo = trackGeo(new THREE.RingGeometry(3.8, 4.35, 48));
   const spawnRingMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0x22f3ff,
@@ -1036,46 +998,44 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   );
   const spawnRing = new THREE.Mesh(spawnRingGeo, spawnRingMat);
   spawnRing.rotation.x = -Math.PI * 0.5;
-  spawnRing.position.set(PLAYER_SPAWN.x, PLAYER_SPAWN.y + 0.025, PLAYER_SPAWN.z);
+  spawnRing.position.set(PLAYER_SPAWN.x, PLAYER_SPAWN.y + 0.03, PLAYER_SPAWN.z);
   zoneGroups[0].add(spawnRing);
 
-  // --- 4. Lightweight Shared Sky / Horizon Group (Always Visible — 5 draw calls total!) ---
+  // --- 4. Lightweight Shared Sky / Horizon Group (4 draw calls, ZERO full-screen overdraw!) ---
   const skyGroup = new THREE.Group();
   skyGroup.name = 'SharedSkyHorizon';
   root.add(skyGroup);
 
-  // Iconic Overhead Boss Rift Ring above the Boss Dome (-32, 18.5, 16) — visible even from Start Zone!
-  const bossSkyRing1Geo = trackGeo(new THREE.TorusGeometry(15.5, 0.28, 10, 72));
+  // Iconic Overhead Boss Rift Rings scaled proportionally above Boss Dome (-57.6, 28.8)
+  const bossSkyRing1Geo = trackGeo(new THREE.TorusGeometry(27.0, 0.48, 8, 64));
   const bossSkyRing1Mat = trackMat(new THREE.MeshBasicMaterial({ color: 0xe848f5 }));
   const bossSkyRing1 = new THREE.Mesh(bossSkyRing1Geo, bossSkyRing1Mat);
-  bossSkyRing1.position.set(-32, 18.5, 16);
+  bossSkyRing1.position.set(-57.6, 30.0, 28.8);
   bossSkyRing1.rotation.set(Math.PI * 0.5 + 0.24, 0.16, -0.18);
   skyGroup.add(bossSkyRing1);
 
-  const bossSkyRing2Geo = trackGeo(new THREE.TorusGeometry(10.5, 0.2, 8, 64));
+  const bossSkyRing2Geo = trackGeo(new THREE.TorusGeometry(18.5, 0.34, 8, 56));
   const bossSkyRing2Mat = trackMat(new THREE.MeshBasicMaterial({ color: 0x22f3ff }));
   const bossSkyRing2 = new THREE.Mesh(bossSkyRing2Geo, bossSkyRing2Mat);
-  bossSkyRing2.position.set(-32, 20.2, 16);
+  bossSkyRing2.position.set(-57.6, 33.0, 28.8);
   bossSkyRing2.rotation.set(Math.PI * 0.5 - 0.3, -0.22, 0.24);
   skyGroup.add(bossSkyRing2);
 
-  // 1 InstancedMesh of 16 distant dark urban monoliths around the outer horizon
+  // 1 InstancedMesh of 16 distant dark urban monoliths scaled for 1.8x world (MeshLambertMaterial)
   const monolithCount = 16;
   const monolithMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x070a1b,
-      roughness: 0.78,
-      metalness: 0.25,
+    new THREE.MeshLambertMaterial({
+      color: 0x080c1f,
     }),
   );
   const monolithInst = new THREE.InstancedMesh(unitBoxGeo, monolithMat, monolithCount);
   for (let i = 0; i < monolithCount; i++) {
     const a = (i / monolithCount) * Math.PI * 2 + 0.18;
-    const radX = 68 + ((i * 29) % 24);
-    const radZ = 48 + ((i * 37) % 22);
-    const h = 24 + ((i * 43) % 28);
-    const w = 6 + ((i * 17) % 6);
-    dummy.position.set(Math.cos(a) * radX, h * 0.5 - 8, Math.sin(a) * radZ);
+    const radX = 122 + ((i * 37) % 44);
+    const radZ = 86 + ((i * 41) % 38);
+    const h = 42 + ((i * 53) % 46);
+    const w = 10 + ((i * 19) % 10);
+    dummy.position.set(Math.cos(a) * radX, h * 0.5 - 14, Math.sin(a) * radZ);
     dummy.rotation.set(((i % 3) - 1) * 0.04, a, (((i + 1) % 3) - 1) * 0.04);
     dummy.scale.set(w, h, w * 0.9);
     dummy.updateMatrix();
@@ -1084,14 +1044,12 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   monolithInst.instanceMatrix.needsUpdate = true;
   skyGroup.add(monolithInst);
 
-  // 1 InstancedMesh of 20 floating angular crystal shards suspended across the rift sky
+  // 1 InstancedMesh of 20 floating angular crystal shards scaled for 1.8x world (opaque MeshBasicMaterial)
   const shardCount = 20;
   const shardGeo = trackGeo(new THREE.OctahedronGeometry(1, 0));
   const shardMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0x38e8ff,
-      transparent: true,
-      opacity: 0.78,
+      color: 0xffffff,
     }),
   );
   const shardInst = new THREE.InstancedMesh(shardGeo, shardMat, shardCount);
@@ -1100,10 +1058,10 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   const colorViolet = new THREE.Color(0xa855f7);
   for (let i = 0; i < shardCount; i++) {
     const a = (i / shardCount) * Math.PI * 2 + 0.31;
-    const radX = 52 + ((i * 41) % 26);
-    const radZ = 36 + ((i * 23) % 22);
-    const y = 10 + ((i * 31) % 18);
-    const s = 0.7 + ((i * 19) % 10) * 0.12;
+    const radX = 94 + ((i * 43) % 46);
+    const radZ = 66 + ((i * 29) % 38);
+    const y = 16 + ((i * 31) % 28);
+    const s = 1.2 + ((i * 19) % 10) * 0.2;
     dummy.position.set(Math.cos(a) * radX, y, Math.sin(a) * radZ);
     dummy.rotation.set(i * 0.5, i * 0.9, i * 0.3);
     dummy.scale.set(s * 0.5, s * 1.9, s * 0.5);
@@ -1115,20 +1073,7 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   if (shardInst.instanceColor) shardInst.instanceColor.needsUpdate = true;
   skyGroup.add(shardInst);
 
-  // Deep abyssal ground plane far below the elevated platforms
-  const abyssGeo = trackGeo(new THREE.PlaneGeometry(280, 220));
-  const abyssMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0x040612,
-      depthWrite: false,
-    }),
-  );
-  const abyssMesh = new THREE.Mesh(abyssGeo, abyssMat);
-  abyssMesh.rotation.x = -Math.PI * 0.5;
-  abyssMesh.position.y = -6.5;
-  skyGroup.add(abyssMesh);
-
-  // --- 5. O(1) On-Demand Zone Culling ---
+  // --- 5. O(1) Sightline-Safe 2-Hop Zone Culling ---
   let lastActiveZoneId = -1;
 
   function updateVisibleZones(activeZoneId: number): void {
@@ -1149,7 +1094,6 @@ export function createNeonMapVisuals(): NeonMapVisuals {
     }
   }
 
-  // Initialize visibility for Zone 0 spawn
   updateVisibleZones(PLAYER_SPAWN.zoneGroupId);
 
   function dispose(): void {

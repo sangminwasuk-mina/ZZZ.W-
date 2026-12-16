@@ -25,19 +25,19 @@ import {
 
 const NORMAL_BG_HEX = 0x050714;
 const SLOW_BG_HEX = 0x041022;
-const BASE_FOG_DENSITY = 0.0085;
-const SLOW_FOG_EXTRA_DENSITY = 0.004;
+const BASE_FOG_DENSITY = 0.0052;
+const SLOW_FOG_EXTRA_DENSITY = 0.0025;
 
-// GPU pixel-fill cap for silky-smooth locked 60fps even on high-DPI displays
-const MAX_PIXEL_RATIO = 1.5;
+// Cap pixel ratio at 1.0 for maximum GPU fill-rate performance across Windows DPI scaling
+const MAX_PIXEL_RATIO = 1.0;
 
 // ZZZ-style 3rd-person behind-the-player action camera constants (strictly NO shake)
 const BASE_FOV = 54;
 const SLOW_FOV_TIGHTEN = 4.0;
-const DEFAULT_CAMERA_DIST = 7.0;
+const DEFAULT_CAMERA_DIST = 8.2;
 const MIN_CAMERA_DIST = 3.2;
-const MAX_CAMERA_DIST = 13.5;
-const ZOOM_SENSITIVITY = 0.85;
+const MAX_CAMERA_DIST = 18.0;
+const ZOOM_SENSITIVITY = 0.95;
 const ZOOM_DAMP_RATE = 12.0;
 const ZOOM_SETTLE_EPSILON = 0.005;
 const ORBIT_DIST_SLOW_PULL = 0.55;
@@ -139,15 +139,14 @@ export class NeonRenderer3D {
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMapping = THREE.NoToneMapping;
 
     this.scene = new THREE.Scene();
     this.scene.background = this.activeBgColor;
     this.fog = new THREE.FogExp2(NORMAL_BG_HEX, BASE_FOG_DENSITY);
     this.scene.fog = this.fog;
 
-    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 260);
+    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 16 / 9, 0.1, 420);
 
     // Allocate 7-zone instanced map, player, and enemy hierarchies ONCE
     this.mapVisuals = createNeonMapVisuals();
@@ -456,7 +455,6 @@ export class NeonRenderer3D {
     this.activeBgColor.copy(this.normalBgColor).lerp(this.slowBgColor, slowT);
     this.fog.color.copy(this.activeBgColor);
     this.fog.density = BASE_FOG_DENSITY + SLOW_FOG_EXTRA_DENSITY * slowT;
-    this.renderer.toneMappingExposure = 1.15 + 0.1 * slowT;
 
     const targetFov = this.responsiveBaseFov - SLOW_FOV_TIGHTEN * slowT;
     if (Math.abs(this.camera.fov - targetFov) > 1e-4) {
