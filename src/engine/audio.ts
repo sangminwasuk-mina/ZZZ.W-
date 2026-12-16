@@ -4,7 +4,7 @@ interface WebkitWindow extends Window {
   webkitAudioContext?: typeof AudioContext;
 }
 
-const MASTER_GAIN = 0.32;
+const MASTER_GAIN = 0.34;
 const NOISE_DURATION_SEC = 0.5;
 const MIN_GAIN = 0.0001;
 
@@ -107,48 +107,80 @@ export class NeonAudioEngine {
 
     const t = ctx.currentTime;
 
+    // Universal tight sub-bass pitch-drop thump (110Hz -> 42Hz) scaled cleanly by weight
+    const subDur =
+      weight === 1
+        ? 0.085
+        : weight === 2
+          ? 0.13
+          : weight === 3
+            ? 0.24
+            : weight === 4
+              ? 0.19
+              : 0.34;
+    const subGain =
+      weight === 1
+        ? 0.36
+        : weight === 2
+          ? 0.56
+          : weight === 3
+            ? 0.82
+            : weight === 4
+              ? 0.72
+              : 0.9;
+    const subEndFreq = weight === 5 ? 34 : 42;
+    this.triggerTone(ctx, t, subDur, 'sine', 110, subEndFreq, subGain, 0.002);
+
     switch (weight) {
       case 1: {
-        // 1-2 hit: crisp, sharp, light neon slice ("snick-tsh!")
-        this.triggerNoiseSweep(ctx, t, 0.06, 'bandpass', 4400, 2200, 2.4, 0.38, 0.002);
-        this.triggerTone(ctx, t, 0.048, 'triangle', 1180, 340, 0.28, 0.002);
-        this.triggerTone(ctx, t, 0.055, 'sine', 195, 85, 0.24, 0.002);
+        // 1-2 hit: razor-sharp metallic neon snap + crisp slice ("snick-tsh!")
+        this.triggerTone(ctx, t, 0.022, 'triangle', 2600, 420, 0.34, 0.0015);
+        this.triggerTone(ctx, t, 0.036, 'sine', 3400, 1950, 0.18, 0.0015);
+        this.triggerNoiseSweep(ctx, t, 0.065, 'bandpass', 4800, 2100, 2.6, 0.48, 0.0015);
+        this.triggerTone(ctx, t, 0.052, 'triangle', 1260, 280, 0.32, 0.002);
         break;
       }
       case 2: {
-        // 3 hit: fuller mid-punch + sharper slice
-        this.triggerTone(ctx, t, 0.1, 'sine', 215, 68, 0.46, 0.002);
-        this.triggerNoiseSweep(ctx, t, 0.09, 'bandpass', 3600, 1450, 1.8, 0.42, 0.002);
-        this.triggerTone(ctx, t, 0.075, 'triangle', 1440, 520, 0.25, 0.002);
+        // 3 hit: heavier mid-chest punch + sharper metallic slice
+        this.triggerTone(ctx, t, 0.11, 'sine', 220, 65, 0.52, 0.002);
+        this.triggerFilteredTone(ctx, t, 0.11, 'sawtooth', 230, 72, 'lowpass', 880, 1.3, 0.34, 0.002);
+        this.triggerTone(ctx, t, 0.026, 'triangle', 2800, 460, 0.36, 0.0015);
+        this.triggerNoiseSweep(ctx, t, 0.105, 'bandpass', 3800, 1300, 1.9, 0.52, 0.002);
+        this.triggerTone(ctx, t, 0.085, 'triangle', 1520, 520, 0.3, 0.002);
         break;
       }
       case 3: {
-        // 4 hit Finisher: heavy low sub-punch + resonant neon metallic crash
-        this.triggerTone(ctx, t, 0.22, 'sine', 158, 42, 0.72, 0.003);
-        this.triggerTone(ctx, t, 0.035, 'triangle', 2200, 380, 0.26, 0.002);
-        this.triggerNoiseSweep(ctx, t, 0.19, 'bandpass', 2900, 880, 1.2, 0.46, 0.003);
+        // 4 hit Finisher: heavy low-mid slam + resonant neon metallic crash
+        this.triggerTone(ctx, t, 0.2, 'sine', 175, 48, 0.62, 0.002);
+        this.triggerFilteredTone(ctx, t, 0.2, 'sawtooth', 240, 52, 'lowpass', 1100, 1.5, 0.44, 0.002);
+        this.triggerTone(ctx, t, 0.032, 'triangle', 3000, 360, 0.4, 0.0015);
+        this.triggerNoiseSweep(ctx, t, 0.22, 'bandpass', 3200, 760, 1.1, 0.58, 0.002);
         // Resonant metallic crash partials
-        this.triggerFilteredTone(ctx, t, 0.24, 'sawtooth', 920, 740, 'bandpass', 1800, 4.0, 0.22, 0.003);
-        this.triggerFilteredTone(ctx, t, 0.21, 'triangle', 1385, 1120, 'highpass', 1000, 1.0, 0.2, 0.003);
+        this.triggerFilteredTone(ctx, t, 0.26, 'sawtooth', 960, 720, 'bandpass', 1900, 4.2, 0.28, 0.002);
+        this.triggerFilteredTone(ctx, t, 0.24, 'triangle', 1440, 1140, 'highpass', 1000, 1.0, 0.26, 0.002);
         break;
       }
       case 4: {
-        // Dodge Counter: electric high-clarity chime + punchy impact
-        this.triggerTone(ctx, t, 0.16, 'sine', 182, 50, 0.62, 0.002);
-        this.triggerNoiseSweep(ctx, t, 0.11, 'bandpass', 4800, 1750, 2.2, 0.36, 0.002);
+        // Dodge Counter: electric high-clarity chime + heavy tactile impact
+        this.triggerTone(ctx, t, 0.17, 'sine', 195, 54, 0.56, 0.002);
+        this.triggerFilteredTone(ctx, t, 0.16, 'sawtooth', 260, 60, 'lowpass', 1200, 1.4, 0.38, 0.002);
+        this.triggerTone(ctx, t, 0.028, 'triangle', 3200, 520, 0.36, 0.0015);
+        this.triggerNoiseSweep(ctx, t, 0.125, 'bandpass', 5000, 1650, 2.0, 0.48, 0.002);
         // Electric high-clarity chime triad
-        this.triggerTone(ctx, t, 0.27, 'sine', 1318.5, 1318.5, 0.24, 0.003);
-        this.triggerTone(ctx, t + 0.01, 0.25, 'triangle', 1975.5, 1975.5, 0.17, 0.003);
-        this.triggerTone(ctx, t + 0.02, 0.22, 'sine', 2637.0, 2637.0, 0.14, 0.003);
+        this.triggerTone(ctx, t, 0.28, 'sine', 1318.5, 1318.5, 0.28, 0.0025);
+        this.triggerTone(ctx, t + 0.01, 0.26, 'triangle', 1975.5, 1975.5, 0.21, 0.0025);
+        this.triggerTone(ctx, t + 0.02, 0.24, 'sine', 2637.0, 2637.0, 0.17, 0.0025);
         break;
       }
       case 5: {
-        // Kill blow: dramatic overload bass crack + rising glitch zap
-        this.triggerTone(ctx, t, 0.32, 'sine', 142, 34, 0.8, 0.003);
-        this.triggerFilteredTone(ctx, t, 0.18, 'sawtooth', 280, 56, 'lowpass', 1500, 1.4, 0.38, 0.003);
-        this.triggerNoiseSweep(ctx, t, 0.17, 'bandpass', 3300, 620, 1.1, 0.52, 0.002);
+        // Kill blow: seismic overload bass crack + metallic shatter + rising glitch zap
+        this.triggerTone(ctx, t, 0.28, 'sine', 160, 36, 0.68, 0.002);
+        this.triggerFilteredTone(ctx, t, 0.22, 'sawtooth', 300, 48, 'lowpass', 1600, 1.5, 0.5, 0.002);
+        this.triggerTone(ctx, t, 0.036, 'triangle', 3400, 320, 0.44, 0.0015);
+        this.triggerNoiseSweep(ctx, t, 0.2, 'bandpass', 3600, 540, 1.0, 0.62, 0.002);
+        this.triggerFilteredTone(ctx, t, 0.26, 'triangle', 1680, 1260, 'highpass', 1100, 1.0, 0.24, 0.002);
         // Rising stepped neon glitch zap
-        this.triggerGlitchZap(ctx, t + 0.025);
+        this.triggerGlitchZap(ctx, t + 0.022);
         break;
       }
     }

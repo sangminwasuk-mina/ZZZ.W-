@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   // src/engine/audio.ts
-  var MASTER_GAIN = 0.32;
+  var MASTER_GAIN = 0.34;
   var NOISE_DURATION_SEC = 0.5;
   var MIN_GAIN = 1e-4;
   var NeonAudioEngine = class {
@@ -77,40 +77,52 @@
       const ctx = this.getReadyContext();
       if (!ctx) return;
       const t = ctx.currentTime;
+      const subDur = weight === 1 ? 0.085 : weight === 2 ? 0.13 : weight === 3 ? 0.24 : weight === 4 ? 0.19 : 0.34;
+      const subGain = weight === 1 ? 0.36 : weight === 2 ? 0.56 : weight === 3 ? 0.82 : weight === 4 ? 0.72 : 0.9;
+      const subEndFreq = weight === 5 ? 34 : 42;
+      this.triggerTone(ctx, t, subDur, "sine", 110, subEndFreq, subGain, 2e-3);
       switch (weight) {
         case 1: {
-          this.triggerNoiseSweep(ctx, t, 0.06, "bandpass", 4400, 2200, 2.4, 0.38, 2e-3);
-          this.triggerTone(ctx, t, 0.048, "triangle", 1180, 340, 0.28, 2e-3);
-          this.triggerTone(ctx, t, 0.055, "sine", 195, 85, 0.24, 2e-3);
+          this.triggerTone(ctx, t, 0.022, "triangle", 2600, 420, 0.34, 15e-4);
+          this.triggerTone(ctx, t, 0.036, "sine", 3400, 1950, 0.18, 15e-4);
+          this.triggerNoiseSweep(ctx, t, 0.065, "bandpass", 4800, 2100, 2.6, 0.48, 15e-4);
+          this.triggerTone(ctx, t, 0.052, "triangle", 1260, 280, 0.32, 2e-3);
           break;
         }
         case 2: {
-          this.triggerTone(ctx, t, 0.1, "sine", 215, 68, 0.46, 2e-3);
-          this.triggerNoiseSweep(ctx, t, 0.09, "bandpass", 3600, 1450, 1.8, 0.42, 2e-3);
-          this.triggerTone(ctx, t, 0.075, "triangle", 1440, 520, 0.25, 2e-3);
+          this.triggerTone(ctx, t, 0.11, "sine", 220, 65, 0.52, 2e-3);
+          this.triggerFilteredTone(ctx, t, 0.11, "sawtooth", 230, 72, "lowpass", 880, 1.3, 0.34, 2e-3);
+          this.triggerTone(ctx, t, 0.026, "triangle", 2800, 460, 0.36, 15e-4);
+          this.triggerNoiseSweep(ctx, t, 0.105, "bandpass", 3800, 1300, 1.9, 0.52, 2e-3);
+          this.triggerTone(ctx, t, 0.085, "triangle", 1520, 520, 0.3, 2e-3);
           break;
         }
         case 3: {
-          this.triggerTone(ctx, t, 0.22, "sine", 158, 42, 0.72, 3e-3);
-          this.triggerTone(ctx, t, 0.035, "triangle", 2200, 380, 0.26, 2e-3);
-          this.triggerNoiseSweep(ctx, t, 0.19, "bandpass", 2900, 880, 1.2, 0.46, 3e-3);
-          this.triggerFilteredTone(ctx, t, 0.24, "sawtooth", 920, 740, "bandpass", 1800, 4, 0.22, 3e-3);
-          this.triggerFilteredTone(ctx, t, 0.21, "triangle", 1385, 1120, "highpass", 1e3, 1, 0.2, 3e-3);
+          this.triggerTone(ctx, t, 0.2, "sine", 175, 48, 0.62, 2e-3);
+          this.triggerFilteredTone(ctx, t, 0.2, "sawtooth", 240, 52, "lowpass", 1100, 1.5, 0.44, 2e-3);
+          this.triggerTone(ctx, t, 0.032, "triangle", 3e3, 360, 0.4, 15e-4);
+          this.triggerNoiseSweep(ctx, t, 0.22, "bandpass", 3200, 760, 1.1, 0.58, 2e-3);
+          this.triggerFilteredTone(ctx, t, 0.26, "sawtooth", 960, 720, "bandpass", 1900, 4.2, 0.28, 2e-3);
+          this.triggerFilteredTone(ctx, t, 0.24, "triangle", 1440, 1140, "highpass", 1e3, 1, 0.26, 2e-3);
           break;
         }
         case 4: {
-          this.triggerTone(ctx, t, 0.16, "sine", 182, 50, 0.62, 2e-3);
-          this.triggerNoiseSweep(ctx, t, 0.11, "bandpass", 4800, 1750, 2.2, 0.36, 2e-3);
-          this.triggerTone(ctx, t, 0.27, "sine", 1318.5, 1318.5, 0.24, 3e-3);
-          this.triggerTone(ctx, t + 0.01, 0.25, "triangle", 1975.5, 1975.5, 0.17, 3e-3);
-          this.triggerTone(ctx, t + 0.02, 0.22, "sine", 2637, 2637, 0.14, 3e-3);
+          this.triggerTone(ctx, t, 0.17, "sine", 195, 54, 0.56, 2e-3);
+          this.triggerFilteredTone(ctx, t, 0.16, "sawtooth", 260, 60, "lowpass", 1200, 1.4, 0.38, 2e-3);
+          this.triggerTone(ctx, t, 0.028, "triangle", 3200, 520, 0.36, 15e-4);
+          this.triggerNoiseSweep(ctx, t, 0.125, "bandpass", 5e3, 1650, 2, 0.48, 2e-3);
+          this.triggerTone(ctx, t, 0.28, "sine", 1318.5, 1318.5, 0.28, 25e-4);
+          this.triggerTone(ctx, t + 0.01, 0.26, "triangle", 1975.5, 1975.5, 0.21, 25e-4);
+          this.triggerTone(ctx, t + 0.02, 0.24, "sine", 2637, 2637, 0.17, 25e-4);
           break;
         }
         case 5: {
-          this.triggerTone(ctx, t, 0.32, "sine", 142, 34, 0.8, 3e-3);
-          this.triggerFilteredTone(ctx, t, 0.18, "sawtooth", 280, 56, "lowpass", 1500, 1.4, 0.38, 3e-3);
-          this.triggerNoiseSweep(ctx, t, 0.17, "bandpass", 3300, 620, 1.1, 0.52, 2e-3);
-          this.triggerGlitchZap(ctx, t + 0.025);
+          this.triggerTone(ctx, t, 0.28, "sine", 160, 36, 0.68, 2e-3);
+          this.triggerFilteredTone(ctx, t, 0.22, "sawtooth", 300, 48, "lowpass", 1600, 1.5, 0.5, 2e-3);
+          this.triggerTone(ctx, t, 0.036, "triangle", 3400, 320, 0.44, 15e-4);
+          this.triggerNoiseSweep(ctx, t, 0.2, "bandpass", 3600, 540, 1, 0.62, 2e-3);
+          this.triggerFilteredTone(ctx, t, 0.26, "triangle", 1680, 1260, "highpass", 1100, 1, 0.24, 2e-3);
+          this.triggerGlitchZap(ctx, t + 0.022);
           break;
         }
       }
@@ -29331,1607 +29343,6 @@ void main() {
     }
   };
 
-  // src/entities/enemy.ts
-  var ENEMY_CUBE_SIZE = 1.15;
-  var ENEMY_MAX_HP = 120;
-  var COMBO_DAMAGE = [12, 14, 18, 28];
-  var PLAYER_SLASH_KNOCKBACK = 10.5;
-  var PLAYER_SLASH_REACH = 2.65;
-  var ENEMY_CHASE_SPEED = 4.6;
-  var ENEMY_COMMIT_SPEED = 5.5;
-  var ENEMY_STRAFE_SPEED = 2.65;
-  var ENEMY_BACKSTEP_SPEED = 2.9;
-  var ENEMY_CHASE_ACCEL = 22;
-  var ENEMY_TURN_SPEED = 8.2;
-  var ENEMY_ATTACK_TRIGGER_DIST = 3.3;
-  var ENEMY_IDEAL_RANGE = 3.9;
-  var ENEMY_TOO_CLOSE_DIST = 2.15;
-  var ENEMY_FAR_DIST = 6.2;
-  var WINDUP_DURATION = 0.72;
-  var TELEGRAPH_WINDOW = 0.4;
-  var ATTACK_DURATION = 0.22;
-  var ATTACK_LUNGE_SPEED = 15;
-  var ATTACK_HIT_DIST = 2.2;
-  var RECOVER_DURATION = 0.65;
-  var ATTACK_COOLDOWN = 0.95;
-  var STAGGER_DURATION = 0.34;
-  var ARMORED_MICRO_DELAY = 0.065;
-  var DYING_DURATION = 0.54;
-  var RESPAWN_DURATION = 1.35;
-  var DATA_SHARD_COUNT = 28;
-  var IMPACT_SPARK_COUNT = 18;
-  var PERFECT_DODGE_RANGE = 3.15;
-  var PERFECT_DODGE_MIN_TELEGRAPH = 0.65;
-  var PERFECT_DODGE_ATTACK_WINDOW = ATTACK_DURATION * 0.45;
-  var PERFECT_DODGE_FRESH_DASH_MIN = 0.085;
-  var PULSE_DURATION = 0.45;
-  var CRYSTAL_SHARDS = [
-    { px: 0.46, py: 0.42, pz: 0.36, rx: 0.42, ry: 0.3, rz: -0.58, sx: 0.16, sy: 0.56, sz: 0.16, hueOffset: 0 },
-    { px: -0.44, py: 0.48, pz: -0.28, rx: -0.35, ry: 0.5, rz: 0.52, sx: 0.18, sy: 0.64, sz: 0.15, hueOffset: 0.08 },
-    { px: 0.12, py: 0.55, pz: -0.42, rx: -0.55, ry: 0.15, rz: -0.18, sx: 0.17, sy: 0.62, sz: 0.17, hueOffset: 0.17 },
-    { px: -0.24, py: 0.54, pz: 0.38, rx: 0.48, ry: -0.2, rz: 0.28, sx: 0.14, sy: 0.48, sz: 0.15, hueOffset: 0.25 },
-    { px: 0.54, py: 0.08, pz: -0.22, rx: -0.18, ry: 0.4, rz: -1.22, sx: 0.15, sy: 0.52, sz: 0.14, hueOffset: 0.33 },
-    { px: -0.54, py: 0.14, pz: 0.18, rx: 0.22, ry: -0.35, rz: 1.18, sx: 0.16, sy: 0.54, sz: 0.15, hueOffset: 0.42 },
-    { px: 0.32, py: -0.14, pz: 0.5, rx: 1.12, ry: 0.25, rz: -0.36, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.5 },
-    { px: -0.36, py: -0.12, pz: -0.48, rx: -1.16, ry: -0.2, rz: 0.4, sx: 0.15, sy: 0.48, sz: 0.15, hueOffset: 0.58 },
-    { px: 0.05, py: 0.58, pz: 0.04, rx: 0.16, ry: 0.72, rz: -0.14, sx: 0.2, sy: 0.68, sz: 0.18, hueOffset: 0.67 },
-    { px: -0.48, py: -0.16, pz: 0.38, rx: 0.78, ry: -0.5, rz: 0.88, sx: 0.13, sy: 0.42, sz: 0.13, hueOffset: 0.75 },
-    { px: 0.48, py: -0.18, pz: -0.38, rx: -0.76, ry: 0.48, rz: -0.92, sx: 0.14, sy: 0.45, sz: 0.14, hueOffset: 0.83 },
-    { px: -0.06, py: 0.18, pz: -0.54, rx: -1.24, ry: 0.12, rz: 0.1, sx: 0.16, sy: 0.5, sz: 0.15, hueOffset: 0.92 }
-  ];
-  var lastProcessedDashSeq = 0;
-  var tacticalStance = "strafe";
-  var tacticalTimer = 0.65;
-  var strafeDir = 1;
-  var tacticalCounter = 0;
-  function resetTacticalState() {
-    tacticalStance = "strafe";
-    tacticalTimer = 0.65;
-    strafeDir = 1;
-    tacticalCounter = 0;
-  }
-  function pickNextTacticalBeat() {
-    tacticalCounter += 1;
-    if (tacticalCounter % 3 === 0) {
-      tacticalStance = "hold";
-      tacticalTimer = 0.38;
-    } else {
-      tacticalStance = "strafe";
-      strafeDir = (tacticalCounter & 1) === 0 ? 1 : -1;
-      tacticalTimer = 0.62 + tacticalCounter % 3 * 0.16;
-    }
-  }
-  function wrapAngle(rad) {
-    let a = rad;
-    while (a > Math.PI) a -= Math.PI * 2;
-    while (a <= -Math.PI) a += Math.PI * 2;
-    return a;
-  }
-  function createEnemy3DState() {
-    lastProcessedDashSeq = 0;
-    resetTacticalState();
-    return {
-      x: 0,
-      y: 0,
-      z: -4.2,
-      prevX: 0,
-      prevY: 0,
-      prevZ: -4.2,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      yaw: 0,
-      prevYaw: 0,
-      cubeSize: ENEMY_CUBE_SIZE,
-      hp: ENEMY_MAX_HP,
-      maxHp: ENEMY_MAX_HP,
-      phase: "chase",
-      phaseTimer: 0,
-      phaseDuration: 0,
-      telegraphFlashActive: false,
-      telegraphProgress: 0,
-      microDelayTimer: 0,
-      hitFlashTimer: 0,
-      lastHitByAttackSeq: 0,
-      lastHitBySkillSeq: 0,
-      airSuspendTimer: 0,
-      attackSeq: 0,
-      attackHitPlayer: false,
-      perfectDodgedThisAttack: false,
-      attackDirX: 0,
-      attackDirZ: 1,
-      attackCooldown: 0.75,
-      worldClock: 0
-    };
-  }
-  function createTimeDilationState() {
-    return {
-      worldTimeScale: 1,
-      slowTimer: 0,
-      slowDuration: 0,
-      targetScale: 1,
-      lastDodgeQuality: 0,
-      dodgeTriggerSeq: 0,
-      pulseX: 0,
-      pulseZ: 0,
-      pulseTimer: 0
-    };
-  }
-  function createHitFeedbackState() {
-    return {
-      hitstopTimer: 0,
-      hitstopDuration: 0,
-      hitSeq: 0,
-      hitX: 0,
-      hitZ: 0,
-      hitDirX: 0,
-      hitDirZ: -1,
-      hitWeight: 1,
-      telegraphSeq: 0,
-      deathStartSeq: 0,
-      deathBurstSeq: 0,
-      playerHitSeq: 0
-    };
-  }
-  function stepCombat3D(player, enemy, time, bounds, dt, feedback) {
-    if (time.slowTimer > 0) {
-      time.slowTimer = Math.max(0, time.slowTimer - dt);
-      const rampWindow = Math.min(0.28, time.slowDuration * 0.25);
-      if (rampWindow > 0 && time.slowTimer < rampWindow) {
-        const recoveryT = 1 - time.slowTimer / rampWindow;
-        const eased = recoveryT * recoveryT;
-        time.worldTimeScale = time.targetScale + (1 - time.targetScale) * eased;
-      } else {
-        time.worldTimeScale = time.targetScale;
-      }
-    } else if (time.worldTimeScale < 1) {
-      time.worldTimeScale = Math.min(1, time.worldTimeScale + dt * 4.5);
-    }
-    if (time.pulseTimer > 0) {
-      time.pulseTimer = Math.max(0, time.pulseTimer - dt);
-    }
-    const worldDt = dt * time.worldTimeScale;
-    enemy.prevX = enemy.x;
-    enemy.prevY = enemy.y;
-    enemy.prevZ = enemy.z;
-    enemy.prevYaw = enemy.yaw;
-    enemy.worldClock += worldDt;
-    if (enemy.hitFlashTimer > 0) {
-      enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
-    }
-    const wasMicroDelayed = enemy.microDelayTimer > 0;
-    if (enemy.microDelayTimer > 0) {
-      enemy.microDelayTimer = Math.max(0, enemy.microDelayTimer - dt);
-    }
-    const dxPE = enemy.x - player.x;
-    const dzPE = enemy.z - player.z;
-    const distPE = Math.hypot(dxPE, dzPE);
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.skillPhase === "none" && player.attackTimer > 0 && enemy.lastHitByAttackSeq !== player.attackSeq) {
-      const slashReach = player.comboStep === 4 ? PLAYER_SLASH_REACH + 0.35 : PLAYER_SLASH_REACH;
-      if (distPE <= slashReach) {
-        const fx = Math.sin(player.slashYaw);
-        const fz = Math.cos(player.slashYaw);
-        const inArc = distPE < 0.9 || (dxPE * fx + dzPE * fz) / distPE >= 0.1;
-        if (inArc) {
-          enemy.lastHitByAttackSeq = player.attackSeq;
-          const stepIdx = player.comboStep >= 1 && player.comboStep <= 4 ? player.comboStep - 1 : 0;
-          const isFinisher = player.comboStep === 4;
-          const counterMult = player.attackIsCounter ? 1.3 : 1;
-          const dmg = COMBO_DAMAGE[stepIdx] * counterMult;
-          enemy.hp = Math.max(0, enemy.hp - dmg);
-          enemy.hitFlashTimer = isFinisher ? 0.18 : 0.14;
-          player.energy = Math.min(
-            player.maxEnergy,
-            player.energy + (player.attackIsCounter ? 22 : 12)
-          );
-          const invDist = distPE > 1e-3 ? 1 / distPE : 0;
-          const kx = invDist > 0 ? dxPE * invDist : fx;
-          const kz = invDist > 0 ? dzPE * invDist : fz;
-          let hitWeight = 1;
-          let hitstop = 0.028;
-          if (enemy.hp <= 0) {
-            hitWeight = 5;
-            hitstop = 0.095;
-            feedback.deathStartSeq += 1;
-          } else if (player.attackIsCounter) {
-            hitWeight = 4;
-            hitstop = 0.075;
-          } else if (isFinisher) {
-            hitWeight = 3;
-            hitstop = 0.082;
-          } else if (player.comboStep === 3) {
-            hitWeight = 2;
-            hitstop = 0.048;
-          }
-          feedback.hitstopTimer = hitstop;
-          feedback.hitstopDuration = hitstop;
-          feedback.hitSeq += 1;
-          feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
-          feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
-          feedback.hitDirX = kx;
-          feedback.hitDirZ = kz;
-          feedback.hitWeight = hitWeight;
-          if (enemy.hp <= 0) {
-            enemy.phase = "dying";
-            enemy.phaseDuration = DYING_DURATION;
-            enemy.phaseTimer = DYING_DURATION;
-            enemy.telegraphFlashActive = false;
-            enemy.telegraphProgress = 0;
-            enemy.microDelayTimer = 0;
-            const launchSpeed = isFinisher || player.attackIsCounter ? 22 : 17.5;
-            enemy.vx = kx * launchSpeed;
-            enemy.vz = kz * launchSpeed;
-          } else {
-            const isArmoredPreAttack = enemy.phase === "windup" && enemy.telegraphFlashActive || enemy.phase === "attack";
-            if (isArmoredPreAttack && !player.attackIsCounter) {
-              enemy.microDelayTimer = ARMORED_MICRO_DELAY;
-              enemy.x += kx * 0.07;
-              enemy.z += kz * 0.07;
-            } else if (isArmoredPreAttack && player.attackIsCounter) {
-              enemy.microDelayTimer = ARMORED_MICRO_DELAY * counterMult;
-              enemy.x += kx * 0.65;
-              enemy.z += kz * 0.65;
-              enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.8;
-              enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.8;
-            } else {
-              const staggerDur = STAGGER_DURATION * counterMult * (isFinisher ? 1.35 : 1);
-              const knockback = PLAYER_SLASH_KNOCKBACK * (player.attackIsCounter ? 2.15 : 1) * (isFinisher ? 1.75 : 1);
-              enemy.phase = "stagger";
-              enemy.phaseDuration = staggerDur;
-              enemy.phaseTimer = staggerDur;
-              enemy.telegraphFlashActive = false;
-              enemy.telegraphProgress = 0;
-              enemy.microDelayTimer = 0;
-              if (player.attackIsCounter) {
-                enemy.x += kx * 0.45;
-                enemy.z += kz * 0.45;
-              }
-              enemy.vx = kx * knockback;
-              enemy.vz = kz * knockback;
-            }
-          }
-        }
-      }
-    }
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.skillHitSeq !== enemy.lastHitBySkillSeq && player.skillHitKind !== "none") {
-      const kind = player.skillHitKind;
-      const skillReach = kind === "shockwave" ? 5.2 : 3.8;
-      if (distPE <= skillReach) {
-        enemy.lastHitBySkillSeq = player.skillHitSeq;
-        const fx = Math.sin(player.slashYaw);
-        const fz = Math.cos(player.slashYaw);
-        const invDist = distPE > 1e-3 ? 1 / distPE : 0;
-        const kx = invDist > 0 ? dxPE * invDist : fx;
-        const kz = invDist > 0 ? dzPE * invDist : fz;
-        const isEnh = player.skillType === "enhanced";
-        let dmg = 14;
-        let hitWeight = 2;
-        let hitstop = 0.045;
-        if (kind === "launch") {
-          dmg = isEnh ? 16 : 14;
-          hitWeight = 2;
-          hitstop = 0.048;
-        } else if (kind === "diag_send") {
-          dmg = 24;
-          hitWeight = 3;
-          hitstop = 0.075;
-        } else if (kind === "air_hit1" || kind === "air_hit2") {
-          dmg = 14;
-          hitWeight = 2;
-          hitstop = 0.042;
-        } else if (kind === "shockwave") {
-          dmg = 26;
-          hitWeight = 3;
-          hitstop = 0.088;
-        }
-        enemy.hp = Math.max(0, enemy.hp - dmg);
-        enemy.hitFlashTimer = 0.16;
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-        enemy.microDelayTimer = 0;
-        if (enemy.hp <= 0) {
-          hitWeight = 5;
-          hitstop = 0.095;
-          feedback.deathStartSeq += 1;
-          enemy.phase = "dying";
-          enemy.phaseDuration = DYING_DURATION;
-          enemy.phaseTimer = DYING_DURATION;
-          enemy.airSuspendTimer = 0;
-          enemy.vx = kx * 22;
-          enemy.vz = kz * 22;
-          enemy.vy = Math.max(enemy.vy, 4.5);
-        } else if (kind === "launch") {
-          enemy.phase = "airborne";
-          enemy.phaseDuration = 0;
-          enemy.phaseTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.y = Math.max(enemy.y, 0.2);
-          enemy.vy = isEnh ? 12.8 : 11.2;
-          enemy.vx = kx * 2;
-          enemy.vz = kz * 2;
-        } else if (kind === "diag_send") {
-          enemy.phase = "airborne";
-          enemy.phaseDuration = 0;
-          enemy.phaseTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.vx = fx * 17.5;
-          enemy.vz = fz * 17.5;
-          enemy.vy = -9.5;
-        } else if (kind === "air_hit1" || kind === "air_hit2") {
-          enemy.phase = "airborne";
-          enemy.phaseDuration = 0;
-          enemy.phaseTimer = 0;
-          enemy.airSuspendTimer = 0.24;
-          enemy.vy = 0;
-          enemy.vx = 0;
-          enemy.vz = 0;
-          enemy.y = Math.max(enemy.y, player.y);
-          const desiredX = player.x + fx * 1.55;
-          const desiredZ = player.z + fz * 1.55;
-          enemy.x = enemy.x * 0.4 + desiredX * 0.6;
-          enemy.z = enemy.z * 0.4 + desiredZ * 0.6;
-        } else if (kind === "shockwave") {
-          enemy.phase = "airborne";
-          enemy.phaseDuration = 0;
-          enemy.phaseTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.y = Math.max(enemy.y, 0.14);
-          enemy.vx = kx * 18.5;
-          enemy.vz = kz * 18.5;
-          enemy.vy = 7.2;
-        }
-        feedback.hitstopTimer = hitstop;
-        feedback.hitstopDuration = hitstop;
-        feedback.hitSeq += 1;
-        feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
-        feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
-        feedback.hitDirX = kx;
-        feedback.hitDirZ = kz;
-        feedback.hitWeight = hitWeight;
-      }
-    }
-    if (player.skillPhase === "plunge" && enemy.phase === "airborne" && distPE < 3.6) {
-      enemy.vx = 0;
-      enemy.vz = 0;
-      enemy.vy = -25;
-      enemy.airSuspendTimer = 0;
-      enemy.y = Math.max(0, Math.min(enemy.y, player.y + 0.15));
-    }
-    const inStrictWindupWindow = enemy.phase === "windup" && enemy.telegraphFlashActive && enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
-    const inStrictAttackWindow = enemy.phase === "attack" && enemy.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN && player.dashSeq !== lastProcessedDashSeq && !enemy.perfectDodgedThisAttack && (inStrictWindupWindow || inStrictAttackWindow) && distPE < PERFECT_DODGE_RANGE) {
-      lastProcessedDashSeq = player.dashSeq;
-      enemy.perfectDodgedThisAttack = true;
-      player.invulnTimer = Math.max(player.invulnTimer, 0.45);
-      let quality;
-      let targetScale;
-      let duration;
-      if (enemy.phase === "attack" || enemy.telegraphProgress >= 0.85) {
-        const tightNorm = enemy.phase === "attack" ? 1 : Math.min(1, (enemy.telegraphProgress - 0.85) / 0.15);
-        quality = 0.88 + 0.12 * tightNorm;
-        targetScale = 0.13;
-        duration = 0.68;
-      } else {
-        const lateNorm = Math.max(
-          0,
-          Math.min(1, (enemy.telegraphProgress - PERFECT_DODGE_MIN_TELEGRAPH) / 0.2)
-        );
-        quality = 0.6 + 0.28 * lateNorm;
-        targetScale = 0.2;
-        duration = 0.54;
-      }
-      player.dodgeCounterTimer = duration + 0.14;
-      player.energy = Math.min(player.maxEnergy, player.energy + 18);
-      time.lastDodgeQuality = quality;
-      time.targetScale = targetScale;
-      time.worldTimeScale = targetScale;
-      time.slowDuration = duration;
-      time.slowTimer = duration;
-      time.pulseX = player.x;
-      time.pulseZ = player.z;
-      time.pulseTimer = PULSE_DURATION;
-      time.dodgeTriggerSeq += 1;
-    }
-    if (!wasMicroDelayed && enemy.microDelayTimer <= 0) {
-      if (enemy.attackCooldown > 0) {
-        enemy.attackCooldown = Math.max(0, enemy.attackCooldown - worldDt);
-      }
-      const toPX = player.x - enemy.x;
-      const toPZ = player.z - enemy.z;
-      const distEP = Math.hypot(toPX, toPZ);
-      const dirToPX = distEP > 1e-3 ? toPX / distEP : Math.sin(enemy.yaw);
-      const dirToPZ = distEP > 1e-3 ? toPZ / distEP : Math.cos(enemy.yaw);
-      if (enemy.phase === "chase") {
-        enemy.telegraphFlashActive = false;
-        enemy.telegraphProgress = 0;
-        const targetYaw = Math.atan2(dirToPX, dirToPZ);
-        const yawDiff = wrapAngle(targetYaw - enemy.yaw);
-        const maxTurn = ENEMY_TURN_SPEED * worldDt;
-        if (Math.abs(yawDiff) <= maxTurn) {
-          enemy.yaw = targetYaw;
-        } else {
-          enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
-        }
-        tacticalTimer = Math.max(0, tacticalTimer - worldDt);
-        if (tacticalStance === "commit") {
-          if (enemy.attackCooldown > 0) {
-            pickNextTacticalBeat();
-          }
-        } else if (tacticalTimer <= 0) {
-          if (enemy.attackCooldown <= 0) {
-            tacticalStance = "commit";
-            tacticalTimer = 1.4;
-          } else {
-            pickNextTacticalBeat();
-          }
-        }
-        const perpX = -dirToPZ * strafeDir;
-        const perpZ = dirToPX * strafeDir;
-        let targetVx = 0;
-        let targetVz = 0;
-        if (tacticalStance === "commit") {
-          targetVx = dirToPX * ENEMY_COMMIT_SPEED;
-          targetVz = dirToPZ * ENEMY_COMMIT_SPEED;
-        } else if (distEP > ENEMY_FAR_DIST) {
-          targetVx = dirToPX * ENEMY_CHASE_SPEED + perpX * (ENEMY_STRAFE_SPEED * 0.35);
-          targetVz = dirToPZ * ENEMY_CHASE_SPEED + perpZ * (ENEMY_STRAFE_SPEED * 0.35);
-        } else if (distEP < ENEMY_TOO_CLOSE_DIST) {
-          targetVx = -dirToPX * ENEMY_BACKSTEP_SPEED + perpX * (ENEMY_STRAFE_SPEED * 0.55);
-          targetVz = -dirToPZ * ENEMY_BACKSTEP_SPEED + perpZ * (ENEMY_STRAFE_SPEED * 0.55);
-        } else if (tacticalStance === "hold") {
-          targetVx = 0;
-          targetVz = 0;
-        } else {
-          const radialError = distEP - ENEMY_IDEAL_RANGE;
-          const radialSpeed = Math.max(-1.6, Math.min(1.8, radialError * 1.1));
-          targetVx = perpX * ENEMY_STRAFE_SPEED + dirToPX * radialSpeed;
-          targetVz = perpZ * ENEMY_STRAFE_SPEED + dirToPZ * radialSpeed;
-        }
-        const wallMargin = enemy.cubeSize * 0.5 + 0.9;
-        if (tacticalStance === "strafe" && (Math.abs(enemy.x) > bounds.halfX - wallMargin || Math.abs(enemy.z) > bounds.halfZ - wallMargin)) {
-          if (enemy.x * targetVx > 0 || enemy.z * targetVz > 0) {
-            strafeDir = -strafeDir;
-          }
-        }
-        const dvx = targetVx - enemy.vx;
-        const dvz = targetVz - enemy.vz;
-        const dvDist = Math.hypot(dvx, dvz);
-        const maxDelta = ENEMY_CHASE_ACCEL * worldDt;
-        if (dvDist <= maxDelta) {
-          enemy.vx = targetVx;
-          enemy.vz = targetVz;
-        } else {
-          const s = maxDelta / dvDist;
-          enemy.vx += dvx * s;
-          enemy.vz += dvz * s;
-        }
-        if (enemy.attackCooldown <= 0 && (tacticalStance === "commit" && distEP <= ENEMY_ATTACK_TRIGGER_DIST || distEP <= ENEMY_TOO_CLOSE_DIST + 0.35)) {
-          enemy.phase = "windup";
-          enemy.phaseDuration = WINDUP_DURATION;
-          enemy.phaseTimer = WINDUP_DURATION;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-          enemy.perfectDodgedThisAttack = false;
-          enemy.attackHitPlayer = false;
-          enemy.attackDirX = dirToPX;
-          enemy.attackDirZ = dirToPZ;
-          pickNextTacticalBeat();
-        }
-      } else if (enemy.phase === "windup") {
-        const wasFlashing = enemy.telegraphFlashActive;
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-        const damp = Math.max(0, 1 - 12 * worldDt);
-        enemy.vx *= damp;
-        enemy.vz *= damp;
-        if (enemy.phaseTimer > TELEGRAPH_WINDOW) {
-          const targetYaw = Math.atan2(dirToPX, dirToPZ);
-          const yawDiff = wrapAngle(targetYaw - enemy.yaw);
-          const maxTurn = ENEMY_TURN_SPEED * 1.15 * worldDt;
-          if (Math.abs(yawDiff) <= maxTurn) {
-            enemy.yaw = targetYaw;
-          } else {
-            enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
-          }
-          enemy.attackDirX = Math.sin(enemy.yaw);
-          enemy.attackDirZ = Math.cos(enemy.yaw);
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-        } else {
-          if (!wasFlashing) {
-            enemy.yaw = Math.atan2(dirToPX, dirToPZ);
-            enemy.attackDirX = Math.sin(enemy.yaw);
-            enemy.attackDirZ = Math.cos(enemy.yaw);
-            feedback.telegraphSeq += 1;
-          }
-          enemy.telegraphFlashActive = true;
-          enemy.telegraphProgress = Math.min(
-            1,
-            Math.max(0, 1 - enemy.phaseTimer / TELEGRAPH_WINDOW)
-          );
-        }
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "attack";
-          enemy.phaseDuration = ATTACK_DURATION;
-          enemy.phaseTimer = ATTACK_DURATION;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 1;
-          enemy.attackSeq += 1;
-          enemy.attackHitPlayer = false;
-          enemy.vx = enemy.attackDirX * ATTACK_LUNGE_SPEED;
-          enemy.vz = enemy.attackDirZ * ATTACK_LUNGE_SPEED;
-        }
-      } else if (enemy.phase === "attack") {
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-        const t = 1 - enemy.phaseTimer / ATTACK_DURATION;
-        const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
-        enemy.vx = enemy.attackDirX * lungeSpeed;
-        enemy.vz = enemy.attackDirZ * lungeSpeed;
-        if (!enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < ATTACK_HIT_DIST && Math.abs(player.y - enemy.y) < 1.85) {
-          enemy.attackHitPlayer = true;
-          const pushX = distEP > 1e-3 ? toPX / distEP : enemy.attackDirX;
-          const pushZ = distEP > 1e-3 ? toPZ / distEP : enemy.attackDirZ;
-          player.vx += pushX * 9.5;
-          player.vz += pushZ * 9.5;
-          player.hitFlashTimer = 0.2;
-          player.invulnTimer = 0.45;
-          if (player.skillPhase !== "none") {
-            player.skillPhase = "none";
-            player.skillType = "none";
-            player.skillHitKind = "none";
-            player.skillTimer = 0;
-            player.hasAttackTarget = false;
-            if (player.y > 0) {
-              player.vy = Math.min(player.vy, 0);
-            }
-          }
-          feedback.playerHitSeq += 1;
-        }
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "recover";
-          enemy.phaseDuration = RECOVER_DURATION;
-          enemy.phaseTimer = RECOVER_DURATION;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-        }
-      } else if (enemy.phase === "recover") {
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-        const damp = Math.max(0, 1 - 14 * worldDt);
-        enemy.vx *= damp;
-        enemy.vz *= damp;
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "chase";
-          enemy.attackCooldown = ATTACK_COOLDOWN;
-        }
-      } else if (enemy.phase === "airborne") {
-        const airDt = player.skillPhase === "plunge" ? dt : worldDt;
-        if (enemy.airSuspendTimer > 0) {
-          enemy.airSuspendTimer = Math.max(0, enemy.airSuspendTimer - dt);
-          enemy.vy = 0;
-          const suspDamp = Math.max(0, 1 - 12 * dt);
-          enemy.vx *= suspDamp;
-          enemy.vz *= suspDamp;
-        } else {
-          const airDrag = Math.max(0, 1 - 1.4 * airDt);
-          enemy.vx *= airDrag;
-          enemy.vz *= airDrag;
-          enemy.vy -= 28 * airDt;
-          enemy.y += enemy.vy * airDt;
-        }
-        if (enemy.y <= 0) {
-          enemy.y = 0;
-          if (enemy.vy < -6 && player.skillPhase !== "plunge") {
-            enemy.vy = -enemy.vy * 0.28;
-            enemy.vx *= 0.65;
-            enemy.vz *= 0.65;
-          } else {
-            enemy.vy = 0;
-            if (player.skillPhase !== "plunge") {
-              enemy.phase = "stagger";
-              enemy.phaseDuration = 0.38;
-              enemy.phaseTimer = 0.38;
-            }
-          }
-        }
-      } else if (enemy.phase === "stagger") {
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
-        const damp = Math.max(0, 1 - 10 * worldDt);
-        enemy.vx *= damp;
-        enemy.vz *= damp;
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "chase";
-          enemy.attackCooldown = Math.max(enemy.attackCooldown, 0.35);
-        }
-      } else if (enemy.phase === "dying") {
-        const dyingDt = Math.max(worldDt, dt * 0.62);
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - dyingDt);
-        const skidDamp = Math.max(0, 1 - 3.6 * dyingDt);
-        enemy.vx *= skidDamp;
-        enemy.vz *= skidDamp;
-        enemy.x += enemy.vx * dyingDt;
-        enemy.z += enemy.vz * dyingDt;
-        if (enemy.y > 0 || enemy.vy !== 0) {
-          enemy.vy -= 28 * dyingDt;
-          enemy.y += enemy.vy * dyingDt;
-          if (enemy.y <= 0) {
-            enemy.y = 0;
-            enemy.vy = enemy.vy < -4 ? -enemy.vy * 0.35 : 0;
-          }
-        }
-        if (enemy.phaseTimer <= 0) {
-          enemy.phase = "respawn";
-          enemy.phaseDuration = RESPAWN_DURATION;
-          enemy.phaseTimer = RESPAWN_DURATION;
-          enemy.vx = 0;
-          enemy.vy = 0;
-          enemy.vz = 0;
-          enemy.y = 0;
-          feedback.deathBurstSeq += 1;
-        }
-      } else if (enemy.phase === "respawn") {
-        const respawnDt = Math.max(worldDt, dt * 0.65);
-        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - respawnDt);
-        enemy.vx = 0;
-        enemy.vy = 0;
-        enemy.vz = 0;
-        enemy.y = 0;
-        if (enemy.phaseTimer <= 0) {
-          const spawnX = player.x >= 0 ? -5.5 : 5.5;
-          const spawnZ = player.z >= 0 ? -4 : 4;
-          enemy.x = spawnX;
-          enemy.y = 0;
-          enemy.z = spawnZ;
-          enemy.prevX = spawnX;
-          enemy.prevY = 0;
-          enemy.prevZ = spawnZ;
-          enemy.vx = 0;
-          enemy.vy = 0;
-          enemy.vz = 0;
-          enemy.yaw = Math.atan2(player.x - spawnX, player.z - spawnZ);
-          enemy.prevYaw = enemy.yaw;
-          enemy.hp = enemy.maxHp;
-          enemy.phase = "chase";
-          enemy.phaseTimer = 0;
-          enemy.phaseDuration = 0;
-          enemy.telegraphFlashActive = false;
-          enemy.telegraphProgress = 0;
-          enemy.microDelayTimer = 0;
-          enemy.airSuspendTimer = 0;
-          enemy.hitFlashTimer = 0;
-          enemy.attackCooldown = 0.85;
-          resetTacticalState();
-        }
-      }
-      if (enemy.phase !== "airborne" && enemy.phase !== "dying" && enemy.phase !== "respawn" && (enemy.y > 0 || enemy.vy !== 0)) {
-        enemy.vy -= 28 * worldDt;
-        enemy.y += enemy.vy * worldDt;
-        if (enemy.y <= 0) {
-          enemy.y = 0;
-          enemy.vy = 0;
-        }
-      }
-      if (enemy.phase !== "dying" && enemy.phase !== "respawn") {
-        enemy.x += enemy.vx * worldDt;
-        enemy.z += enemy.vz * worldDt;
-      }
-    }
-    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer <= 0 && Math.abs(player.y - enemy.y) < 1.15) {
-      const sx = enemy.x - player.x;
-      const sz = enemy.z - player.z;
-      const sDist = Math.hypot(sx, sz);
-      const minSep = (player.cubeSize + enemy.cubeSize) * 0.56;
-      if (sDist > 1e-4 && sDist < minSep) {
-        const push = (minSep - sDist) * 0.5;
-        const nx = sx / sDist;
-        const nz = sz / sDist;
-        enemy.x += nx * push;
-        enemy.z += nz * push;
-        player.x -= nx * push;
-        player.z -= nz * push;
-      }
-    }
-    const halfCube = enemy.cubeSize * 0.5;
-    const limitX = bounds.halfX - halfCube;
-    const limitZ = bounds.halfZ - halfCube;
-    const isDying = enemy.phase === "dying";
-    if (enemy.x <= -limitX) {
-      enemy.x = -limitX;
-      if (enemy.vx < 0) enemy.vx = isDying ? -enemy.vx * 0.55 : 0;
-    } else if (enemy.x >= limitX) {
-      enemy.x = limitX;
-      if (enemy.vx > 0) enemy.vx = isDying ? -enemy.vx * 0.55 : 0;
-    }
-    if (enemy.z <= -limitZ) {
-      enemy.z = -limitZ;
-      if (enemy.vz < 0) enemy.vz = isDying ? -enemy.vz * 0.55 : 0;
-    } else if (enemy.z >= limitZ) {
-      enemy.z = limitZ;
-      if (enemy.vz > 0) enemy.vz = isDying ? -enemy.vz * 0.55 : 0;
-    }
-  }
-  function createEnemyAttackArcGeometry(innerRadius, outerRadius, arcAngle, segments) {
-    const vertexCount = (segments + 1) * 2;
-    const positions = new Float32Array(vertexCount * 3);
-    const colors = new Float32Array(vertexCount * 3);
-    const indices = [];
-    const startAngle = -arcAngle * 0.5;
-    for (let i = 0; i <= segments; i++) {
-      const t = i / segments;
-      const angle = startAngle + t * arcAngle;
-      const widthProfile = Math.sin(Math.pow(t, 0.72) * Math.PI);
-      const thickness = (outerRadius - innerRadius) * (0.1 + 0.9 * widthProfile);
-      const rOut = outerRadius;
-      const rIn = outerRadius - thickness;
-      const sinA = Math.sin(angle);
-      const cosA = Math.cos(angle);
-      const vIn = i * 2;
-      const vOut = vIn + 1;
-      positions[vIn * 3] = sinA * rIn;
-      positions[vIn * 3 + 1] = 0;
-      positions[vIn * 3 + 2] = cosA * rIn;
-      positions[vOut * 3] = sinA * rOut;
-      positions[vOut * 3 + 1] = 0;
-      positions[vOut * 3 + 2] = cosA * rOut;
-      const fade = Math.pow(t, 0.6);
-      const hot = Math.pow(t, 2.5);
-      const r = Math.min(1, 1 * fade);
-      const g = Math.min(1, (0.16 * (1 - t) + 0.45 * t + 0.55 * hot) * fade);
-      const b = Math.min(1, (0.72 * (1 - t) + 0.3 * t + 0.5 * hot) * fade);
-      colors[vIn * 3] = r * 0.25;
-      colors[vIn * 3 + 1] = g * 0.25;
-      colors[vIn * 3 + 2] = b * 0.25;
-      colors[vOut * 3] = r;
-      colors[vOut * 3 + 1] = g;
-      colors[vOut * 3 + 2] = b;
-      if (i < segments) {
-        const nextIn = vIn + 2;
-        const nextOut = vIn + 3;
-        indices.push(vIn, vOut, nextOut);
-        indices.push(vIn, nextOut, nextIn);
-      }
-    }
-    const geom = new BufferGeometry();
-    geom.setAttribute("position", new BufferAttribute(positions, 3));
-    geom.setAttribute("color", new BufferAttribute(colors, 3));
-    geom.setIndex(indices);
-    geom.computeVertexNormals();
-    return geom;
-  }
-  function createStarBladeGeometry(length, width) {
-    const hl = length * 0.5;
-    const hw = width * 0.5;
-    const positions = new Float32Array([
-      0,
-      hl,
-      0,
-      hw,
-      0,
-      0,
-      0,
-      -hl,
-      0,
-      -hw,
-      0,
-      0
-    ]);
-    const indices = [0, 1, 2, 0, 2, 3];
-    const geom = new BufferGeometry();
-    geom.setAttribute("position", new BufferAttribute(positions, 3));
-    geom.setIndex(indices);
-    geom.computeVertexNormals();
-    return geom;
-  }
-  function createEnemyGlowDiscTexture() {
-    const size = 128;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      const c = size * 0.5;
-      const grad = ctx.createRadialGradient(c, c, 4, c, c, c);
-      grad.addColorStop(0, "rgba(217, 70, 239, 0.45)");
-      grad.addColorStop(0.48, "rgba(124, 58, 237, 0.18)");
-      grad.addColorStop(1, "rgba(90, 20, 160, 0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, size, size);
-    }
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    return tex;
-  }
-  function createEnemyVisuals(cubeSize) {
-    const root = new Group();
-    root.name = "Enemy3DRoot";
-    const halfCube = cubeSize * 0.5;
-    const cubeGeo = new BoxGeometry(cubeSize, cubeSize, cubeSize);
-    const cubeMat = new MeshStandardMaterial({
-      color: 1181983,
-      emissive: 1706286,
-      emissiveIntensity: 0.72,
-      metalness: 0.78,
-      roughness: 0.24
-    });
-    const cubeMesh = new Mesh(cubeGeo, cubeMat);
-    cubeMesh.position.y = halfCube;
-    root.add(cubeMesh);
-    const edgesGeo = new EdgesGeometry(cubeGeo);
-    const edgesMat = new LineBasicMaterial({ color: 9133302 });
-    const edgeLines = new LineSegments(edgesGeo, edgesMat);
-    edgeLines.scale.setScalar(1.005);
-    cubeMesh.add(edgeLines);
-    const glowDiscTex = createEnemyGlowDiscTexture();
-    const glowDiscGeo = new PlaneGeometry(cubeSize * 2.6, cubeSize * 2.6);
-    const glowDiscMat = new MeshBasicMaterial({
-      map: glowDiscTex,
-      transparent: true,
-      opacity: 0.75,
-      blending: AdditiveBlending,
-      depthWrite: false
-    });
-    const glowDisc = new Mesh(glowDiscGeo, glowDiscMat);
-    glowDisc.rotation.x = -Math.PI * 0.5;
-    glowDisc.position.y = 0.016;
-    root.add(glowDisc);
-    const shardGeo = new OctahedronGeometry(1, 0);
-    const shardMaterials = [];
-    for (let i = 0; i < CRYSTAL_SHARDS.length; i++) {
-      const spec = CRYSTAL_SHARDS[i];
-      const mat = new MeshStandardMaterial({
-        color: 16777215,
-        emissive: 16777215,
-        emissiveIntensity: 1.35,
-        metalness: 0.52,
-        roughness: 0.14,
-        flatShading: true
-      });
-      shardMaterials.push(mat);
-      const shard = new Mesh(shardGeo, mat);
-      shard.position.set(spec.px * cubeSize, spec.py * cubeSize, spec.pz * cubeSize);
-      shard.rotation.set(spec.rx, spec.ry, spec.rz);
-      shard.scale.set(spec.sx * cubeSize, spec.sy * cubeSize, spec.sz * cubeSize);
-      cubeMesh.add(shard);
-    }
-    const telegraphGroup = new Group();
-    telegraphGroup.visible = false;
-    root.add(telegraphGroup);
-    const mainBladeGeo = createStarBladeGeometry(cubeSize * 3.1, cubeSize * 0.24);
-    const diagBladeGeo = createStarBladeGeometry(cubeSize * 1.9, cubeSize * 0.15);
-    const coreStarGeo = new OctahedronGeometry(cubeSize * 0.24, 0);
-    const starRingGeo = new RingGeometry(cubeSize * 0.72, cubeSize * 0.84, 32);
-    const starMainMat = new MeshBasicMaterial({
-      color: 16774338,
-      transparent: true,
-      opacity: 0.96,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const starAccentMat = new MeshBasicMaterial({
-      color: 16722565,
-      transparent: true,
-      opacity: 0.88,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const starRingMat = new MeshBasicMaterial({
-      color: 16762941,
-      transparent: true,
-      opacity: 0.85,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const starFace = new Group();
-    starFace.rotation.x = -0.58;
-    telegraphGroup.add(starFace);
-    const vBlade = new Mesh(mainBladeGeo, starMainMat);
-    starFace.add(vBlade);
-    const hBlade = new Mesh(mainBladeGeo, starMainMat);
-    hBlade.rotation.z = Math.PI * 0.5;
-    starFace.add(hBlade);
-    const dBlade1 = new Mesh(diagBladeGeo, starAccentMat);
-    dBlade1.rotation.z = Math.PI * 0.25;
-    starFace.add(dBlade1);
-    const dBlade2 = new Mesh(diagBladeGeo, starAccentMat);
-    dBlade2.rotation.z = -Math.PI * 0.25;
-    starFace.add(dBlade2);
-    const starRing = new Mesh(starRingGeo, starRingMat);
-    starFace.add(starRing);
-    const starCore = new Mesh(coreStarGeo, starMainMat);
-    starFace.add(starCore);
-    const attackArcGroup = new Group();
-    attackArcGroup.visible = false;
-    root.add(attackArcGroup);
-    const enemyArcGeo = createEnemyAttackArcGeometry(
-      cubeSize * 0.78,
-      cubeSize * 1.95,
-      Math.PI * 0.86,
-      24
-    );
-    const enemyArcMat = new MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.92,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const enemyArcMesh = new Mesh(enemyArcGeo, enemyArcMat);
-    attackArcGroup.add(enemyArcMesh);
-    const hpGroup = new Group();
-    hpGroup.rotation.x = -0.62;
-    root.add(hpGroup);
-    const hpBarWidth = cubeSize * 1.25;
-    const hpBarHeight = 0.095;
-    const hpBgGeo = new PlaneGeometry(hpBarWidth + 0.06, hpBarHeight + 0.05);
-    const hpBgMat = new MeshBasicMaterial({
-      color: 592664,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const hpBgMesh = new Mesh(hpBgGeo, hpBgMat);
-    hpGroup.add(hpBgMesh);
-    const hpFillGeo = new PlaneGeometry(hpBarWidth, hpBarHeight);
-    hpFillGeo.translate(hpBarWidth * 0.5, 0, 0);
-    const hpFillMat = new MeshBasicMaterial({
-      color: 16007054,
-      transparent: true,
-      opacity: 0.94,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const hpFillMesh = new Mesh(hpFillGeo, hpFillMat);
-    hpFillMesh.position.set(-hpBarWidth * 0.5, 0, 6e-3);
-    hpGroup.add(hpFillMesh);
-    const pulseRingGeo = new RingGeometry(0.68, 1, 48);
-    const pulseRingMat = new MeshBasicMaterial({
-      color: 6813951,
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const pulseRing = new Mesh(pulseRingGeo, pulseRingMat);
-    pulseRing.rotation.x = -Math.PI * 0.5;
-    pulseRing.position.y = 0.045;
-    pulseRing.visible = false;
-    root.add(pulseRing);
-    const innerPulseGeo = new RingGeometry(0.86, 0.94, 48);
-    const innerPulseMat = new MeshBasicMaterial({
-      color: 16777215,
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const innerPulseMesh = new Mesh(innerPulseGeo, innerPulseMat);
-    pulseRing.add(innerPulseMesh);
-    const shardBurstGroup = new Group();
-    shardBurstGroup.visible = false;
-    root.add(shardBurstGroup);
-    const dataSquareGeo = new PlaneGeometry(0.32, 0.32);
-    const dataBarGeo = new BoxGeometry(0.46, 0.075, 0.075);
-    const dataCubeGeo = new BoxGeometry(0.21, 0.21, 0.21);
-    const burstRingGeo = new RingGeometry(0.45, 0.92, 40);
-    const burstRingMat = new MeshBasicMaterial({
-      color: 16731634,
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const burstRingMesh = new Mesh(burstRingGeo, burstRingMat);
-    burstRingMesh.rotation.x = -Math.PI * 0.5;
-    burstRingMesh.position.y = 0.06;
-    shardBurstGroup.add(burstRingMesh);
-    const burstCoreGeo = new OctahedronGeometry(0.7, 0);
-    const burstCoreMat = new MeshBasicMaterial({
-      color: 16777215,
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false
-    });
-    const burstCoreMesh = new Mesh(burstCoreGeo, burstCoreMat);
-    burstCoreMesh.position.y = halfCube;
-    shardBurstGroup.add(burstCoreMesh);
-    const shardHexPalette = [
-      2290687,
-      // electric cyan
-      16719828,
-      // hot magenta
-      16777215,
-      // blinding white
-      16770560,
-      // neon yellow
-      11032055,
-      // hyper violet
-      3735452
-      // neon mint
-    ];
-    const dataShards = [];
-    for (let i = 0; i < DATA_SHARD_COUNT; i++) {
-      const geomKind = i % 3;
-      const geom = geomKind === 0 ? dataSquareGeo : geomKind === 1 ? dataBarGeo : dataCubeGeo;
-      const mat = new MeshBasicMaterial({
-        color: shardHexPalette[i % shardHexPalette.length],
-        transparent: true,
-        opacity: 1,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        side: DoubleSide
-      });
-      const mesh = new Mesh(geom, mat);
-      shardBurstGroup.add(mesh);
-      const angle = i / DATA_SHARD_COUNT * Math.PI * 2 + i % 5 * 0.27;
-      const horizSpeed = 3.2 + i * 37 % 100 * 0.068;
-      const upSpeed = 4.6 + i * 53 % 100 * 0.064;
-      dataShards.push({
-        mesh,
-        mat,
-        vx: Math.cos(angle) * horizSpeed,
-        vy: upSpeed,
-        vz: Math.sin(angle) * horizSpeed,
-        rx0: i * 1.1 % (Math.PI * 2),
-        ry0: i * 1.7 % (Math.PI * 2),
-        rz0: i * 2.3 % (Math.PI * 2),
-        rxRate: (i % 2 === 0 ? 1 : -1) * (8 + i % 7 * 2.1),
-        ryRate: (i % 3 === 0 ? 1 : -1) * (7 + i % 5 * 2.4),
-        rzRate: (i % 2 === 1 ? 1 : -1) * (9 + i % 6 * 1.9),
-        baseScale: 0.72 + i * 29 % 100 * 8e-3,
-        life: 0.74 + i * 41 % 100 * 48e-4
-      });
-    }
-    const impactSparksGroup = new Group();
-    root.add(impactSparksGroup);
-    const sparkNeedleGeo = new OctahedronGeometry(1, 0);
-    sparkNeedleGeo.scale(0.045, 0.045, 0.34);
-    const impactSparks = [];
-    for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
-      const mat = new MeshBasicMaterial({
-        color: 3733759,
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false
-      });
-      const mesh = new Mesh(sparkNeedleGeo, mat);
-      mesh.visible = false;
-      impactSparksGroup.add(mesh);
-      impactSparks.push({
-        mesh,
-        mat,
-        active: false,
-        age: 0,
-        life: 0.25,
-        x: 0,
-        y: 0,
-        z: 0,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        lenScale: 1,
-        widthScale: 1
-      });
-    }
-    const cutFlashGroup = new Group();
-    cutFlashGroup.visible = false;
-    root.add(cutFlashGroup);
-    const cutFlashFace = new Group();
-    cutFlashFace.rotation.x = -0.52;
-    cutFlashGroup.add(cutFlashFace);
-    const cutPrimaryGeo = createStarBladeGeometry(2.35, 0.22);
-    const cutSecondaryGeo = createStarBladeGeometry(1.1, 0.14);
-    const cutCoreGeo = new OctahedronGeometry(0.22, 0);
-    const cutPrimaryMat = new MeshBasicMaterial({
-      color: 16777215,
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const cutAccentMat = new MeshBasicMaterial({
-      color: 2290687,
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide
-    });
-    const cutPrimaryMesh = new Mesh(cutPrimaryGeo, cutPrimaryMat);
-    cutFlashFace.add(cutPrimaryMesh);
-    const cutSecondaryMesh = new Mesh(cutSecondaryGeo, cutAccentMat);
-    cutSecondaryMesh.rotation.z = Math.PI * 0.5;
-    cutFlashFace.add(cutSecondaryMesh);
-    const cutCoreMesh = new Mesh(cutCoreGeo, cutPrimaryMat);
-    cutFlashFace.add(cutCoreMesh);
-    const sparkColorCyan = new Color(2290687);
-    const sparkColorWhite = new Color(16777215);
-    const sparkColorSky = new Color(3718648);
-    const sparkColorMagenta = new Color(16723701);
-    const sparkColorGold = new Color(16765503);
-    const sparkColorGoldWhite = new Color(16774584);
-    let lastSparkHitSeq = 0;
-    let cutFlashTimer = 0;
-    let cutFlashDuration = 0.13;
-    let cutFlashBaseScale = 1;
-    let cutFlashAngle = 0.45;
-    let lastRenderTimeSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : 0;
-    let wasRespawning = false;
-    let burstOriginX = 0;
-    let burstOriginZ = 0;
-    const baseBodyColor = new Color(1181983);
-    const baseBodyEmissive = new Color(1706286);
-    const hitBodyEmissive = new Color(16773112);
-    const baseEdgeColor = new Color(9133302);
-    const armoredEdgeColor = new Color(16762941);
-    const hitEdgeColor = new Color(16777215);
-    const strobePalette = [
-      new Color(16777215),
-      new Color(16711864),
-      new Color(63231),
-      new Color(16773120),
-      new Color(10289407),
-      new Color(16718411)
-    ];
-    function triggerImpactBurst(fb, hitHeightY) {
-      const w = fb.hitWeight;
-      const baseYaw = Math.atan2(fb.hitDirX, fb.hitDirZ);
-      const sparkCount = w === 1 ? 9 : w === 2 ? 13 : IMPACT_SPARK_COUNT;
-      const spreadRad = w === 1 ? 0.78 : w === 2 ? 1.02 : w === 3 ? 1.38 : w === 4 ? 1.3 : 1.85;
-      const minSpeed = w === 1 ? 5.6 : w === 2 ? 7.4 : w === 3 ? 9.8 : w === 4 ? 9.2 : 11.2;
-      const speedSpan = w === 1 ? 4.8 : w === 2 ? 6.6 : w === 3 ? 9.4 : w === 4 ? 8.8 : 11.2;
-      const lenBase = w === 1 ? 0.85 : w === 2 ? 1.08 : w === 3 ? 1.48 : w === 4 ? 1.38 : 1.65;
-      const widthBase = w === 1 ? 0.85 : w === 2 ? 1 : w === 3 ? 1.32 : w === 4 ? 1.25 : 1.45;
-      const lifeBase = w === 1 ? 0.17 : w === 2 ? 0.21 : w === 3 ? 0.28 : w === 4 ? 0.26 : 0.34;
-      const seed = fb.hitSeq * 73;
-      for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
-        const slot = impactSparks[i];
-        if (i >= sparkCount) {
-          slot.active = false;
-          slot.mesh.visible = false;
-          continue;
-        }
-        const frac = sparkCount > 1 ? i / (sparkCount - 1) - 0.5 : 0;
-        const jitter = ((i * 37 + seed) % 100 * 0.01 - 0.5) * 0.34;
-        const yaw = baseYaw + frac * spreadRad * 2 + jitter;
-        const speedNorm = (i * 53 + seed) % 100 * 0.01;
-        const speed = minSpeed + speedSpan * speedNorm;
-        const upSpeed = 1.8 + (i * 29 + seed) % 100 * 0.01 * (w >= 3 ? 6.4 : 4.2);
-        slot.active = true;
-        slot.age = 0;
-        slot.life = lifeBase + (i * 41 + seed) % 100 * 0.01 * 0.11;
-        slot.x = fb.hitX;
-        slot.y = 0.65 + hitHeightY + ((i * 19 + seed) % 100 * 0.01 - 0.5) * 0.22;
-        slot.z = fb.hitZ;
-        slot.vx = Math.sin(yaw) * speed;
-        slot.vy = upSpeed;
-        slot.vz = Math.cos(yaw) * speed;
-        slot.lenScale = lenBase * (0.72 + speedNorm * 0.65);
-        slot.widthScale = widthBase * (0.75 + (i * 13 + seed) % 100 * 0.01 * 0.45);
-        if (w === 1) {
-          slot.mat.color.copy(i % 3 === 0 ? sparkColorWhite : sparkColorCyan);
-        } else if (w === 2) {
-          slot.mat.color.copy(
-            i % 3 === 0 ? sparkColorWhite : i % 2 === 0 ? sparkColorSky : sparkColorCyan
-          );
-        } else if (w === 3) {
-          slot.mat.color.copy(
-            i % 3 === 0 ? sparkColorWhite : i % 2 === 0 ? sparkColorMagenta : sparkColorSky
-          );
-        } else if (w === 4) {
-          slot.mat.color.copy(
-            i % 3 === 0 ? sparkColorWhite : i % 2 === 0 ? sparkColorGold : sparkColorGoldWhite
-          );
-        } else {
-          slot.mat.color.copy(
-            i % 3 === 0 ? sparkColorWhite : i % 2 === 0 ? sparkColorMagenta : sparkColorCyan
-          );
-        }
-        slot.mat.opacity = 1;
-        slot.mesh.visible = true;
-      }
-      cutFlashDuration = w >= 3 ? 0.16 : 0.13;
-      cutFlashTimer = cutFlashDuration;
-      cutFlashBaseScale = w === 1 ? 0.92 : w === 2 ? 1.18 : w === 3 ? 1.62 : w === 4 ? 1.52 : 1.92;
-      cutFlashAngle = (fb.hitSeq & 1) === 1 ? 0.48 : -0.52;
-      cutFlashGroup.position.set(fb.hitX, 0.65 + hitHeightY, fb.hitZ);
-      cutFlashGroup.visible = true;
-      if (w === 4) {
-        cutPrimaryMat.color.copy(sparkColorGoldWhite);
-        cutAccentMat.color.copy(sparkColorGold);
-      } else if (w === 5) {
-        cutPrimaryMat.color.copy(sparkColorWhite);
-        cutAccentMat.color.copy(sparkColorMagenta);
-      } else if (w === 3) {
-        cutPrimaryMat.color.copy(sparkColorWhite);
-        cutAccentMat.color.copy(sparkColorMagenta);
-      } else if (w === 2) {
-        cutPrimaryMat.color.copy(sparkColorWhite);
-        cutAccentMat.color.copy(sparkColorSky);
-      } else {
-        cutPrimaryMat.color.copy(sparkColorWhite);
-        cutAccentMat.color.copy(sparkColorCyan);
-      }
-    }
-    function updateVisuals(enemy, time, alpha, feedback) {
-      const nowSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : lastRenderTimeSec;
-      const vfxDt = Math.min(0.05, Math.max(0, nowSec - lastRenderTimeSec));
-      lastRenderTimeSec = nowSec;
-      const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
-      const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
-      const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
-      const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
-      if (feedback && feedback.hitSeq !== lastSparkHitSeq) {
-        lastSparkHitSeq = feedback.hitSeq;
-        triggerImpactBurst(feedback, iy);
-      }
-      for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
-        const s = impactSparks[i];
-        if (!s.active) continue;
-        s.age += vfxDt;
-        if (s.age >= s.life) {
-          s.active = false;
-          s.mesh.visible = false;
-          continue;
-        }
-        const drag = Math.max(0, 1 - 3.2 * vfxDt);
-        s.vx *= drag;
-        s.vz *= drag;
-        s.vy -= 18 * vfxDt;
-        s.x += s.vx * vfxDt;
-        s.y += s.vy * vfxDt;
-        s.z += s.vz * vfxDt;
-        if (s.y < 0.04) {
-          s.y = 0.04;
-          if (s.vy < 0) s.vy = -s.vy * 0.42;
-        }
-        const lifeNorm = s.age / s.life;
-        const horizSpeed = Math.hypot(s.vx, s.vz);
-        const yaw = Math.atan2(s.vx, s.vz);
-        const pitch = -Math.atan2(s.vy, Math.max(1e-3, horizSpeed));
-        s.mesh.position.set(s.x, s.y, s.z);
-        s.mesh.rotation.set(pitch, yaw, 0, "YXZ");
-        const taper = 1 - lifeNorm * 0.72;
-        s.mesh.scale.set(
-          s.widthScale * taper,
-          s.widthScale * taper,
-          s.lenScale * (0.45 + 0.85 * (1 - lifeNorm))
-        );
-        s.mat.opacity = Math.pow(Math.max(0, 1 - lifeNorm), 1.35);
-      }
-      if (cutFlashTimer > 0) {
-        cutFlashTimer = Math.max(0, cutFlashTimer - vfxDt);
-        const t = 1 - cutFlashTimer / cutFlashDuration;
-        const pop = t < 0.22 ? 0.55 + t / 0.22 * 0.65 : 1.2 - (t - 0.22) * 0.22;
-        const pinch = t < 0.25 ? 1 : Math.max(0.05, 1 - (t - 0.25) / 0.75);
-        const fade = Math.pow(Math.max(0, 1 - t), 1.45);
-        cutFlashGroup.visible = cutFlashTimer > 0;
-        cutFlashFace.rotation.z = cutFlashAngle + t * 0.12;
-        cutPrimaryMesh.scale.set(cutFlashBaseScale * pinch, cutFlashBaseScale * pop, 1);
-        cutSecondaryMesh.scale.set(
-          cutFlashBaseScale * pinch * 0.9,
-          cutFlashBaseScale * pop * 0.9,
-          1
-        );
-        cutCoreMesh.scale.setScalar(cutFlashBaseScale * Math.max(0.05, 1 - t));
-        cutPrimaryMat.opacity = 0.98 * fade;
-        cutAccentMat.opacity = 0.9 * fade;
-      } else {
-        cutFlashGroup.visible = false;
-      }
-      if (time.pulseTimer > 0) {
-        const pNorm = Math.min(1, Math.max(0, 1 - time.pulseTimer / PULSE_DURATION));
-        const easeOut = 1 - Math.pow(1 - pNorm, 3);
-        pulseRing.visible = true;
-        pulseRing.position.set(time.pulseX, 0.045, time.pulseZ);
-        const ringScale = 0.65 + easeOut * 11.8;
-        pulseRing.scale.set(ringScale, ringScale, 1);
-        const fade = Math.pow(1 - pNorm, 1.45);
-        pulseRingMat.opacity = 0.88 * fade;
-        innerPulseMat.opacity = 0.95 * fade;
-      } else {
-        pulseRing.visible = false;
-      }
-      if (enemy.phase === "respawn") {
-        if (!wasRespawning) {
-          wasRespawning = true;
-          burstOriginX = enemy.x;
-          burstOriginZ = enemy.z;
-        }
-        cubeMesh.visible = false;
-        glowDisc.visible = false;
-        hpGroup.visible = false;
-        telegraphGroup.visible = false;
-        attackArcGroup.visible = false;
-        const burstElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
-        shardBurstGroup.visible = true;
-        shardBurstGroup.position.set(burstOriginX, 0, burstOriginZ);
-        if (burstElapsed < 0.32) {
-          const bt = burstElapsed / 0.32;
-          const bEase = 1 - Math.pow(1 - bt, 3);
-          burstRingMesh.visible = true;
-          const rScale = 0.55 + bEase * 4.9;
-          burstRingMesh.scale.set(rScale, rScale, 1);
-          burstRingMat.opacity = (1 - bt) * 0.92;
-          burstCoreMesh.visible = true;
-          const cScale = 0.75 + bEase * 1.9;
-          burstCoreMesh.scale.setScalar(cScale);
-          burstCoreMesh.rotation.set(bt * 4, bt * 6, 0);
-          burstCoreMat.opacity = Math.pow(1 - bt, 1.8) * 0.95;
-        } else {
-          burstRingMesh.visible = false;
-          burstCoreMesh.visible = false;
-        }
-        const gravity = 22;
-        const startY = halfCube * 0.95;
-        const floorY = 0.08;
-        for (let i = 0; i < dataShards.length; i++) {
-          const s = dataShards[i];
-          if (burstElapsed >= s.life) {
-            s.mesh.visible = false;
-            continue;
-          }
-          s.mesh.visible = true;
-          const t = burstElapsed;
-          const lifeNorm = t / s.life;
-          const disc = s.vy * s.vy + 2 * gravity * (startY - floorY);
-          const tHit = (s.vy + Math.sqrt(disc)) / gravity;
-          let py;
-          let px;
-          let pz;
-          if (t <= tHit) {
-            py = startY + s.vy * t - 0.5 * gravity * t * t;
-            px = s.vx * t;
-            pz = s.vz * t;
-          } else {
-            const dtAfter = t - tHit;
-            const vImpact = gravity * tHit - s.vy;
-            const vBounce = vImpact * 0.48;
-            py = Math.max(floorY, floorY + vBounce * dtAfter - 0.5 * gravity * dtAfter * dtAfter);
-            px = s.vx * tHit + s.vx * 0.62 * dtAfter;
-            pz = s.vz * tHit + s.vz * 0.62 * dtAfter;
-          }
-          s.mesh.position.set(px, py, pz);
-          s.mesh.rotation.set(
-            s.rx0 + s.rxRate * t,
-            s.ry0 + s.ryRate * t,
-            s.rz0 + s.rzRate * t
-          );
-          const shrink = lifeNorm < 0.62 ? 1 : Math.max(0.01, 1 - (lifeNorm - 0.62) / 0.38);
-          s.mesh.scale.setScalar(s.baseScale * shrink);
-          s.mat.opacity = Math.pow(Math.max(0, 1 - lifeNorm), 1.35);
-        }
-        return;
-      }
-      wasRespawning = false;
-      shardBurstGroup.visible = false;
-      if (enemy.phase === "dying") {
-        cubeMesh.visible = true;
-        glowDisc.visible = true;
-        hpGroup.visible = false;
-        telegraphGroup.visible = false;
-        attackArcGroup.visible = false;
-        const dyingElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
-        const dyingT = enemy.phaseDuration > 0 ? Math.min(1, dyingElapsed / enemy.phaseDuration) : 1;
-        const amp = 0.08 + 0.24 * dyingT;
-        const jx = (Math.sin(dyingElapsed * 173) + Math.cos(dyingElapsed * 293) * 0.6) * amp;
-        const jy = Math.abs(Math.sin(dyingElapsed * 137)) * (0.14 + 0.24 * dyingT);
-        const jz = (Math.cos(dyingElapsed * 197) + Math.sin(dyingElapsed * 251) * 0.6) * amp;
-        cubeMesh.position.set(ix + jx, iy + halfCube + jy, iz + jz);
-        cubeMesh.rotation.set(
-          Math.sin(dyingElapsed * 95) * 0.38 * (0.35 + dyingT),
-          iYaw + dyingElapsed * 9.5,
-          Math.cos(dyingElapsed * 113) * 0.38 * (0.35 + dyingT)
-        );
-        cubeMesh.scale.set(
-          1 + Math.sin(dyingElapsed * 160) * 0.38 * (0.3 + dyingT),
-          1 + Math.cos(dyingElapsed * 190) * 0.42 * (0.3 + dyingT),
-          1 + Math.sin(dyingElapsed * 145 + 1.4) * 0.38 * (0.3 + dyingT)
-        );
-        glowDisc.position.set(ix, 0.018, iz);
-        glowDisc.scale.setScalar(Math.max(0.45, 1 - iy * 0.14));
-        glowDiscMat.opacity = Math.max(0.2, 0.75 - iy * 0.16);
-        const strobeIdx = Math.floor(dyingElapsed * 42) % strobePalette.length;
-        cubeMat.color.copy(strobePalette[(strobeIdx + 1) % strobePalette.length]);
-        cubeMat.emissive.copy(strobePalette[strobeIdx]);
-        cubeMat.emissiveIntensity = 2.6 + 2 * dyingT;
-        edgesMat.color.copy(strobePalette[(strobeIdx + 2) % strobePalette.length]);
-        for (let i = 0; i < shardMaterials.length; i++) {
-          const mat = shardMaterials[i];
-          const sColor = strobePalette[(strobeIdx + i) % strobePalette.length];
-          mat.color.copy(sColor);
-          mat.emissive.copy(sColor);
-          mat.emissiveIntensity = 3.2;
-        }
-        return;
-      }
-      cubeMesh.visible = true;
-      glowDisc.visible = true;
-      hpGroup.visible = true;
-      let jitterX = 0;
-      let jitterZ = 0;
-      let squashAmp = 0;
-      if (enemy.microDelayTimer > 0) {
-        const jPhase = enemy.microDelayTimer * 180;
-        jitterX += Math.sin(jPhase) * 0.065;
-        jitterZ += Math.cos(jPhase * 1.3) * 0.065;
-      }
-      if (feedback && (feedback.hitstopTimer > 0 || enemy.hitFlashTimer > 0)) {
-        const w = feedback.hitWeight;
-        const weightAmp = w === 1 ? 0.55 : w === 2 ? 0.8 : w === 3 ? 1.38 : w === 4 ? 1.28 : 1.65;
-        const inHitstop = feedback.hitstopTimer > 0;
-        const decay = inHitstop ? 1 : Math.min(1, enemy.hitFlashTimer / 0.14) * 0.6;
-        const perpX = -feedback.hitDirZ;
-        const perpZ = feedback.hitDirX;
-        const vibWave = Math.sin(nowSec * 155) * (inHitstop ? 0.11 : 0.065) * weightAmp * decay;
-        jitterX += perpX * vibWave;
-        jitterZ += perpZ * vibWave;
-        squashAmp = 0.14 * weightAmp * decay;
-      }
-      cubeMesh.position.set(ix + jitterX, iy + halfCube, iz + jitterZ);
-      cubeMesh.rotation.set(0, iYaw, 0);
-      glowDisc.position.set(ix, 0.018, iz);
-      glowDisc.scale.setScalar(Math.max(0.45, 1 - iy * 0.14));
-      glowDiscMat.opacity = Math.max(0.2, 0.75 - iy * 0.16);
-      let sx = 1;
-      let sy = 1;
-      let sz = 1;
-      if (enemy.phase === "airborne") {
-        cubeMesh.rotation.x = Math.max(-0.55, Math.min(0.55, -enemy.vy * 0.04));
-        cubeMesh.rotation.z = Math.sin(enemy.worldClock * 11) * 0.22;
-        sx = 0.94;
-        sy = 1.08;
-        sz = 0.94;
-      } else if (enemy.phase === "windup") {
-        const p = enemy.telegraphFlashActive ? 0.5 + 0.5 * enemy.telegraphProgress : 0.35;
-        sx = 1 + 0.08 * p;
-        sy = 1 - 0.1 * p;
-        sz = 1 + 0.08 * p;
-      } else if (enemy.phase === "attack") {
-        sx = 0.88;
-        sy = 0.92;
-        sz = 1.24;
-      } else if (enemy.phase === "stagger") {
-        const st = enemy.phaseDuration > 0 ? enemy.phaseTimer / enemy.phaseDuration : 0;
-        sx = 1 + 0.08 * st;
-        sy = 1 - 0.06 * st;
-        sz = 1 - 0.08 * st;
-        cubeMesh.rotation.z = Math.sin(st * Math.PI * 3) * 0.14 * st;
-      }
-      if (squashAmp > 0) {
-        sx *= 1 + squashAmp * 0.85;
-        sy *= 1 + squashAmp * 0.55;
-        sz *= Math.max(0.62, 1 - squashAmp * 1.15);
-      }
-      cubeMesh.scale.set(sx, sy, sz);
-      const isHitFlashing = enemy.hitFlashTimer > 0;
-      const hueBase = enemy.worldClock * 0.38 % 1;
-      if (isHitFlashing) {
-        cubeMat.color.copy(baseBodyColor);
-        cubeMat.emissive.copy(hitBodyEmissive);
-        cubeMat.emissiveIntensity = 1.9;
-        edgesMat.color.copy(hitEdgeColor);
-      } else {
-        cubeMat.color.copy(baseBodyColor);
-        cubeMat.emissive.copy(baseBodyEmissive);
-        cubeMat.emissiveIntensity = enemy.telegraphFlashActive ? 1.15 : 0.72;
-        edgesMat.color.copy(enemy.telegraphFlashActive ? armoredEdgeColor : baseEdgeColor);
-      }
-      for (let i = 0; i < shardMaterials.length; i++) {
-        const mat = shardMaterials[i];
-        if (isHitFlashing) {
-          mat.color.setRGB(1, 1, 1);
-          mat.emissive.setRGB(1, 0.92, 0.98);
-          mat.emissiveIntensity = 2.4;
-        } else {
-          const hue = (hueBase + CRYSTAL_SHARDS[i].hueOffset) % 1;
-          const emHue = (hue + 0.09) % 1;
-          mat.color.setHSL(hue, 0.95, 0.58);
-          mat.emissive.setHSL(emHue, 1, 0.52);
-          mat.emissiveIntensity = enemy.telegraphFlashActive ? 1.85 : 1.35;
-        }
-      }
-      if (enemy.telegraphFlashActive) {
-        const p = enemy.telegraphProgress;
-        telegraphGroup.visible = true;
-        telegraphGroup.position.set(ix, iy + cubeSize * 1.08, iz);
-        const flareScale = p < 0.22 ? 0.35 + p / 0.22 * 0.95 : 1.3 - (p - 0.22) * 0.35;
-        const pulse = 1 + Math.sin(p * Math.PI * 3) * 0.12;
-        starFace.scale.setScalar(flareScale * pulse);
-        starFace.rotation.z = p * 0.65;
-        const ringScale = 1.65 - p * 1.15;
-        starRing.scale.setScalar(Math.max(0.3, ringScale));
-        const flashAlpha = p < 0.12 ? p / 0.12 : 1;
-        starMainMat.opacity = 0.96 * flashAlpha;
-        starAccentMat.opacity = (0.75 + 0.25 * p) * flashAlpha;
-        starRingMat.opacity = (0.55 + 0.45 * p) * flashAlpha;
-      } else {
-        telegraphGroup.visible = false;
-      }
-      if (enemy.phase === "attack" && enemy.phaseDuration > 0) {
-        const t = Math.min(1, Math.max(0, 1 - enemy.phaseTimer / enemy.phaseDuration));
-        const inv = 1 - t;
-        const easeOut = 1 - inv * inv * inv;
-        attackArcGroup.visible = true;
-        attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
-        attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
-        const arcScale = 0.8 + easeOut * 0.35;
-        attackArcGroup.scale.set(arcScale, 1, arcScale);
-        enemyArcMat.opacity = 0.95 * (1 - t * 0.8);
-      } else {
-        attackArcGroup.visible = false;
-      }
-      const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-      hpGroup.position.set(ix, iy + cubeSize + 0.72, iz);
-      hpFillMesh.scale.x = Math.max(1e-3, hpRatio);
-      hpFillMesh.visible = hpRatio > 0;
-    }
-    function dispose() {
-      cubeGeo.dispose();
-      cubeMat.dispose();
-      edgesGeo.dispose();
-      edgesMat.dispose();
-      glowDiscGeo.dispose();
-      glowDiscMat.dispose();
-      glowDiscTex.dispose();
-      shardGeo.dispose();
-      for (let i = 0; i < shardMaterials.length; i++) {
-        shardMaterials[i].dispose();
-      }
-      mainBladeGeo.dispose();
-      diagBladeGeo.dispose();
-      coreStarGeo.dispose();
-      starRingGeo.dispose();
-      starMainMat.dispose();
-      starAccentMat.dispose();
-      starRingMat.dispose();
-      enemyArcGeo.dispose();
-      enemyArcMat.dispose();
-      hpBgGeo.dispose();
-      hpBgMat.dispose();
-      hpFillGeo.dispose();
-      hpFillMat.dispose();
-      pulseRingGeo.dispose();
-      pulseRingMat.dispose();
-      innerPulseGeo.dispose();
-      innerPulseMat.dispose();
-      dataSquareGeo.dispose();
-      dataBarGeo.dispose();
-      dataCubeGeo.dispose();
-      burstRingGeo.dispose();
-      burstRingMat.dispose();
-      burstCoreGeo.dispose();
-      burstCoreMat.dispose();
-      for (let i = 0; i < dataShards.length; i++) {
-        dataShards[i].mat.dispose();
-      }
-      sparkNeedleGeo.dispose();
-      for (let i = 0; i < impactSparks.length; i++) {
-        impactSparks[i].mat.dispose();
-      }
-      cutPrimaryGeo.dispose();
-      cutSecondaryGeo.dispose();
-      cutCoreGeo.dispose();
-      cutPrimaryMat.dispose();
-      cutAccentMat.dispose();
-    }
-    return {
-      root,
-      cubeMesh,
-      pulseRing,
-      updateVisuals,
-      dispose
-    };
-  }
-
   // src/world/space.ts
   var ARENA_BOUNDS = {
     halfX: 102,
@@ -31911,6 +30322,1762 @@ void main() {
     };
   }
 
+  // src/entities/enemy.ts
+  var enemyMapOut = {
+    x: 0,
+    z: 0,
+    floorY: 2.7,
+    groupId: 1,
+    clampedX: false,
+    clampedZ: false
+  };
+  var ENEMY_INIT_X = -25.2;
+  var ENEMY_INIT_Y = 2.7;
+  var ENEMY_INIT_Z = -8;
+  var enemyGroundY = ENEMY_INIT_Y;
+  var consecutiveStaggers = 0;
+  var poiseAttackTimer = 2.6;
+  var armoredWindupActive = false;
+  var ENEMY_CUBE_SIZE = 1.15;
+  var ENEMY_MAX_HP = 120;
+  var COMBO_DAMAGE = [12, 14, 18, 28];
+  var PLAYER_SLASH_KNOCKBACK = 10.5;
+  var PLAYER_SLASH_REACH = 2.65;
+  var ENEMY_CHASE_SPEED = 4.6;
+  var ENEMY_COMMIT_SPEED = 5.5;
+  var ENEMY_STRAFE_SPEED = 2.65;
+  var ENEMY_BACKSTEP_SPEED = 2.9;
+  var ENEMY_CHASE_ACCEL = 22;
+  var ENEMY_TURN_SPEED = 8.2;
+  var ENEMY_ATTACK_TRIGGER_DIST = 3.3;
+  var ENEMY_IDEAL_RANGE = 3.9;
+  var ENEMY_TOO_CLOSE_DIST = 2.15;
+  var ENEMY_FAR_DIST = 6.2;
+  var WINDUP_DURATION = 0.72;
+  var TELEGRAPH_WINDOW = 0.4;
+  var ATTACK_DURATION = 0.22;
+  var ATTACK_LUNGE_SPEED = 15;
+  var ATTACK_HIT_DIST = 2.2;
+  var RECOVER_DURATION = 0.65;
+  var ATTACK_COOLDOWN = 0.95;
+  var STAGGER_DURATION = 0.34;
+  var ARMORED_MICRO_DELAY = 0.065;
+  var DYING_DURATION = 0.54;
+  var RESPAWN_DURATION = 1.35;
+  var DATA_SHARD_COUNT = 28;
+  var IMPACT_SPARK_COUNT = 18;
+  var PERFECT_DODGE_RANGE = 3.15;
+  var PERFECT_DODGE_MIN_TELEGRAPH = 0.65;
+  var PERFECT_DODGE_ATTACK_WINDOW = ATTACK_DURATION * 0.45;
+  var PERFECT_DODGE_FRESH_DASH_MIN = 0.085;
+  var PULSE_DURATION = 0.45;
+  var CRYSTAL_SHARDS = [
+    { px: 0.46, py: 0.42, pz: 0.36, rx: 0.42, ry: 0.3, rz: -0.58, sx: 0.16, sy: 0.56, sz: 0.16, hueOffset: 0 },
+    { px: -0.44, py: 0.48, pz: -0.28, rx: -0.35, ry: 0.5, rz: 0.52, sx: 0.18, sy: 0.64, sz: 0.15, hueOffset: 0.08 },
+    { px: 0.12, py: 0.55, pz: -0.42, rx: -0.55, ry: 0.15, rz: -0.18, sx: 0.17, sy: 0.62, sz: 0.17, hueOffset: 0.17 },
+    { px: -0.24, py: 0.54, pz: 0.38, rx: 0.48, ry: -0.2, rz: 0.28, sx: 0.14, sy: 0.48, sz: 0.15, hueOffset: 0.25 },
+    { px: 0.54, py: 0.08, pz: -0.22, rx: -0.18, ry: 0.4, rz: -1.22, sx: 0.15, sy: 0.52, sz: 0.14, hueOffset: 0.33 },
+    { px: -0.54, py: 0.14, pz: 0.18, rx: 0.22, ry: -0.35, rz: 1.18, sx: 0.16, sy: 0.54, sz: 0.15, hueOffset: 0.42 },
+    { px: 0.32, py: -0.14, pz: 0.5, rx: 1.12, ry: 0.25, rz: -0.36, sx: 0.14, sy: 0.44, sz: 0.14, hueOffset: 0.5 },
+    { px: -0.36, py: -0.12, pz: -0.48, rx: -1.16, ry: -0.2, rz: 0.4, sx: 0.15, sy: 0.48, sz: 0.15, hueOffset: 0.58 },
+    { px: 0.05, py: 0.58, pz: 0.04, rx: 0.16, ry: 0.72, rz: -0.14, sx: 0.2, sy: 0.68, sz: 0.18, hueOffset: 0.67 },
+    { px: -0.48, py: -0.16, pz: 0.38, rx: 0.78, ry: -0.5, rz: 0.88, sx: 0.13, sy: 0.42, sz: 0.13, hueOffset: 0.75 },
+    { px: 0.48, py: -0.18, pz: -0.38, rx: -0.76, ry: 0.48, rz: -0.92, sx: 0.14, sy: 0.45, sz: 0.14, hueOffset: 0.83 },
+    { px: -0.06, py: 0.18, pz: -0.54, rx: -1.24, ry: 0.12, rz: 0.1, sx: 0.16, sy: 0.5, sz: 0.15, hueOffset: 0.92 }
+  ];
+  var lastProcessedDashSeq = 0;
+  var tacticalStance = "strafe";
+  var tacticalTimer = 0.65;
+  var strafeDir = 1;
+  var tacticalCounter = 0;
+  function resetTacticalState() {
+    tacticalStance = "strafe";
+    tacticalTimer = 0.65;
+    strafeDir = 1;
+    tacticalCounter = 0;
+  }
+  function pickNextTacticalBeat() {
+    tacticalCounter += 1;
+    if (tacticalCounter % 3 === 0) {
+      tacticalStance = "hold";
+      tacticalTimer = 0.38;
+    } else {
+      tacticalStance = "strafe";
+      strafeDir = (tacticalCounter & 1) === 0 ? 1 : -1;
+      tacticalTimer = 0.62 + tacticalCounter % 3 * 0.16;
+    }
+  }
+  function wrapAngle(rad) {
+    let a = rad;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a <= -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+  function forceArmoredWindup(enemy, dirToPX, dirToPZ) {
+    enemy.phase = "windup";
+    enemy.phaseDuration = WINDUP_DURATION;
+    enemy.phaseTimer = WINDUP_DURATION;
+    enemy.telegraphFlashActive = false;
+    enemy.telegraphProgress = 0;
+    enemy.perfectDodgedThisAttack = false;
+    enemy.attackHitPlayer = false;
+    enemy.attackDirX = dirToPX;
+    enemy.attackDirZ = dirToPZ;
+    enemy.yaw = Math.atan2(dirToPX, dirToPZ);
+    enemy.attackCooldown = 0;
+    armoredWindupActive = true;
+    consecutiveStaggers = 0;
+    poiseAttackTimer = 2.8;
+    pickNextTacticalBeat();
+  }
+  function createEnemy3DState() {
+    lastProcessedDashSeq = 0;
+    enemyGroundY = ENEMY_INIT_Y;
+    consecutiveStaggers = 0;
+    poiseAttackTimer = 2.6;
+    armoredWindupActive = false;
+    resetTacticalState();
+    return {
+      x: ENEMY_INIT_X,
+      y: ENEMY_INIT_Y,
+      z: ENEMY_INIT_Z,
+      prevX: ENEMY_INIT_X,
+      prevY: ENEMY_INIT_Y,
+      prevZ: ENEMY_INIT_Z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: Math.PI,
+      prevYaw: Math.PI,
+      cubeSize: ENEMY_CUBE_SIZE,
+      hp: ENEMY_MAX_HP,
+      maxHp: ENEMY_MAX_HP,
+      phase: "chase",
+      phaseTimer: 0,
+      phaseDuration: 0,
+      telegraphFlashActive: false,
+      telegraphProgress: 0,
+      microDelayTimer: 0,
+      hitFlashTimer: 0,
+      lastHitByAttackSeq: 0,
+      lastHitBySkillSeq: 0,
+      airSuspendTimer: 0,
+      attackSeq: 0,
+      attackHitPlayer: false,
+      perfectDodgedThisAttack: false,
+      attackDirX: 0,
+      attackDirZ: -1,
+      attackCooldown: 0.75,
+      worldClock: 0
+    };
+  }
+  function createTimeDilationState() {
+    return {
+      worldTimeScale: 1,
+      slowTimer: 0,
+      slowDuration: 0,
+      targetScale: 1,
+      lastDodgeQuality: 0,
+      dodgeTriggerSeq: 0,
+      pulseX: 0,
+      pulseZ: 0,
+      pulseTimer: 0
+    };
+  }
+  function createHitFeedbackState() {
+    return {
+      hitstopTimer: 0,
+      hitstopDuration: 0,
+      hitSeq: 0,
+      hitX: 0,
+      hitZ: 0,
+      hitDirX: 0,
+      hitDirZ: -1,
+      hitWeight: 1,
+      telegraphSeq: 0,
+      deathStartSeq: 0,
+      deathBurstSeq: 0,
+      playerHitSeq: 0
+    };
+  }
+  function stepCombat3D(player, enemy, time, bounds, dt, feedback) {
+    if (time.slowTimer > 0) {
+      time.slowTimer = Math.max(0, time.slowTimer - dt);
+      const rampWindow = Math.min(0.28, time.slowDuration * 0.25);
+      if (rampWindow > 0 && time.slowTimer < rampWindow) {
+        const recoveryT = 1 - time.slowTimer / rampWindow;
+        const eased = recoveryT * recoveryT;
+        time.worldTimeScale = time.targetScale + (1 - time.targetScale) * eased;
+      } else {
+        time.worldTimeScale = time.targetScale;
+      }
+    } else if (time.worldTimeScale < 1) {
+      time.worldTimeScale = Math.min(1, time.worldTimeScale + dt * 4.5);
+    }
+    if (time.pulseTimer > 0) {
+      time.pulseTimer = Math.max(0, time.pulseTimer - dt);
+    }
+    const worldDt = dt * time.worldTimeScale;
+    enemy.prevX = enemy.x;
+    enemy.prevY = enemy.y;
+    enemy.prevZ = enemy.z;
+    enemy.prevYaw = enemy.yaw;
+    enemy.worldClock += worldDt;
+    if (enemy.hitFlashTimer > 0) {
+      enemy.hitFlashTimer = Math.max(0, enemy.hitFlashTimer - dt);
+    }
+    const wasMicroDelayed = enemy.microDelayTimer > 0;
+    if (enemy.microDelayTimer > 0) {
+      enemy.microDelayTimer = Math.max(0, enemy.microDelayTimer - dt);
+    }
+    const dxPE = enemy.x - player.x;
+    const dzPE = enemy.z - player.z;
+    const distPE = Math.hypot(dxPE, dzPE);
+    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.skillPhase === "none" && player.attackTimer > 0 && enemy.lastHitByAttackSeq !== player.attackSeq) {
+      const slashReach = player.comboStep === 4 ? PLAYER_SLASH_REACH + 0.35 : PLAYER_SLASH_REACH;
+      if (distPE <= slashReach) {
+        const fx = Math.sin(player.slashYaw);
+        const fz = Math.cos(player.slashYaw);
+        const inArc = distPE < 0.9 || (dxPE * fx + dzPE * fz) / distPE >= 0.1;
+        if (inArc) {
+          enemy.lastHitByAttackSeq = player.attackSeq;
+          const stepIdx = player.comboStep >= 1 && player.comboStep <= 4 ? player.comboStep - 1 : 0;
+          const isFinisher = player.comboStep === 4;
+          const counterMult = player.attackIsCounter ? 1.3 : 1;
+          const dmg = COMBO_DAMAGE[stepIdx] * counterMult;
+          enemy.hp = Math.max(0, enemy.hp - dmg);
+          enemy.hitFlashTimer = isFinisher ? 0.18 : 0.14;
+          player.energy = Math.min(
+            player.maxEnergy,
+            player.energy + (player.attackIsCounter ? 22 : 12)
+          );
+          const invDist = distPE > 1e-3 ? 1 / distPE : 0;
+          const kx = invDist > 0 ? dxPE * invDist : fx;
+          const kz = invDist > 0 ? dzPE * invDist : fz;
+          let hitWeight = 1;
+          let hitstop = 0.032;
+          if (enemy.hp <= 0) {
+            hitWeight = 5;
+            hitstop = 0.105;
+            feedback.deathStartSeq += 1;
+          } else if (player.attackIsCounter) {
+            hitWeight = 4;
+            hitstop = 0.082;
+          } else if (isFinisher) {
+            hitWeight = 3;
+            hitstop = 0.09;
+          } else if (player.comboStep === 3) {
+            hitWeight = 2;
+            hitstop = 0.055;
+          }
+          feedback.hitstopTimer = hitstop;
+          feedback.hitstopDuration = hitstop;
+          feedback.hitSeq += 1;
+          feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+          feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+          feedback.hitDirX = kx;
+          feedback.hitDirZ = kz;
+          feedback.hitWeight = hitWeight;
+          if (enemy.hp <= 0) {
+            armoredWindupActive = false;
+            consecutiveStaggers = 0;
+            enemy.phase = "dying";
+            enemy.phaseDuration = DYING_DURATION;
+            enemy.phaseTimer = DYING_DURATION;
+            enemy.telegraphFlashActive = false;
+            enemy.telegraphProgress = 0;
+            enemy.microDelayTimer = 0;
+            const launchSpeed = isFinisher || player.attackIsCounter ? 22 : 17.5;
+            enemy.vx = kx * launchSpeed;
+            enemy.vz = kz * launchSpeed;
+          } else {
+            const isArmoredPreAttack = armoredWindupActive || enemy.phase === "windup" && enemy.telegraphFlashActive || enemy.phase === "attack";
+            if (isArmoredPreAttack && !player.attackIsCounter) {
+              enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+              enemy.x += kx * 0.07;
+              enemy.z += kz * 0.07;
+            } else if (isArmoredPreAttack && player.attackIsCounter) {
+              enemy.microDelayTimer = ARMORED_MICRO_DELAY * counterMult;
+              enemy.x += kx * 0.65;
+              enemy.z += kz * 0.65;
+              enemy.vx = kx * PLAYER_SLASH_KNOCKBACK * 1.8;
+              enemy.vz = kz * PLAYER_SLASH_KNOCKBACK * 1.8;
+            } else {
+              consecutiveStaggers += 1;
+              if (consecutiveStaggers >= 3) {
+                const toPX = player.x - enemy.x;
+                const toPZ = player.z - enemy.z;
+                const dEP = Math.hypot(toPX, toPZ);
+                const dX = dEP > 1e-3 ? toPX / dEP : -kx;
+                const dZ = dEP > 1e-3 ? toPZ / dEP : -kz;
+                forceArmoredWindup(enemy, dX, dZ);
+                enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+                enemy.vx = kx * 2.2;
+                enemy.vz = kz * 2.2;
+              } else {
+                const staggerDur = STAGGER_DURATION * counterMult * (isFinisher ? 1.35 : 1);
+                const knockback = PLAYER_SLASH_KNOCKBACK * (player.attackIsCounter ? 2.15 : 1) * (isFinisher ? 1.75 : 1);
+                enemy.phase = "stagger";
+                enemy.phaseDuration = staggerDur;
+                enemy.phaseTimer = staggerDur;
+                enemy.telegraphFlashActive = false;
+                enemy.telegraphProgress = 0;
+                enemy.microDelayTimer = 0;
+                if (player.attackIsCounter) {
+                  enemy.x += kx * 0.45;
+                  enemy.z += kz * 0.45;
+                }
+                enemy.vx = kx * knockback;
+                enemy.vz = kz * knockback;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.skillHitSeq !== enemy.lastHitBySkillSeq && player.skillHitKind !== "none") {
+      const kind = player.skillHitKind;
+      const skillReach = kind === "shockwave" ? 5.2 : 3.8;
+      if (distPE <= skillReach) {
+        enemy.lastHitBySkillSeq = player.skillHitSeq;
+        const fx = Math.sin(player.slashYaw);
+        const fz = Math.cos(player.slashYaw);
+        const invDist = distPE > 1e-3 ? 1 / distPE : 0;
+        const kx = invDist > 0 ? dxPE * invDist : fx;
+        const kz = invDist > 0 ? dzPE * invDist : fz;
+        const isEnh = player.skillType === "enhanced";
+        let dmg = 14;
+        let hitWeight = 2;
+        let hitstop = 0.055;
+        if (kind === "launch") {
+          dmg = isEnh ? 16 : 14;
+          hitWeight = 2;
+          hitstop = 0.055;
+        } else if (kind === "diag_send") {
+          dmg = 24;
+          hitWeight = 3;
+          hitstop = 0.09;
+        } else if (kind === "air_hit1" || kind === "air_hit2") {
+          dmg = 14;
+          hitWeight = 2;
+          hitstop = 0.052;
+        } else if (kind === "shockwave") {
+          dmg = 26;
+          hitWeight = 3;
+          hitstop = 0.09;
+        }
+        enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.hitFlashTimer = 0.16;
+        if (enemy.hp <= 0) {
+          hitWeight = 5;
+          hitstop = 0.105;
+          feedback.deathStartSeq += 1;
+          armoredWindupActive = false;
+          consecutiveStaggers = 0;
+          enemy.phase = "dying";
+          enemy.phaseDuration = DYING_DURATION;
+          enemy.phaseTimer = DYING_DURATION;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          enemy.microDelayTimer = 0;
+          enemy.airSuspendTimer = 0;
+          enemy.vx = kx * 22;
+          enemy.vz = kz * 22;
+          enemy.vy = Math.max(enemy.vy, 4.5);
+        } else if (armoredWindupActive) {
+          enemy.microDelayTimer = ARMORED_MICRO_DELAY;
+          enemy.x += kx * 0.1;
+          enemy.z += kz * 0.1;
+        } else {
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          enemy.microDelayTimer = 0;
+          if (kind === "launch") {
+            enemy.phase = "airborne";
+            enemy.phaseDuration = 0;
+            enemy.phaseTimer = 0;
+            enemy.airSuspendTimer = 0;
+            enemy.y = Math.max(enemy.y, enemyGroundY + 0.2);
+            enemy.vy = isEnh ? 12.8 : 11.2;
+            enemy.vx = kx * 2;
+            enemy.vz = kz * 2;
+          } else if (kind === "diag_send") {
+            enemy.phase = "airborne";
+            enemy.phaseDuration = 0;
+            enemy.phaseTimer = 0;
+            enemy.airSuspendTimer = 0;
+            enemy.vx = fx * 17.5;
+            enemy.vz = fz * 17.5;
+            enemy.vy = -9.5;
+          } else if (kind === "air_hit1" || kind === "air_hit2") {
+            enemy.phase = "airborne";
+            enemy.phaseDuration = 0;
+            enemy.phaseTimer = 0;
+            enemy.airSuspendTimer = 0.24;
+            enemy.vy = 0;
+            enemy.vx = 0;
+            enemy.vz = 0;
+            enemy.y = Math.max(enemy.y, player.y);
+            const desiredX = player.x + fx * 1.55;
+            const desiredZ = player.z + fz * 1.55;
+            enemy.x = enemy.x * 0.4 + desiredX * 0.6;
+            enemy.z = enemy.z * 0.4 + desiredZ * 0.6;
+          } else if (kind === "shockwave") {
+            enemy.phase = "airborne";
+            enemy.phaseDuration = 0;
+            enemy.phaseTimer = 0;
+            enemy.airSuspendTimer = 0;
+            enemy.y = Math.max(enemy.y, enemyGroundY + 0.14);
+            enemy.vx = kx * 18.5;
+            enemy.vz = kz * 18.5;
+            enemy.vy = 7.2;
+          }
+        }
+        feedback.hitstopTimer = hitstop;
+        feedback.hitstopDuration = hitstop;
+        feedback.hitSeq += 1;
+        feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+        feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+        feedback.hitDirX = kx;
+        feedback.hitDirZ = kz;
+        feedback.hitWeight = hitWeight;
+      }
+    }
+    if (player.skillPhase === "plunge" && enemy.phase === "airborne" && distPE < 3.6) {
+      enemy.vx = 0;
+      enemy.vz = 0;
+      enemy.vy = -25;
+      enemy.airSuspendTimer = 0;
+      enemy.y = Math.max(enemyGroundY, Math.min(enemy.y, player.y + 0.15));
+    }
+    if (distPE <= 7.5 && enemy.phase !== "windup" && enemy.phase !== "attack" && enemy.phase !== "dying" && enemy.phase !== "respawn") {
+      poiseAttackTimer = Math.max(0, poiseAttackTimer - dt);
+      if (poiseAttackTimer <= 0 && distPE <= 6.5 && enemy.y <= enemyGroundY + 0.35) {
+        const toPX = player.x - enemy.x;
+        const toPZ = player.z - enemy.z;
+        const dEP = Math.hypot(toPX, toPZ);
+        const dX = dEP > 1e-3 ? toPX / dEP : Math.sin(enemy.yaw);
+        const dZ = dEP > 1e-3 ? toPZ / dEP : Math.cos(enemy.yaw);
+        forceArmoredWindup(enemy, dX, dZ);
+      }
+    }
+    const inStrictWindupWindow = enemy.phase === "windup" && enemy.telegraphFlashActive && enemy.telegraphProgress >= PERFECT_DODGE_MIN_TELEGRAPH;
+    const inStrictAttackWindow = enemy.phase === "attack" && enemy.phaseTimer >= PERFECT_DODGE_ATTACK_WINDOW;
+    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer >= PERFECT_DODGE_FRESH_DASH_MIN && player.dashSeq !== lastProcessedDashSeq && !enemy.perfectDodgedThisAttack && (inStrictWindupWindow || inStrictAttackWindow) && distPE < PERFECT_DODGE_RANGE) {
+      lastProcessedDashSeq = player.dashSeq;
+      enemy.perfectDodgedThisAttack = true;
+      player.invulnTimer = Math.max(player.invulnTimer, 0.45);
+      let quality;
+      let targetScale;
+      let duration;
+      if (enemy.phase === "attack" || enemy.telegraphProgress >= 0.85) {
+        const tightNorm = enemy.phase === "attack" ? 1 : Math.min(1, (enemy.telegraphProgress - 0.85) / 0.15);
+        quality = 0.88 + 0.12 * tightNorm;
+        targetScale = 0.13;
+        duration = 0.68;
+      } else {
+        const lateNorm = Math.max(
+          0,
+          Math.min(1, (enemy.telegraphProgress - PERFECT_DODGE_MIN_TELEGRAPH) / 0.2)
+        );
+        quality = 0.6 + 0.28 * lateNorm;
+        targetScale = 0.2;
+        duration = 0.54;
+      }
+      player.dodgeCounterTimer = duration + 0.14;
+      player.energy = Math.min(player.maxEnergy, player.energy + 18);
+      time.lastDodgeQuality = quality;
+      time.targetScale = targetScale;
+      time.worldTimeScale = targetScale;
+      time.slowDuration = duration;
+      time.slowTimer = duration;
+      time.pulseX = player.x;
+      time.pulseZ = player.z;
+      time.pulseTimer = PULSE_DURATION;
+      time.dodgeTriggerSeq += 1;
+    }
+    if (!wasMicroDelayed && enemy.microDelayTimer <= 0) {
+      if (enemy.attackCooldown > 0) {
+        enemy.attackCooldown = Math.max(0, enemy.attackCooldown - worldDt);
+      }
+      const toPX = player.x - enemy.x;
+      const toPZ = player.z - enemy.z;
+      const distEP = Math.hypot(toPX, toPZ);
+      const dirToPX = distEP > 1e-3 ? toPX / distEP : Math.sin(enemy.yaw);
+      const dirToPZ = distEP > 1e-3 ? toPZ / distEP : Math.cos(enemy.yaw);
+      if (enemy.phase === "chase") {
+        enemy.telegraphFlashActive = false;
+        enemy.telegraphProgress = 0;
+        const targetYaw = Math.atan2(dirToPX, dirToPZ);
+        const yawDiff = wrapAngle(targetYaw - enemy.yaw);
+        const maxTurn = ENEMY_TURN_SPEED * worldDt;
+        if (Math.abs(yawDiff) <= maxTurn) {
+          enemy.yaw = targetYaw;
+        } else {
+          enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
+        }
+        tacticalTimer = Math.max(0, tacticalTimer - worldDt);
+        if (tacticalStance === "commit") {
+          if (enemy.attackCooldown > 0) {
+            pickNextTacticalBeat();
+          }
+        } else if (tacticalTimer <= 0) {
+          if (enemy.attackCooldown <= 0) {
+            tacticalStance = "commit";
+            tacticalTimer = 1.4;
+          } else {
+            pickNextTacticalBeat();
+          }
+        }
+        const perpX = -dirToPZ * strafeDir;
+        const perpZ = dirToPX * strafeDir;
+        let targetVx = 0;
+        let targetVz = 0;
+        if (tacticalStance === "commit") {
+          targetVx = dirToPX * ENEMY_COMMIT_SPEED;
+          targetVz = dirToPZ * ENEMY_COMMIT_SPEED;
+        } else if (distEP > ENEMY_FAR_DIST) {
+          targetVx = dirToPX * ENEMY_CHASE_SPEED + perpX * (ENEMY_STRAFE_SPEED * 0.35);
+          targetVz = dirToPZ * ENEMY_CHASE_SPEED + perpZ * (ENEMY_STRAFE_SPEED * 0.35);
+        } else if (distEP < ENEMY_TOO_CLOSE_DIST) {
+          targetVx = -dirToPX * ENEMY_BACKSTEP_SPEED + perpX * (ENEMY_STRAFE_SPEED * 0.55);
+          targetVz = -dirToPZ * ENEMY_BACKSTEP_SPEED + perpZ * (ENEMY_STRAFE_SPEED * 0.55);
+        } else if (tacticalStance === "hold") {
+          targetVx = 0;
+          targetVz = 0;
+        } else {
+          const radialError = distEP - ENEMY_IDEAL_RANGE;
+          const radialSpeed = Math.max(-1.6, Math.min(1.8, radialError * 1.1));
+          targetVx = perpX * ENEMY_STRAFE_SPEED + dirToPX * radialSpeed;
+          targetVz = perpZ * ENEMY_STRAFE_SPEED + dirToPZ * radialSpeed;
+        }
+        const wallMargin = enemy.cubeSize * 0.5 + 0.9;
+        if (tacticalStance === "strafe" && (Math.abs(enemy.x) > bounds.halfX - wallMargin || Math.abs(enemy.z) > bounds.halfZ - wallMargin)) {
+          if (enemy.x * targetVx > 0 || enemy.z * targetVz > 0) {
+            strafeDir = -strafeDir;
+          }
+        }
+        const dvx = targetVx - enemy.vx;
+        const dvz = targetVz - enemy.vz;
+        const dvDist = Math.hypot(dvx, dvz);
+        const maxDelta = ENEMY_CHASE_ACCEL * worldDt;
+        if (dvDist <= maxDelta) {
+          enemy.vx = targetVx;
+          enemy.vz = targetVz;
+        } else {
+          const s = maxDelta / dvDist;
+          enemy.vx += dvx * s;
+          enemy.vz += dvz * s;
+        }
+        if (enemy.attackCooldown <= 0 && (tacticalStance === "commit" && distEP <= ENEMY_ATTACK_TRIGGER_DIST || distEP <= ENEMY_TOO_CLOSE_DIST + 0.35)) {
+          enemy.phase = "windup";
+          enemy.phaseDuration = WINDUP_DURATION;
+          enemy.phaseTimer = WINDUP_DURATION;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          enemy.perfectDodgedThisAttack = false;
+          enemy.attackHitPlayer = false;
+          enemy.attackDirX = dirToPX;
+          enemy.attackDirZ = dirToPZ;
+          pickNextTacticalBeat();
+        }
+      } else if (enemy.phase === "windup") {
+        const wasFlashing = enemy.telegraphFlashActive;
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+        const damp = Math.max(0, 1 - 12 * worldDt);
+        enemy.vx *= damp;
+        enemy.vz *= damp;
+        if (enemy.phaseTimer > TELEGRAPH_WINDOW) {
+          const targetYaw = Math.atan2(dirToPX, dirToPZ);
+          const yawDiff = wrapAngle(targetYaw - enemy.yaw);
+          const maxTurn = ENEMY_TURN_SPEED * 1.15 * worldDt;
+          if (Math.abs(yawDiff) <= maxTurn) {
+            enemy.yaw = targetYaw;
+          } else {
+            enemy.yaw = wrapAngle(enemy.yaw + Math.sign(yawDiff) * maxTurn);
+          }
+          enemy.attackDirX = Math.sin(enemy.yaw);
+          enemy.attackDirZ = Math.cos(enemy.yaw);
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+        } else {
+          if (!wasFlashing) {
+            enemy.yaw = Math.atan2(dirToPX, dirToPZ);
+            enemy.attackDirX = Math.sin(enemy.yaw);
+            enemy.attackDirZ = Math.cos(enemy.yaw);
+            feedback.telegraphSeq += 1;
+          }
+          enemy.telegraphFlashActive = true;
+          enemy.telegraphProgress = Math.min(
+            1,
+            Math.max(0, 1 - enemy.phaseTimer / TELEGRAPH_WINDOW)
+          );
+        }
+        if (enemy.phaseTimer <= 0) {
+          enemy.phase = "attack";
+          enemy.phaseDuration = ATTACK_DURATION;
+          enemy.phaseTimer = ATTACK_DURATION;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 1;
+          enemy.attackSeq += 1;
+          enemy.attackHitPlayer = false;
+          enemy.vx = enemy.attackDirX * ATTACK_LUNGE_SPEED;
+          enemy.vz = enemy.attackDirZ * ATTACK_LUNGE_SPEED;
+        }
+      } else if (enemy.phase === "attack") {
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+        const t = 1 - enemy.phaseTimer / ATTACK_DURATION;
+        const lungeSpeed = ATTACK_LUNGE_SPEED * (1 - 0.35 * t);
+        enemy.vx = enemy.attackDirX * lungeSpeed;
+        enemy.vz = enemy.attackDirZ * lungeSpeed;
+        if (!enemy.attackHitPlayer && player.invulnTimer <= 0 && distEP < ATTACK_HIT_DIST && Math.abs(player.y - enemy.y) < 1.85) {
+          enemy.attackHitPlayer = true;
+          const pushX = distEP > 1e-3 ? toPX / distEP : enemy.attackDirX;
+          const pushZ = distEP > 1e-3 ? toPZ / distEP : enemy.attackDirZ;
+          player.vx += pushX * 9.5;
+          player.vz += pushZ * 9.5;
+          player.hitFlashTimer = 0.2;
+          player.invulnTimer = 0.45;
+          if (player.skillPhase !== "none") {
+            player.skillPhase = "none";
+            player.skillType = "none";
+            player.skillHitKind = "none";
+            player.skillTimer = 0;
+            player.hasAttackTarget = false;
+            if (player.y > 0) {
+              player.vy = Math.min(player.vy, 0);
+            }
+          }
+          feedback.playerHitSeq += 1;
+        }
+        if (enemy.phaseTimer <= 0) {
+          armoredWindupActive = false;
+          enemy.phase = "recover";
+          enemy.phaseDuration = RECOVER_DURATION;
+          enemy.phaseTimer = RECOVER_DURATION;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+        }
+      } else if (enemy.phase === "recover") {
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+        const damp = Math.max(0, 1 - 14 * worldDt);
+        enemy.vx *= damp;
+        enemy.vz *= damp;
+        if (enemy.phaseTimer <= 0) {
+          enemy.phase = "chase";
+          enemy.attackCooldown = ATTACK_COOLDOWN;
+        }
+      } else if (enemy.phase === "airborne") {
+        const airDt = player.skillPhase === "plunge" ? dt : worldDt;
+        if (enemy.airSuspendTimer > 0) {
+          enemy.airSuspendTimer = Math.max(0, enemy.airSuspendTimer - dt);
+          enemy.vy = 0;
+          const suspDamp = Math.max(0, 1 - 12 * dt);
+          enemy.vx *= suspDamp;
+          enemy.vz *= suspDamp;
+        } else {
+          const airDrag = Math.max(0, 1 - 1.4 * airDt);
+          enemy.vx *= airDrag;
+          enemy.vz *= airDrag;
+          enemy.vy -= 28 * airDt;
+          enemy.y += enemy.vy * airDt;
+        }
+        if (enemy.y <= enemyGroundY) {
+          enemy.y = enemyGroundY;
+          if (enemy.vy < -6 && player.skillPhase !== "plunge") {
+            enemy.vy = -enemy.vy * 0.28;
+            enemy.vx *= 0.65;
+            enemy.vz *= 0.65;
+          } else {
+            enemy.vy = 0;
+            if (player.skillPhase !== "plunge") {
+              enemy.phase = "stagger";
+              enemy.phaseDuration = 0.38;
+              enemy.phaseTimer = 0.38;
+            }
+          }
+        }
+      } else if (enemy.phase === "stagger") {
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - worldDt);
+        const damp = Math.max(0, 1 - 10 * worldDt);
+        enemy.vx *= damp;
+        enemy.vz *= damp;
+        if (enemy.phaseTimer <= 0) {
+          enemy.phase = "chase";
+          enemy.attackCooldown = Math.max(enemy.attackCooldown, 0.35);
+        }
+      } else if (enemy.phase === "dying") {
+        const dyingDt = Math.max(worldDt, dt * 0.62);
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - dyingDt);
+        const skidDamp = Math.max(0, 1 - 3.6 * dyingDt);
+        enemy.vx *= skidDamp;
+        enemy.vz *= skidDamp;
+        enemy.x += enemy.vx * dyingDt;
+        enemy.z += enemy.vz * dyingDt;
+        if (enemy.y > enemyGroundY || enemy.vy !== 0) {
+          enemy.vy -= 28 * dyingDt;
+          enemy.y += enemy.vy * dyingDt;
+          if (enemy.y <= enemyGroundY) {
+            enemy.y = enemyGroundY;
+            enemy.vy = enemy.vy < -4 ? -enemy.vy * 0.35 : 0;
+          }
+        }
+        if (enemy.phaseTimer <= 0) {
+          enemy.phase = "respawn";
+          enemy.phaseDuration = RESPAWN_DURATION;
+          enemy.phaseTimer = RESPAWN_DURATION;
+          enemy.vx = 0;
+          enemy.vy = 0;
+          enemy.vz = 0;
+          enemy.y = enemyGroundY;
+          feedback.deathBurstSeq += 1;
+        }
+      } else if (enemy.phase === "respawn") {
+        const respawnDt = Math.max(worldDt, dt * 0.65);
+        enemy.phaseTimer = Math.max(0, enemy.phaseTimer - respawnDt);
+        enemy.vx = 0;
+        enemy.vy = 0;
+        enemy.vz = 0;
+        if (enemy.phaseTimer <= 0) {
+          const halfCube = enemy.cubeSize * 0.5;
+          const candX1 = player.x + Math.sin(player.yaw) * 6;
+          const candZ1 = player.z + Math.cos(player.yaw) * 6;
+          resolveMapPosition(player.x, player.z, candX1, candZ1, halfCube, enemyMapOut);
+          if (Math.hypot(enemyMapOut.x - player.x, enemyMapOut.z - player.z) < 2.8) {
+            const candX2 = player.x - Math.sin(player.yaw) * 6;
+            const candZ2 = player.z - Math.cos(player.yaw) * 6;
+            resolveMapPosition(player.x, player.z, candX2, candZ2, halfCube, enemyMapOut);
+          }
+          const spawnX = enemyMapOut.x;
+          const spawnY = enemyMapOut.floorY;
+          const spawnZ = enemyMapOut.z;
+          enemyGroundY = spawnY;
+          enemy.x = spawnX;
+          enemy.y = spawnY;
+          enemy.z = spawnZ;
+          enemy.prevX = spawnX;
+          enemy.prevY = spawnY;
+          enemy.prevZ = spawnZ;
+          enemy.vx = 0;
+          enemy.vy = 0;
+          enemy.vz = 0;
+          enemy.yaw = Math.atan2(player.x - spawnX, player.z - spawnZ);
+          enemy.prevYaw = enemy.yaw;
+          enemy.hp = enemy.maxHp;
+          enemy.phase = "chase";
+          enemy.phaseTimer = 0;
+          enemy.phaseDuration = 0;
+          enemy.telegraphFlashActive = false;
+          enemy.telegraphProgress = 0;
+          enemy.microDelayTimer = 0;
+          enemy.airSuspendTimer = 0;
+          enemy.hitFlashTimer = 0;
+          enemy.attackCooldown = 0.85;
+          consecutiveStaggers = 0;
+          poiseAttackTimer = 2.6;
+          armoredWindupActive = false;
+          resetTacticalState();
+        }
+      }
+      if (enemy.phase !== "dying" && enemy.phase !== "respawn") {
+        enemy.x += enemy.vx * worldDt;
+        enemy.z += enemy.vz * worldDt;
+      }
+    }
+    if (enemy.phase !== "respawn" && enemy.phase !== "dying" && player.dashTimer <= 0 && Math.abs(player.y - enemy.y) < 1.15) {
+      const sx = enemy.x - player.x;
+      const sz = enemy.z - player.z;
+      const sDist = Math.hypot(sx, sz);
+      const minSep = (player.cubeSize + enemy.cubeSize) * 0.56;
+      if (sDist > 1e-4 && sDist < minSep) {
+        const push = (minSep - sDist) * 0.5;
+        const nx = sx / sDist;
+        const nz = sz / sDist;
+        enemy.x += nx * push;
+        enemy.z += nz * push;
+        player.x -= nx * push;
+        player.z -= nz * push;
+      }
+    }
+    if (enemy.phase !== "respawn") {
+      const halfCube = enemy.cubeSize * 0.5;
+      const isDying = enemy.phase === "dying";
+      resolveMapPosition(
+        enemy.prevX,
+        enemy.prevZ,
+        enemy.x,
+        enemy.z,
+        halfCube,
+        enemyMapOut
+      );
+      enemy.x = enemyMapOut.x;
+      enemy.z = enemyMapOut.z;
+      enemyGroundY = enemyMapOut.floorY;
+      if (enemyMapOut.clampedX) {
+        enemy.vx = isDying ? -enemy.vx * 0.55 : 0;
+      }
+      if (enemyMapOut.clampedZ) {
+        enemy.vz = isDying ? -enemy.vz * 0.55 : 0;
+      }
+      if (enemy.phase !== "airborne" && enemy.phase !== "dying") {
+        if (enemy.y <= enemyGroundY + 0.45 && enemy.vy <= 0) {
+          enemy.y = enemyGroundY;
+          enemy.vy = 0;
+        } else {
+          enemy.vy -= 28 * worldDt;
+          enemy.y += enemy.vy * worldDt;
+          if (enemy.y <= enemyGroundY) {
+            enemy.y = enemyGroundY;
+            enemy.vy = 0;
+          }
+        }
+      } else if (enemy.y < enemyGroundY) {
+        enemy.y = enemyGroundY;
+        if (enemy.vy < 0) enemy.vy = 0;
+      }
+    }
+  }
+  function createEnemyAttackArcGeometry(innerRadius, outerRadius, arcAngle, segments) {
+    const vertexCount = (segments + 1) * 2;
+    const positions = new Float32Array(vertexCount * 3);
+    const colors = new Float32Array(vertexCount * 3);
+    const indices = [];
+    const startAngle = -arcAngle * 0.5;
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const angle = startAngle + t * arcAngle;
+      const widthProfile = Math.sin(Math.pow(t, 0.72) * Math.PI);
+      const thickness = (outerRadius - innerRadius) * (0.1 + 0.9 * widthProfile);
+      const rOut = outerRadius;
+      const rIn = outerRadius - thickness;
+      const sinA = Math.sin(angle);
+      const cosA = Math.cos(angle);
+      const vIn = i * 2;
+      const vOut = vIn + 1;
+      positions[vIn * 3] = sinA * rIn;
+      positions[vIn * 3 + 1] = 0;
+      positions[vIn * 3 + 2] = cosA * rIn;
+      positions[vOut * 3] = sinA * rOut;
+      positions[vOut * 3 + 1] = 0;
+      positions[vOut * 3 + 2] = cosA * rOut;
+      const fade = Math.pow(t, 0.6);
+      const hot = Math.pow(t, 2.5);
+      const r = Math.min(1, 1 * fade);
+      const g = Math.min(1, (0.16 * (1 - t) + 0.45 * t + 0.55 * hot) * fade);
+      const b = Math.min(1, (0.72 * (1 - t) + 0.3 * t + 0.5 * hot) * fade);
+      colors[vIn * 3] = r * 0.25;
+      colors[vIn * 3 + 1] = g * 0.25;
+      colors[vIn * 3 + 2] = b * 0.25;
+      colors[vOut * 3] = r;
+      colors[vOut * 3 + 1] = g;
+      colors[vOut * 3 + 2] = b;
+      if (i < segments) {
+        const nextIn = vIn + 2;
+        const nextOut = vIn + 3;
+        indices.push(vIn, vOut, nextOut);
+        indices.push(vIn, nextOut, nextIn);
+      }
+    }
+    const geom = new BufferGeometry();
+    geom.setAttribute("position", new BufferAttribute(positions, 3));
+    geom.setAttribute("color", new BufferAttribute(colors, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    return geom;
+  }
+  function createStarBladeGeometry(length, width) {
+    const hl = length * 0.5;
+    const hw = width * 0.5;
+    const positions = new Float32Array([
+      0,
+      hl,
+      0,
+      hw,
+      0,
+      0,
+      0,
+      -hl,
+      0,
+      -hw,
+      0,
+      0
+    ]);
+    const indices = [0, 1, 2, 0, 2, 3];
+    const geom = new BufferGeometry();
+    geom.setAttribute("position", new BufferAttribute(positions, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    return geom;
+  }
+  function createEnemyGlowDiscTexture() {
+    const size = 128;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const c = size * 0.5;
+      const grad = ctx.createRadialGradient(c, c, 4, c, c, c);
+      grad.addColorStop(0, "rgba(217, 70, 239, 0.45)");
+      grad.addColorStop(0.48, "rgba(124, 58, 237, 0.18)");
+      grad.addColorStop(1, "rgba(90, 20, 160, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+    }
+    const tex = new CanvasTexture(canvas);
+    tex.colorSpace = SRGBColorSpace;
+    return tex;
+  }
+  function createEnemyVisuals(cubeSize) {
+    const root = new Group();
+    root.name = "Enemy3DRoot";
+    const halfCube = cubeSize * 0.5;
+    const cubeGeo = new BoxGeometry(cubeSize, cubeSize, cubeSize);
+    const cubeMat = new MeshStandardMaterial({
+      color: 1181983,
+      emissive: 1706286,
+      emissiveIntensity: 0.72,
+      metalness: 0.78,
+      roughness: 0.24
+    });
+    const cubeMesh = new Mesh(cubeGeo, cubeMat);
+    cubeMesh.position.y = halfCube;
+    root.add(cubeMesh);
+    const edgesGeo = new EdgesGeometry(cubeGeo);
+    const edgesMat = new LineBasicMaterial({ color: 9133302 });
+    const edgeLines = new LineSegments(edgesGeo, edgesMat);
+    edgeLines.scale.setScalar(1.005);
+    cubeMesh.add(edgeLines);
+    const glowDiscTex = createEnemyGlowDiscTexture();
+    const glowDiscGeo = new PlaneGeometry(cubeSize * 2.6, cubeSize * 2.6);
+    const glowDiscMat = new MeshBasicMaterial({
+      map: glowDiscTex,
+      transparent: true,
+      opacity: 0.75,
+      blending: AdditiveBlending,
+      depthWrite: false
+    });
+    const glowDisc = new Mesh(glowDiscGeo, glowDiscMat);
+    glowDisc.rotation.x = -Math.PI * 0.5;
+    glowDisc.position.y = 0.016;
+    root.add(glowDisc);
+    const shardGeo = new OctahedronGeometry(1, 0);
+    const shardMaterials = [];
+    for (let i = 0; i < CRYSTAL_SHARDS.length; i++) {
+      const spec = CRYSTAL_SHARDS[i];
+      const mat = new MeshStandardMaterial({
+        color: 16777215,
+        emissive: 16777215,
+        emissiveIntensity: 1.35,
+        metalness: 0.52,
+        roughness: 0.14,
+        flatShading: true
+      });
+      shardMaterials.push(mat);
+      const shard = new Mesh(shardGeo, mat);
+      shard.position.set(spec.px * cubeSize, spec.py * cubeSize, spec.pz * cubeSize);
+      shard.rotation.set(spec.rx, spec.ry, spec.rz);
+      shard.scale.set(spec.sx * cubeSize, spec.sy * cubeSize, spec.sz * cubeSize);
+      cubeMesh.add(shard);
+    }
+    const telegraphGroup = new Group();
+    telegraphGroup.visible = false;
+    root.add(telegraphGroup);
+    const mainBladeGeo = createStarBladeGeometry(cubeSize * 3.1, cubeSize * 0.24);
+    const diagBladeGeo = createStarBladeGeometry(cubeSize * 1.9, cubeSize * 0.15);
+    const coreStarGeo = new OctahedronGeometry(cubeSize * 0.24, 0);
+    const starRingGeo = new RingGeometry(cubeSize * 0.72, cubeSize * 0.84, 32);
+    const starMainMat = new MeshBasicMaterial({
+      color: 16774338,
+      transparent: true,
+      opacity: 0.96,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const starAccentMat = new MeshBasicMaterial({
+      color: 16722565,
+      transparent: true,
+      opacity: 0.88,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const starRingMat = new MeshBasicMaterial({
+      color: 16762941,
+      transparent: true,
+      opacity: 0.85,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const starFace = new Group();
+    starFace.rotation.x = -0.58;
+    telegraphGroup.add(starFace);
+    const vBlade = new Mesh(mainBladeGeo, starMainMat);
+    starFace.add(vBlade);
+    const hBlade = new Mesh(mainBladeGeo, starMainMat);
+    hBlade.rotation.z = Math.PI * 0.5;
+    starFace.add(hBlade);
+    const dBlade1 = new Mesh(diagBladeGeo, starAccentMat);
+    dBlade1.rotation.z = Math.PI * 0.25;
+    starFace.add(dBlade1);
+    const dBlade2 = new Mesh(diagBladeGeo, starAccentMat);
+    dBlade2.rotation.z = -Math.PI * 0.25;
+    starFace.add(dBlade2);
+    const starRing = new Mesh(starRingGeo, starRingMat);
+    starFace.add(starRing);
+    const starCore = new Mesh(coreStarGeo, starMainMat);
+    starFace.add(starCore);
+    const attackArcGroup = new Group();
+    attackArcGroup.visible = false;
+    root.add(attackArcGroup);
+    const enemyArcGeo = createEnemyAttackArcGeometry(
+      cubeSize * 0.78,
+      cubeSize * 1.95,
+      Math.PI * 0.86,
+      24
+    );
+    const enemyArcMat = new MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const enemyArcMesh = new Mesh(enemyArcGeo, enemyArcMat);
+    attackArcGroup.add(enemyArcMesh);
+    const hpGroup = new Group();
+    hpGroup.rotation.x = -0.62;
+    root.add(hpGroup);
+    const hpBarWidth = cubeSize * 1.25;
+    const hpBarHeight = 0.095;
+    const hpBgGeo = new PlaneGeometry(hpBarWidth + 0.06, hpBarHeight + 0.05);
+    const hpBgMat = new MeshBasicMaterial({
+      color: 592664,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const hpBgMesh = new Mesh(hpBgGeo, hpBgMat);
+    hpGroup.add(hpBgMesh);
+    const hpFillGeo = new PlaneGeometry(hpBarWidth, hpBarHeight);
+    hpFillGeo.translate(hpBarWidth * 0.5, 0, 0);
+    const hpFillMat = new MeshBasicMaterial({
+      color: 16007054,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const hpFillMesh = new Mesh(hpFillGeo, hpFillMat);
+    hpFillMesh.position.set(-hpBarWidth * 0.5, 0, 6e-3);
+    hpGroup.add(hpFillMesh);
+    const pulseRingGeo = new RingGeometry(0.68, 1, 48);
+    const pulseRingMat = new MeshBasicMaterial({
+      color: 6813951,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const pulseRing = new Mesh(pulseRingGeo, pulseRingMat);
+    pulseRing.rotation.x = -Math.PI * 0.5;
+    pulseRing.position.y = 0.045;
+    pulseRing.visible = false;
+    root.add(pulseRing);
+    const innerPulseGeo = new RingGeometry(0.86, 0.94, 48);
+    const innerPulseMat = new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const innerPulseMesh = new Mesh(innerPulseGeo, innerPulseMat);
+    pulseRing.add(innerPulseMesh);
+    const shardBurstGroup = new Group();
+    shardBurstGroup.visible = false;
+    root.add(shardBurstGroup);
+    const dataSquareGeo = new PlaneGeometry(0.32, 0.32);
+    const dataBarGeo = new BoxGeometry(0.46, 0.075, 0.075);
+    const dataCubeGeo = new BoxGeometry(0.21, 0.21, 0.21);
+    const burstRingGeo = new RingGeometry(0.45, 0.92, 40);
+    const burstRingMat = new MeshBasicMaterial({
+      color: 16731634,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const burstRingMesh = new Mesh(burstRingGeo, burstRingMat);
+    burstRingMesh.rotation.x = -Math.PI * 0.5;
+    burstRingMesh.position.y = 0.06;
+    shardBurstGroup.add(burstRingMesh);
+    const burstCoreGeo = new OctahedronGeometry(0.7, 0);
+    const burstCoreMat = new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false
+    });
+    const burstCoreMesh = new Mesh(burstCoreGeo, burstCoreMat);
+    burstCoreMesh.position.y = halfCube;
+    shardBurstGroup.add(burstCoreMesh);
+    const shardHexPalette = [
+      2290687,
+      // electric cyan
+      16719828,
+      // hot magenta
+      16777215,
+      // blinding white
+      16770560,
+      // neon yellow
+      11032055,
+      // hyper violet
+      3735452
+      // neon mint
+    ];
+    const dataShards = [];
+    for (let i = 0; i < DATA_SHARD_COUNT; i++) {
+      const geomKind = i % 3;
+      const geom = geomKind === 0 ? dataSquareGeo : geomKind === 1 ? dataBarGeo : dataCubeGeo;
+      const mat = new MeshBasicMaterial({
+        color: shardHexPalette[i % shardHexPalette.length],
+        transparent: true,
+        opacity: 1,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      const mesh = new Mesh(geom, mat);
+      shardBurstGroup.add(mesh);
+      const angle = i / DATA_SHARD_COUNT * Math.PI * 2 + i % 5 * 0.27;
+      const horizSpeed = 3.2 + i * 37 % 100 * 0.068;
+      const upSpeed = 4.6 + i * 53 % 100 * 0.064;
+      dataShards.push({
+        mesh,
+        mat,
+        vx: Math.cos(angle) * horizSpeed,
+        vy: upSpeed,
+        vz: Math.sin(angle) * horizSpeed,
+        rx0: i * 1.1 % (Math.PI * 2),
+        ry0: i * 1.7 % (Math.PI * 2),
+        rz0: i * 2.3 % (Math.PI * 2),
+        rxRate: (i % 2 === 0 ? 1 : -1) * (8 + i % 7 * 2.1),
+        ryRate: (i % 3 === 0 ? 1 : -1) * (7 + i % 5 * 2.4),
+        rzRate: (i % 2 === 1 ? 1 : -1) * (9 + i % 6 * 1.9),
+        baseScale: 0.72 + i * 29 % 100 * 8e-3,
+        life: 0.74 + i * 41 % 100 * 48e-4
+      });
+    }
+    const impactSparksGroup = new Group();
+    root.add(impactSparksGroup);
+    const sparkNeedleGeo = new OctahedronGeometry(1, 0);
+    sparkNeedleGeo.scale(0.045, 0.045, 0.34);
+    const impactSparks = [];
+    for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
+      const mat = new MeshBasicMaterial({
+        color: 3733759,
+        transparent: true,
+        opacity: 0,
+        blending: AdditiveBlending,
+        depthWrite: false
+      });
+      const mesh = new Mesh(sparkNeedleGeo, mat);
+      mesh.visible = false;
+      impactSparksGroup.add(mesh);
+      impactSparks.push({
+        mesh,
+        mat,
+        active: false,
+        age: 0,
+        life: 0.25,
+        x: 0,
+        y: 0,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        lenScale: 1,
+        widthScale: 1
+      });
+    }
+    const cutFlashGroup = new Group();
+    cutFlashGroup.visible = false;
+    root.add(cutFlashGroup);
+    const cutFlashFace = new Group();
+    cutFlashFace.rotation.x = -0.52;
+    cutFlashGroup.add(cutFlashFace);
+    const cutPrimaryGeo = createStarBladeGeometry(2.65, 0.26);
+    const cutSecondaryGeo = createStarBladeGeometry(1.25, 0.16);
+    const cutCoreGeo = new OctahedronGeometry(0.26, 0);
+    const cutPrimaryMat = new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const cutAccentMat = new MeshBasicMaterial({
+      color: 2290687,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const cutPrimaryMesh = new Mesh(cutPrimaryGeo, cutPrimaryMat);
+    cutFlashFace.add(cutPrimaryMesh);
+    const cutSecondaryMesh = new Mesh(cutSecondaryGeo, cutAccentMat);
+    cutSecondaryMesh.rotation.z = Math.PI * 0.5;
+    cutFlashFace.add(cutSecondaryMesh);
+    const cutCoreMesh = new Mesh(cutCoreGeo, cutPrimaryMat);
+    cutFlashFace.add(cutCoreMesh);
+    const impactRingGeo = new RingGeometry(0.45, 0.72, 32);
+    const impactRingMat = new MeshBasicMaterial({
+      color: 2290687,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    const impactRingMesh = new Mesh(impactRingGeo, impactRingMat);
+    impactRingMesh.rotation.x = -0.52;
+    impactRingMesh.visible = false;
+    root.add(impactRingMesh);
+    const sparkColorCyan = new Color(2290687);
+    const sparkColorWhite = new Color(16777215);
+    const sparkColorSky = new Color(3718648);
+    const sparkColorMagenta = new Color(16723701);
+    const sparkColorGold = new Color(16765503);
+    const sparkColorGoldWhite = new Color(16774584);
+    let lastSparkHitSeq = 0;
+    let cutFlashTimer = 0;
+    let cutFlashDuration = 0.14;
+    let cutFlashBaseScale = 1;
+    let cutFlashAngle = 0.45;
+    let impactRingTimer = 0;
+    const impactRingDuration = 0.16;
+    let impactRingBaseScale = 1;
+    let sparkFloorY = 0;
+    let lastRenderTimeSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : 0;
+    let wasRespawning = false;
+    let burstOriginX = 0;
+    let burstOriginY = 0;
+    let burstOriginZ = 0;
+    const baseBodyColor = new Color(1181983);
+    const baseBodyEmissive = new Color(1706286);
+    const hitBodyEmissive = new Color(16773112);
+    const baseEdgeColor = new Color(9133302);
+    const armoredEdgeColor = new Color(16762941);
+    const hitEdgeColor = new Color(16777215);
+    const strobePalette = [
+      new Color(16777215),
+      new Color(16711864),
+      new Color(63231),
+      new Color(16773120),
+      new Color(10289407),
+      new Color(16718411)
+    ];
+    function triggerImpactBurst(fb, hitHeightY) {
+      const w = fb.hitWeight;
+      const baseYaw = Math.atan2(fb.hitDirX, fb.hitDirZ);
+      const sparkCount = w === 1 ? 9 : w === 2 ? 13 : IMPACT_SPARK_COUNT;
+      const spreadRad = w === 1 ? 0.78 : w === 2 ? 1.02 : w === 3 ? 1.38 : w === 4 ? 1.3 : 1.85;
+      const minSpeed = w === 1 ? 5.6 : w === 2 ? 7.4 : w === 3 ? 9.8 : w === 4 ? 9.2 : 11.2;
+      const speedSpan = w === 1 ? 4.8 : w === 2 ? 6.6 : w === 3 ? 9.4 : w === 4 ? 8.8 : 11.2;
+      const lenBase = w === 1 ? 0.85 : w === 2 ? 1.08 : w === 3 ? 1.48 : w === 4 ? 1.38 : 1.65;
+      const widthBase = w === 1 ? 0.85 : w === 2 ? 1 : w === 3 ? 1.32 : w === 4 ? 1.25 : 1.45;
+      const lifeBase = w === 1 ? 0.17 : w === 2 ? 0.21 : w === 3 ? 0.28 : w === 4 ? 0.26 : 0.34;
+      const seed = fb.hitSeq * 73;
+      for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
+        const slot = impactSparks[i];
+        if (i >= sparkCount) {
+          slot.active = false;
+          slot.mesh.visible = false;
+          continue;
+        }
+        const frac = sparkCount > 1 ? i / (sparkCount - 1) - 0.5 : 0;
+        const jitter = ((i * 37 + seed) % 100 * 0.01 - 0.5) * 0.34;
+        const yaw = baseYaw + frac * spreadRad * 2 + jitter;
+        const speedNorm = (i * 53 + seed) % 100 * 0.01;
+        const speed = minSpeed + speedSpan * speedNorm;
+        const upSpeed = 1.8 + (i * 29 + seed) % 100 * 0.01 * (w >= 3 ? 6.4 : 4.2);
+        slot.active = true;
+        slot.age = 0;
+        slot.life = lifeBase + (i * 41 + seed) % 100 * 0.01 * 0.11;
+        slot.x = fb.hitX;
+        slot.y = 0.65 + hitHeightY + ((i * 19 + seed) % 100 * 0.01 - 0.5) * 0.22;
+        slot.z = fb.hitZ;
+        slot.vx = Math.sin(yaw) * speed;
+        slot.vy = upSpeed;
+        slot.vz = Math.cos(yaw) * speed;
+        slot.lenScale = lenBase * (0.72 + speedNorm * 0.65);
+        slot.widthScale = widthBase * (0.75 + (i * 13 + seed) % 100 * 0.01 * 0.45);
+        if (w === 1) {
+          slot.mat.color.copy(i % 3 === 0 ? sparkColorWhite : sparkColorCyan);
+        } else if (w === 2) {
+          slot.mat.color.copy(
+            i % 3 === 0 ? sparkColorWhite : i % 2 === 0 ? sparkColorSky : sparkColorCyan
+          );
+        } else if (w === 3) {
+          slot.mat.color.copy(
+            i % 3 === 0 ? sparkColorWhite : i % 2 === 0 ? sparkColorMagenta : sparkColorSky
+          );
+        } else if (w === 4) {
+          slot.mat.color.copy(
+            i % 3 === 0 ? sparkColorWhite : i % 2 === 0 ? sparkColorGold : sparkColorGoldWhite
+          );
+        } else {
+          slot.mat.color.copy(
+            i % 3 === 0 ? sparkColorWhite : i % 2 === 0 ? sparkColorMagenta : sparkColorCyan
+          );
+        }
+        slot.mat.opacity = 1;
+        slot.mesh.visible = true;
+      }
+      const hitFloor = sampleFloorY(fb.hitX, fb.hitZ);
+      sparkFloorY = hitFloor > -1.5 ? hitFloor : 0;
+      cutFlashDuration = w >= 3 ? 0.17 : 0.14;
+      cutFlashTimer = cutFlashDuration;
+      cutFlashBaseScale = w === 1 ? 1.04 : w === 2 ? 1.28 : w === 3 ? 1.75 : w === 4 ? 1.65 : 2.08;
+      cutFlashAngle = (fb.hitSeq & 1) === 1 ? 0.48 : -0.52;
+      cutFlashGroup.position.set(fb.hitX, 0.65 + hitHeightY, fb.hitZ);
+      cutFlashGroup.visible = true;
+      impactRingTimer = impactRingDuration;
+      impactRingBaseScale = w === 1 ? 1 : w === 2 ? 1.3 : w === 3 ? 1.85 : w === 4 ? 1.75 : 2.25;
+      impactRingMesh.position.set(fb.hitX, 0.65 + hitHeightY, fb.hitZ);
+      impactRingMesh.visible = true;
+      if (w === 4) {
+        cutPrimaryMat.color.copy(sparkColorGoldWhite);
+        cutAccentMat.color.copy(sparkColorGold);
+        impactRingMat.color.copy(sparkColorGold);
+      } else if (w === 5) {
+        cutPrimaryMat.color.copy(sparkColorWhite);
+        cutAccentMat.color.copy(sparkColorMagenta);
+        impactRingMat.color.copy(sparkColorMagenta);
+      } else if (w === 3) {
+        cutPrimaryMat.color.copy(sparkColorWhite);
+        cutAccentMat.color.copy(sparkColorMagenta);
+        impactRingMat.color.copy(sparkColorMagenta);
+      } else if (w === 2) {
+        cutPrimaryMat.color.copy(sparkColorWhite);
+        cutAccentMat.color.copy(sparkColorSky);
+        impactRingMat.color.copy(sparkColorSky);
+      } else {
+        cutPrimaryMat.color.copy(sparkColorWhite);
+        cutAccentMat.color.copy(sparkColorCyan);
+        impactRingMat.color.copy(sparkColorCyan);
+      }
+    }
+    function updateVisuals(enemy, time, alpha, feedback) {
+      const nowSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : lastRenderTimeSec;
+      const vfxDt = Math.min(0.05, Math.max(0, nowSec - lastRenderTimeSec));
+      lastRenderTimeSec = nowSec;
+      const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
+      const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
+      const iz = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
+      const iYaw = enemy.prevYaw + wrapAngle(enemy.yaw - enemy.prevYaw) * alpha;
+      if (feedback && feedback.hitSeq !== lastSparkHitSeq) {
+        lastSparkHitSeq = feedback.hitSeq;
+        triggerImpactBurst(feedback, iy);
+      }
+      for (let i = 0; i < IMPACT_SPARK_COUNT; i++) {
+        const s = impactSparks[i];
+        if (!s.active) continue;
+        s.age += vfxDt;
+        if (s.age >= s.life) {
+          s.active = false;
+          s.mesh.visible = false;
+          continue;
+        }
+        const drag = Math.max(0, 1 - 3.2 * vfxDt);
+        s.vx *= drag;
+        s.vz *= drag;
+        s.vy -= 18 * vfxDt;
+        s.x += s.vx * vfxDt;
+        s.y += s.vy * vfxDt;
+        s.z += s.vz * vfxDt;
+        if (s.y < sparkFloorY + 0.04) {
+          s.y = sparkFloorY + 0.04;
+          if (s.vy < 0) s.vy = -s.vy * 0.42;
+        }
+        const lifeNorm = s.age / s.life;
+        const horizSpeed = Math.hypot(s.vx, s.vz);
+        const yaw = Math.atan2(s.vx, s.vz);
+        const pitch = -Math.atan2(s.vy, Math.max(1e-3, horizSpeed));
+        s.mesh.position.set(s.x, s.y, s.z);
+        s.mesh.rotation.set(pitch, yaw, 0, "YXZ");
+        const taper = 1 - lifeNorm * 0.72;
+        s.mesh.scale.set(
+          s.widthScale * taper,
+          s.widthScale * taper,
+          s.lenScale * (0.45 + 0.85 * (1 - lifeNorm))
+        );
+        s.mat.opacity = Math.pow(Math.max(0, 1 - lifeNorm), 1.35);
+      }
+      if (cutFlashTimer > 0) {
+        cutFlashTimer = Math.max(0, cutFlashTimer - vfxDt);
+        const t = 1 - cutFlashTimer / cutFlashDuration;
+        const pop = t < 0.22 ? 0.55 + t / 0.22 * 0.65 : 1.2 - (t - 0.22) * 0.22;
+        const pinch = t < 0.25 ? 1 : Math.max(0.05, 1 - (t - 0.25) / 0.75);
+        const fade = Math.pow(Math.max(0, 1 - t), 1.45);
+        cutFlashGroup.visible = cutFlashTimer > 0;
+        cutFlashFace.rotation.z = cutFlashAngle + t * 0.12;
+        cutPrimaryMesh.scale.set(cutFlashBaseScale * pinch, cutFlashBaseScale * pop, 1);
+        cutSecondaryMesh.scale.set(
+          cutFlashBaseScale * pinch * 0.9,
+          cutFlashBaseScale * pop * 0.9,
+          1
+        );
+        cutCoreMesh.scale.setScalar(cutFlashBaseScale * Math.max(0.05, 1 - t));
+        cutPrimaryMat.opacity = 0.98 * fade;
+        cutAccentMat.opacity = 0.9 * fade;
+      } else {
+        cutFlashGroup.visible = false;
+      }
+      if (impactRingTimer > 0) {
+        impactRingTimer = Math.max(0, impactRingTimer - vfxDt);
+        const rt = 1 - impactRingTimer / impactRingDuration;
+        const rEase = 1 - Math.pow(1 - rt, 3);
+        const rScale = (0.45 + rEase * 1.85) * impactRingBaseScale;
+        impactRingMesh.visible = impactRingTimer > 0;
+        impactRingMesh.scale.setScalar(rScale);
+        impactRingMat.opacity = Math.pow(Math.max(0, 1 - rt), 1.4) * 0.94;
+      } else {
+        impactRingMesh.visible = false;
+      }
+      if (time.pulseTimer > 0) {
+        const pNorm = Math.min(1, Math.max(0, 1 - time.pulseTimer / PULSE_DURATION));
+        const easeOut = 1 - Math.pow(1 - pNorm, 3);
+        const pulseFloor = sampleFloorY(time.pulseX, time.pulseZ);
+        pulseRing.visible = true;
+        pulseRing.position.set(
+          time.pulseX,
+          (pulseFloor > -1.5 ? pulseFloor : 0) + 0.045,
+          time.pulseZ
+        );
+        const ringScale = 0.65 + easeOut * 11.8;
+        pulseRing.scale.set(ringScale, ringScale, 1);
+        const fade = Math.pow(1 - pNorm, 1.45);
+        pulseRingMat.opacity = 0.88 * fade;
+        innerPulseMat.opacity = 0.95 * fade;
+      } else {
+        pulseRing.visible = false;
+      }
+      if (enemy.phase === "respawn") {
+        if (!wasRespawning) {
+          wasRespawning = true;
+          burstOriginX = enemy.x;
+          const bFloor = sampleFloorY(enemy.x, enemy.z);
+          burstOriginY = bFloor > -1.5 ? bFloor : 0;
+          burstOriginZ = enemy.z;
+        }
+        cubeMesh.visible = false;
+        glowDisc.visible = false;
+        hpGroup.visible = false;
+        telegraphGroup.visible = false;
+        attackArcGroup.visible = false;
+        const burstElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
+        shardBurstGroup.visible = true;
+        shardBurstGroup.position.set(burstOriginX, burstOriginY, burstOriginZ);
+        if (burstElapsed < 0.32) {
+          const bt = burstElapsed / 0.32;
+          const bEase = 1 - Math.pow(1 - bt, 3);
+          burstRingMesh.visible = true;
+          const rScale = 0.55 + bEase * 4.9;
+          burstRingMesh.scale.set(rScale, rScale, 1);
+          burstRingMat.opacity = (1 - bt) * 0.92;
+          burstCoreMesh.visible = true;
+          const cScale = 0.75 + bEase * 1.9;
+          burstCoreMesh.scale.setScalar(cScale);
+          burstCoreMesh.rotation.set(bt * 4, bt * 6, 0);
+          burstCoreMat.opacity = Math.pow(1 - bt, 1.8) * 0.95;
+        } else {
+          burstRingMesh.visible = false;
+          burstCoreMesh.visible = false;
+        }
+        const gravity = 22;
+        const startY = halfCube * 0.95;
+        const floorY = 0.08;
+        for (let i = 0; i < dataShards.length; i++) {
+          const s = dataShards[i];
+          if (burstElapsed >= s.life) {
+            s.mesh.visible = false;
+            continue;
+          }
+          s.mesh.visible = true;
+          const t = burstElapsed;
+          const lifeNorm = t / s.life;
+          const disc = s.vy * s.vy + 2 * gravity * (startY - floorY);
+          const tHit = (s.vy + Math.sqrt(disc)) / gravity;
+          let py;
+          let px;
+          let pz;
+          if (t <= tHit) {
+            py = startY + s.vy * t - 0.5 * gravity * t * t;
+            px = s.vx * t;
+            pz = s.vz * t;
+          } else {
+            const dtAfter = t - tHit;
+            const vImpact = gravity * tHit - s.vy;
+            const vBounce = vImpact * 0.48;
+            py = Math.max(floorY, floorY + vBounce * dtAfter - 0.5 * gravity * dtAfter * dtAfter);
+            px = s.vx * tHit + s.vx * 0.62 * dtAfter;
+            pz = s.vz * tHit + s.vz * 0.62 * dtAfter;
+          }
+          s.mesh.position.set(px, py, pz);
+          s.mesh.rotation.set(
+            s.rx0 + s.rxRate * t,
+            s.ry0 + s.ryRate * t,
+            s.rz0 + s.rzRate * t
+          );
+          const shrink = lifeNorm < 0.62 ? 1 : Math.max(0.01, 1 - (lifeNorm - 0.62) / 0.38);
+          s.mesh.scale.setScalar(s.baseScale * shrink);
+          s.mat.opacity = Math.pow(Math.max(0, 1 - lifeNorm), 1.35);
+        }
+        return;
+      }
+      wasRespawning = false;
+      shardBurstGroup.visible = false;
+      if (enemy.phase === "dying") {
+        cubeMesh.visible = true;
+        glowDisc.visible = true;
+        hpGroup.visible = false;
+        telegraphGroup.visible = false;
+        attackArcGroup.visible = false;
+        const dyingElapsed = Math.max(0, enemy.phaseDuration - enemy.phaseTimer);
+        const dyingT = enemy.phaseDuration > 0 ? Math.min(1, dyingElapsed / enemy.phaseDuration) : 1;
+        const amp = 0.08 + 0.24 * dyingT;
+        const jx = (Math.sin(dyingElapsed * 173) + Math.cos(dyingElapsed * 293) * 0.6) * amp;
+        const jy = Math.abs(Math.sin(dyingElapsed * 137)) * (0.14 + 0.24 * dyingT);
+        const jz = (Math.cos(dyingElapsed * 197) + Math.sin(dyingElapsed * 251) * 0.6) * amp;
+        cubeMesh.position.set(ix + jx, iy + halfCube + jy, iz + jz);
+        cubeMesh.rotation.set(
+          Math.sin(dyingElapsed * 95) * 0.38 * (0.35 + dyingT),
+          iYaw + dyingElapsed * 9.5,
+          Math.cos(dyingElapsed * 113) * 0.38 * (0.35 + dyingT)
+        );
+        cubeMesh.scale.set(
+          1 + Math.sin(dyingElapsed * 160) * 0.38 * (0.3 + dyingT),
+          1 + Math.cos(dyingElapsed * 190) * 0.42 * (0.3 + dyingT),
+          1 + Math.sin(dyingElapsed * 145 + 1.4) * 0.38 * (0.3 + dyingT)
+        );
+        const dyingFloor = sampleFloorY(ix, iz);
+        const dyingGround = dyingFloor > -1.5 ? dyingFloor : 0;
+        const dyingAbove = Math.max(0, iy - dyingGround);
+        glowDisc.position.set(ix, dyingGround + 0.02, iz);
+        glowDisc.scale.setScalar(Math.max(0.45, 1 - dyingAbove * 0.14));
+        glowDiscMat.opacity = Math.max(0.2, 0.75 - dyingAbove * 0.16);
+        const strobeIdx = Math.floor(dyingElapsed * 42) % strobePalette.length;
+        cubeMat.color.copy(strobePalette[(strobeIdx + 1) % strobePalette.length]);
+        cubeMat.emissive.copy(strobePalette[strobeIdx]);
+        cubeMat.emissiveIntensity = 2.6 + 2 * dyingT;
+        edgesMat.color.copy(strobePalette[(strobeIdx + 2) % strobePalette.length]);
+        for (let i = 0; i < shardMaterials.length; i++) {
+          const mat = shardMaterials[i];
+          const sColor = strobePalette[(strobeIdx + i) % strobePalette.length];
+          mat.color.copy(sColor);
+          mat.emissive.copy(sColor);
+          mat.emissiveIntensity = 3.2;
+        }
+        return;
+      }
+      cubeMesh.visible = true;
+      glowDisc.visible = true;
+      hpGroup.visible = true;
+      let jitterX = 0;
+      let jitterZ = 0;
+      let squashAmp = 0;
+      if (enemy.microDelayTimer > 0) {
+        const jPhase = enemy.microDelayTimer * 180;
+        jitterX += Math.sin(jPhase) * 0.065;
+        jitterZ += Math.cos(jPhase * 1.3) * 0.065;
+      }
+      if (feedback && (feedback.hitstopTimer > 0 || enemy.hitFlashTimer > 0)) {
+        const w = feedback.hitWeight;
+        const weightAmp = w === 1 ? 0.68 : w === 2 ? 0.95 : w === 3 ? 1.55 : w === 4 ? 1.45 : 1.8;
+        const inHitstop = feedback.hitstopTimer > 0;
+        const decay = inHitstop ? 1 : Math.min(1, enemy.hitFlashTimer / 0.14) * 0.65;
+        const perpX = -feedback.hitDirZ;
+        const perpZ = feedback.hitDirX;
+        const vibWave = Math.sin(nowSec * 165) * (inHitstop ? 0.15 : 0.085) * weightAmp * decay;
+        jitterX += perpX * vibWave;
+        jitterZ += perpZ * vibWave;
+        squashAmp = 0.18 * weightAmp * decay;
+      }
+      const curFloor = sampleFloorY(ix, iz);
+      const curGround = curFloor > -1.5 ? curFloor : 0;
+      const heightAboveGround = Math.max(0, iy - curGround);
+      cubeMesh.position.set(ix + jitterX, iy + halfCube, iz + jitterZ);
+      cubeMesh.rotation.set(0, iYaw, 0);
+      glowDisc.position.set(ix, curGround + 0.02, iz);
+      glowDisc.scale.setScalar(Math.max(0.45, 1 - heightAboveGround * 0.14));
+      glowDiscMat.opacity = Math.max(0.2, 0.75 - heightAboveGround * 0.16);
+      let sx = 1;
+      let sy = 1;
+      let sz = 1;
+      if (enemy.phase === "airborne") {
+        cubeMesh.rotation.x = Math.max(-0.55, Math.min(0.55, -enemy.vy * 0.04));
+        cubeMesh.rotation.z = Math.sin(enemy.worldClock * 11) * 0.22;
+        sx = 0.94;
+        sy = 1.08;
+        sz = 0.94;
+      } else if (enemy.phase === "windup") {
+        const p = enemy.telegraphFlashActive ? 0.5 + 0.5 * enemy.telegraphProgress : 0.35;
+        sx = 1 + 0.08 * p;
+        sy = 1 - 0.1 * p;
+        sz = 1 + 0.08 * p;
+      } else if (enemy.phase === "attack") {
+        sx = 0.88;
+        sy = 0.92;
+        sz = 1.24;
+      } else if (enemy.phase === "stagger") {
+        const st = enemy.phaseDuration > 0 ? enemy.phaseTimer / enemy.phaseDuration : 0;
+        sx = 1 + 0.08 * st;
+        sy = 1 - 0.06 * st;
+        sz = 1 - 0.08 * st;
+        cubeMesh.rotation.z = Math.sin(st * Math.PI * 3) * 0.14 * st;
+      }
+      if (squashAmp > 0) {
+        sx *= 1 + squashAmp * 0.85;
+        sy *= 1 + squashAmp * 0.55;
+        sz *= Math.max(0.62, 1 - squashAmp * 1.15);
+      }
+      cubeMesh.scale.set(sx, sy, sz);
+      const isHitFlashing = enemy.hitFlashTimer > 0;
+      const hueBase = enemy.worldClock * 0.38 % 1;
+      if (isHitFlashing) {
+        cubeMat.color.copy(baseBodyColor);
+        cubeMat.emissive.copy(hitBodyEmissive);
+        cubeMat.emissiveIntensity = 1.9;
+        edgesMat.color.copy(hitEdgeColor);
+      } else {
+        cubeMat.color.copy(baseBodyColor);
+        cubeMat.emissive.copy(baseBodyEmissive);
+        cubeMat.emissiveIntensity = enemy.telegraphFlashActive || armoredWindupActive ? 1.15 : 0.72;
+        edgesMat.color.copy(
+          enemy.telegraphFlashActive || armoredWindupActive ? armoredEdgeColor : baseEdgeColor
+        );
+      }
+      for (let i = 0; i < shardMaterials.length; i++) {
+        const mat = shardMaterials[i];
+        if (isHitFlashing) {
+          mat.color.setRGB(1, 1, 1);
+          mat.emissive.setRGB(1, 0.92, 0.98);
+          mat.emissiveIntensity = 2.4;
+        } else {
+          const hue = (hueBase + CRYSTAL_SHARDS[i].hueOffset) % 1;
+          const emHue = (hue + 0.09) % 1;
+          mat.color.setHSL(hue, 0.95, 0.58);
+          mat.emissive.setHSL(emHue, 1, 0.52);
+          mat.emissiveIntensity = enemy.telegraphFlashActive ? 1.85 : 1.35;
+        }
+      }
+      if (enemy.telegraphFlashActive) {
+        const p = enemy.telegraphProgress;
+        telegraphGroup.visible = true;
+        telegraphGroup.position.set(ix, iy + cubeSize * 1.08, iz);
+        const flareScale = p < 0.22 ? 0.35 + p / 0.22 * 0.95 : 1.3 - (p - 0.22) * 0.35;
+        const pulse = 1 + Math.sin(p * Math.PI * 3) * 0.12;
+        starFace.scale.setScalar(flareScale * pulse);
+        starFace.rotation.z = p * 0.65;
+        const ringScale = 1.65 - p * 1.15;
+        starRing.scale.setScalar(Math.max(0.3, ringScale));
+        const flashAlpha = p < 0.12 ? p / 0.12 : 1;
+        starMainMat.opacity = 0.96 * flashAlpha;
+        starAccentMat.opacity = (0.75 + 0.25 * p) * flashAlpha;
+        starRingMat.opacity = (0.55 + 0.45 * p) * flashAlpha;
+      } else {
+        telegraphGroup.visible = false;
+      }
+      if (enemy.phase === "attack" && enemy.phaseDuration > 0) {
+        const t = Math.min(1, Math.max(0, 1 - enemy.phaseTimer / enemy.phaseDuration));
+        const inv = 1 - t;
+        const easeOut = 1 - inv * inv * inv;
+        attackArcGroup.visible = true;
+        attackArcGroup.position.set(ix, iy + halfCube * 1.05, iz);
+        attackArcGroup.rotation.set(0, iYaw + (-0.75 + easeOut * 1.5), 0.08);
+        const arcScale = 0.8 + easeOut * 0.35;
+        attackArcGroup.scale.set(arcScale, 1, arcScale);
+        enemyArcMat.opacity = 0.95 * (1 - t * 0.8);
+      } else {
+        attackArcGroup.visible = false;
+      }
+      const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+      hpGroup.position.set(ix, iy + cubeSize + 0.72, iz);
+      hpFillMesh.scale.x = Math.max(1e-3, hpRatio);
+      hpFillMesh.visible = hpRatio > 0;
+    }
+    function dispose() {
+      cubeGeo.dispose();
+      cubeMat.dispose();
+      edgesGeo.dispose();
+      edgesMat.dispose();
+      glowDiscGeo.dispose();
+      glowDiscMat.dispose();
+      glowDiscTex.dispose();
+      shardGeo.dispose();
+      for (let i = 0; i < shardMaterials.length; i++) {
+        shardMaterials[i].dispose();
+      }
+      mainBladeGeo.dispose();
+      diagBladeGeo.dispose();
+      coreStarGeo.dispose();
+      starRingGeo.dispose();
+      starMainMat.dispose();
+      starAccentMat.dispose();
+      starRingMat.dispose();
+      enemyArcGeo.dispose();
+      enemyArcMat.dispose();
+      hpBgGeo.dispose();
+      hpBgMat.dispose();
+      hpFillGeo.dispose();
+      hpFillMat.dispose();
+      pulseRingGeo.dispose();
+      pulseRingMat.dispose();
+      innerPulseGeo.dispose();
+      innerPulseMat.dispose();
+      dataSquareGeo.dispose();
+      dataBarGeo.dispose();
+      dataCubeGeo.dispose();
+      burstRingGeo.dispose();
+      burstRingMat.dispose();
+      burstCoreGeo.dispose();
+      burstCoreMat.dispose();
+      for (let i = 0; i < dataShards.length; i++) {
+        dataShards[i].mat.dispose();
+      }
+      sparkNeedleGeo.dispose();
+      for (let i = 0; i < impactSparks.length; i++) {
+        impactSparks[i].mat.dispose();
+      }
+      cutPrimaryGeo.dispose();
+      cutSecondaryGeo.dispose();
+      cutCoreGeo.dispose();
+      cutPrimaryMat.dispose();
+      cutAccentMat.dispose();
+      impactRingGeo.dispose();
+      impactRingMat.dispose();
+    }
+    return {
+      root,
+      cubeMesh,
+      pulseRing,
+      updateVisuals,
+      dispose
+    };
+  }
+
   // src/entities/player.ts
   var mapOut = {
     x: 0,
@@ -31928,6 +32095,7 @@ void main() {
   var TURN_SPEED = 18;
   var DASH_SPEED = 22;
   var DASH_DURATION = 0.14;
+  var DASH_ATTACK_LOCK = 0.11;
   var DASH_COOLDOWN = 0.38;
   var ATTACK_DURATION2 = 0.22;
   var ATTACK_COOLDOWN2 = 0.24;
@@ -32020,7 +32188,7 @@ void main() {
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
     if (p.dodgeCounterTimer > 0) p.dodgeCounterTimer = Math.max(0, p.dodgeCounterTimer - dt);
-    if (input.skillPressed && p.skillPhase === "none" && p.dashTimer <= 0) {
+    if (input.skillPressed && p.skillPhase === "none" && p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK) {
       let triggeredType = "none";
       if (p.energy >= p.enhancedEnergyCost) {
         p.energy = Math.max(0, p.energy - p.enhancedEnergyCost);
@@ -32030,6 +32198,7 @@ void main() {
         triggeredType = "basic";
       }
       if (triggeredType !== "none") {
+        p.dashTimer = 0;
         p.skillType = triggeredType;
         p.skillPhase = "launch";
         p.skillDuration = 0.2;
@@ -32323,7 +32492,7 @@ void main() {
       p.comboStep = 0;
       p.comboResetTimer = 0;
     }
-    if (p.attackBufferTimer > 0 && p.attackCooldown <= 0) {
+    if (p.attackBufferTimer > 0 && p.attackCooldown <= 0 && p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK) {
       p.attackBufferTimer = 0;
       p.isSprinting = false;
       let lungeSpeed = ATTACK_LUNGE_SPEED2;
@@ -33366,7 +33535,7 @@ void main() {
   };
 
   // src/main.ts
-  var ENABLE_ENEMIES = false;
+  var ENABLE_ENEMIES = true;
   function bootstrap() {
     const canvasEl = document.getElementById("game-canvas");
     if (!(canvasEl instanceof HTMLCanvasElement)) {

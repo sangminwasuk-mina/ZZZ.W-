@@ -16,8 +16,8 @@ import { NeonRenderer3D } from './renderer';
 import type { AttackTarget3D, Enemy3DState } from './types';
 import { ARENA_BOUNDS } from './world/space';
 
-// Toggle monster spawning (disabled for expanded Neon Rift exploration & camera zoom testing)
-const ENABLE_ENEMIES = false;
+// Toggle monster spawning (enabled for 7-zone combat & poise-cycle playtesting)
+const ENABLE_ENEMIES = true;
 
 function bootstrap(): void {
   const canvasEl = document.getElementById('game-canvas');

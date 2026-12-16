@@ -30,6 +30,7 @@ const TURN_SPEED = 18.0;
 
 const DASH_SPEED = 22.0;
 const DASH_DURATION = 0.14;
+const DASH_ATTACK_LOCK = 0.11;
 const DASH_COOLDOWN = 0.38;
 
 const ATTACK_DURATION = 0.22;
@@ -160,8 +161,12 @@ export function stepPlayer3D(
   if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
   if (p.dodgeCounterTimer > 0) p.dodgeCounterTimer = Math.max(0, p.dodgeCounterTimer - dt);
 
-  // --- E-Key Skill Trigger (Basic / Enhanced Aerial Skill, STRICTLY NO invincibility) ---
-  if (input.skillPressed && p.skillPhase === 'none' && p.dashTimer <= 0) {
+  // --- E-Key Skill Trigger (Basic / Enhanced Aerial Skill, locked during 0.11s dash startup; STRICTLY NO invincibility) ---
+  if (
+    input.skillPressed &&
+    p.skillPhase === 'none' &&
+    p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK
+  ) {
     let triggeredType: 'none' | 'basic' | 'enhanced' = 'none';
     if (p.energy >= p.enhancedEnergyCost) {
       p.energy = Math.max(0, p.energy - p.enhancedEnergyCost);
@@ -172,6 +177,7 @@ export function stepPlayer3D(
     }
 
     if (triggeredType !== 'none') {
+      p.dashTimer = 0;
       p.skillType = triggeredType;
       p.skillPhase = 'launch';
       p.skillDuration = 0.2;
@@ -494,8 +500,12 @@ export function stepPlayer3D(
     p.comboResetTimer = 0;
   }
 
-  // Trigger 4-hit combo slash / magnetic dash-slash / Dodge Counter (Mouse Right Click / K)
-  if (p.attackBufferTimer > 0 && p.attackCooldown <= 0) {
+  // Trigger 4-hit combo slash / magnetic dash-slash / Dodge Counter (blocked during first 0.11s of dash; buffer preserved!)
+  if (
+    p.attackBufferTimer > 0 &&
+    p.attackCooldown <= 0 &&
+    p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK
+  ) {
     p.attackBufferTimer = 0;
     p.isSprinting = false;
 
