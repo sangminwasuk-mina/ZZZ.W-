@@ -1,0 +1,429 @@
+import type { HitWeight } from '../types';
+
+interface WebkitWindow extends Window {
+  webkitAudioContext?: typeof AudioContext;
+}
+
+const MASTER_GAIN = 0.32;
+const NOISE_DURATION_SEC = 0.5;
+const MIN_GAIN = 0.0001;
+
+/**
+ * Pure Web Audio API procedural neon-action SFX synthesizer.
+ * Zero external audio assets; lazily unlocked on first user gesture.
+ */
+export class NeonAudioEngine {
+  private ctx: AudioContext | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private disposed = false;
+
+  unlock(): void {
+    if (this.disposed) {
+      return;
+    }
+
+    try {
+      if (this.ctx === null) {
+        const AudioCtx =
+          window.AudioContext ?? (window as WebkitWindow).webkitAudioContext;
+        if (!AudioCtx) {
+          return;
+        }
+
+        const ctx = new AudioCtx();
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-12, ctx.currentTime);
+        compressor.knee.setValueAtTime(18, ctx.currentTime);
+        compressor.ratio.setValueAtTime(6, ctx.currentTime);
+        compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+        compressor.release.setValueAtTime(0.12, ctx.currentTime);
+
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(MASTER_GAIN, ctx.currentTime);
+
+        compressor.connect(master);
+        master.connect(ctx.destination);
+
+        this.ctx = ctx;
+        this.compressor = compressor;
+        this.noiseBuffer = this.createNoiseBuffer(ctx);
+      }
+
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => {});
+      }
+    } catch {
+      // Safe no-op if Web Audio API is blocked or unavailable
+    }
+  }
+
+  playDash(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // High-tech air-zip filtered noise sweep
+    this.triggerNoiseSweep(ctx, t, 0.12, 'bandpass', 900, 3400, 2.2, 0.36, 0.008);
+    // Subtle kinetic synth zip
+    this.triggerTone(ctx, t, 0.09, 'triangle', 260, 620, 0.16, 0.005);
+  }
+
+  playSlashSwing(comboStep: number, isCounter: boolean): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+
+    if (isCounter) {
+      this.triggerNoiseSweep(ctx, t, 0.12, 'bandpass', 4000, 1250, 2.0, 0.34, 0.005);
+      this.triggerTone(ctx, t, 0.15, 'sine', 1046.5, 1174.7, 0.18, 0.004);
+      this.triggerTone(ctx, t + 0.012, 0.14, 'triangle', 1568, 1568, 0.12, 0.004);
+      return;
+    }
+
+    if (comboStep >= 4) {
+      // Deep finisher surge
+      this.triggerNoiseSweep(ctx, t, 0.17, 'bandpass', 1900, 420, 1.3, 0.42, 0.01);
+      this.triggerTone(ctx, t, 0.16, 'triangle', 320, 95, 0.24, 0.008);
+      this.triggerTone(ctx, t, 0.12, 'sine', 1350, 640, 0.11, 0.006);
+    } else if (comboStep === 3) {
+      // Fuller mid-whoosh
+      this.triggerNoiseSweep(ctx, t, 0.125, 'bandpass', 2400, 650, 1.6, 0.36, 0.006);
+      this.triggerTone(ctx, t, 0.11, 'triangle', 420, 145, 0.19, 0.005);
+    } else {
+      // Crisp, agile 1-2 slash whoosh
+      const startFreq = comboStep === 2 ? 3100 : 2650;
+      const endFreq = comboStep === 2 ? 980 : 840;
+      const toneStart = comboStep === 2 ? 600 : 520;
+      this.triggerNoiseSweep(ctx, t, 0.095, 'bandpass', startFreq, endFreq, 1.9, 0.3, 0.005);
+      this.triggerTone(ctx, t, 0.08, 'triangle', toneStart, 195, 0.13, 0.004);
+    }
+  }
+
+  playHit(weight: HitWeight): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+
+    switch (weight) {
+      case 1: {
+        // 1-2 hit: crisp, sharp, light neon slice ("snick-tsh!")
+        this.triggerNoiseSweep(ctx, t, 0.06, 'bandpass', 4400, 2200, 2.4, 0.38, 0.002);
+        this.triggerTone(ctx, t, 0.048, 'triangle', 1180, 340, 0.28, 0.002);
+        this.triggerTone(ctx, t, 0.055, 'sine', 195, 85, 0.24, 0.002);
+        break;
+      }
+      case 2: {
+        // 3 hit: fuller mid-punch + sharper slice
+        this.triggerTone(ctx, t, 0.1, 'sine', 215, 68, 0.46, 0.002);
+        this.triggerNoiseSweep(ctx, t, 0.09, 'bandpass', 3600, 1450, 1.8, 0.42, 0.002);
+        this.triggerTone(ctx, t, 0.075, 'triangle', 1440, 520, 0.25, 0.002);
+        break;
+      }
+      case 3: {
+        // 4 hit Finisher: heavy low sub-punch + resonant neon metallic crash
+        this.triggerTone(ctx, t, 0.22, 'sine', 158, 42, 0.72, 0.003);
+        this.triggerTone(ctx, t, 0.035, 'triangle', 2200, 380, 0.26, 0.002);
+        this.triggerNoiseSweep(ctx, t, 0.19, 'bandpass', 2900, 880, 1.2, 0.46, 0.003);
+        // Resonant metallic crash partials
+        this.triggerFilteredTone(ctx, t, 0.24, 'sawtooth', 920, 740, 'bandpass', 1800, 4.0, 0.22, 0.003);
+        this.triggerFilteredTone(ctx, t, 0.21, 'triangle', 1385, 1120, 'highpass', 1000, 1.0, 0.2, 0.003);
+        break;
+      }
+      case 4: {
+        // Dodge Counter: electric high-clarity chime + punchy impact
+        this.triggerTone(ctx, t, 0.16, 'sine', 182, 50, 0.62, 0.002);
+        this.triggerNoiseSweep(ctx, t, 0.11, 'bandpass', 4800, 1750, 2.2, 0.36, 0.002);
+        // Electric high-clarity chime triad
+        this.triggerTone(ctx, t, 0.27, 'sine', 1318.5, 1318.5, 0.24, 0.003);
+        this.triggerTone(ctx, t + 0.01, 0.25, 'triangle', 1975.5, 1975.5, 0.17, 0.003);
+        this.triggerTone(ctx, t + 0.02, 0.22, 'sine', 2637.0, 2637.0, 0.14, 0.003);
+        break;
+      }
+      case 5: {
+        // Kill blow: dramatic overload bass crack + rising glitch zap
+        this.triggerTone(ctx, t, 0.32, 'sine', 142, 34, 0.8, 0.003);
+        this.triggerFilteredTone(ctx, t, 0.18, 'sawtooth', 280, 56, 'lowpass', 1500, 1.4, 0.38, 0.003);
+        this.triggerNoiseSweep(ctx, t, 0.17, 'bandpass', 3300, 620, 1.1, 0.52, 0.002);
+        // Rising stepped neon glitch zap
+        this.triggerGlitchZap(ctx, t + 0.025);
+        break;
+      }
+    }
+  }
+
+  playTelegraphFlash(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Unmistakable high-clarity neon warning ping with sharp lead-in
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1320, t);
+    osc.frequency.exponentialRampToValueAtTime(1760, t + 0.024);
+
+    gain.gain.setValueAtTime(MIN_GAIN, t);
+    gain.gain.linearRampToValueAtTime(0.32, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(MIN_GAIN, t + 0.165);
+
+    osc.connect(gain);
+    gain.connect(this.compressor!);
+    osc.start(t);
+    osc.stop(t + 0.175);
+
+    // Crisp upper harmonic sheen
+    this.triggerTone(ctx, t + 0.01, 0.13, 'triangle', 2637, 2637, 0.14, 0.003);
+  }
+
+  playPerfectDodge(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Deep time-slow bass drop ("bwooom—")
+    this.triggerTone(ctx, t, 0.58, 'sine', 135, 36, 0.72, 0.015);
+    this.triggerFilteredTone(ctx, t, 0.46, 'sawtooth', 270, 72, 'lowpass', 820, 1.8, 0.22, 0.015);
+
+    // Crisp crystalline shimmer cascade
+    this.triggerTone(ctx, t, 0.38, 'sine', 1568.0, 1568.0, 0.15, 0.006);
+    this.triggerTone(ctx, t + 0.022, 0.4, 'sine', 2093.0, 2093.0, 0.14, 0.006);
+    this.triggerTone(ctx, t + 0.048, 0.42, 'sine', 3136.0, 3136.0, 0.11, 0.006);
+    this.triggerNoiseSweep(ctx, t, 0.16, 'highpass', 5400, 3200, 1.0, 0.16, 0.008);
+  }
+
+  playEnemyDying(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const freqs = [740, 1180, 520, 1480, 390, 1860];
+    let offset = 0;
+
+    for (let i = 0; i < freqs.length; i++) {
+      const f = freqs[i];
+      const dur = 0.036;
+      const type: OscillatorType = i % 2 === 0 ? 'square' : 'sawtooth';
+      this.triggerFilteredTone(ctx, t + offset, dur, type, f, f * 0.88, 'bandpass', f * 1.3, 3.0, 0.2, 0.002);
+      if (i % 2 === 0) {
+        this.triggerNoiseSweep(ctx, t + offset, 0.02, 'highpass', 3000, 2400, 1.0, 0.16, 0.002);
+      }
+      offset += 0.052 - i * 0.004;
+    }
+  }
+
+  playEnemyBurst(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Shatter pop core + air burst
+    this.triggerTone(ctx, t, 0.13, 'sine', 240, 55, 0.54, 0.002);
+    this.triggerNoiseSweep(ctx, t, 0.15, 'highpass', 2600, 1600, 1.0, 0.4, 0.003);
+
+    // Crystalline data-shard tinkles
+    const shardFreqs = [2217, 3136, 2793, 3729, 4435];
+    for (let i = 0; i < shardFreqs.length; i++) {
+      const delay = i * 0.022;
+      const f = shardFreqs[i];
+      this.triggerTone(ctx, t + delay, 0.15, 'sine', f, f * 1.03, 0.13, 0.003);
+    }
+  }
+
+  playPlayerHit(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Dull low impact thud
+    this.triggerFilteredTone(ctx, t, 0.17, 'triangle', 132, 44, 'lowpass', 320, 1.0, 0.55, 0.003);
+    this.triggerNoiseSweep(ctx, t, 0.095, 'lowpass', 460, 160, 1.0, 0.36, 0.003);
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.compressor = null;
+    this.noiseBuffer = null;
+
+    if (ctx !== null && ctx.state !== 'closed') {
+      void ctx.close().catch(() => {});
+    }
+  }
+
+  private getReadyContext(): AudioContext | null {
+    if (this.disposed || this.ctx === null || this.compressor === null) {
+      return null;
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+      return null;
+    }
+    if (this.ctx.state !== 'running') {
+      return null;
+    }
+    return this.ctx;
+  }
+
+  private createNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * NOISE_DURATION_SEC));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  private triggerTone(
+    ctx: AudioContext,
+    startTime: number,
+    duration: number,
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    peakGain: number,
+    attack: number,
+  ): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(startFreq, startTime);
+    if (endFreq !== startFreq) {
+      osc.frequency.exponentialRampToValueAtTime(
+        Math.max(20, endFreq),
+        startTime + duration,
+      );
+    }
+
+    gain.gain.setValueAtTime(MIN_GAIN, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
+    gain.gain.exponentialRampToValueAtTime(MIN_GAIN, startTime + duration);
+
+    osc.connect(gain);
+    gain.connect(this.compressor!);
+
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.01);
+  }
+
+  private triggerFilteredTone(
+    ctx: AudioContext,
+    startTime: number,
+    duration: number,
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    filterType: BiquadFilterType,
+    filterFreq: number,
+    filterQ: number,
+    peakGain: number,
+    attack: number,
+  ): void {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(startFreq, startTime);
+    if (endFreq !== startFreq) {
+      osc.frequency.exponentialRampToValueAtTime(
+        Math.max(20, endFreq),
+        startTime + duration,
+      );
+    }
+
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(filterFreq, startTime);
+    filter.Q.setValueAtTime(filterQ, startTime);
+
+    gain.gain.setValueAtTime(MIN_GAIN, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
+    gain.gain.exponentialRampToValueAtTime(MIN_GAIN, startTime + duration);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.compressor!);
+
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.01);
+  }
+
+  private triggerNoiseSweep(
+    ctx: AudioContext,
+    startTime: number,
+    duration: number,
+    filterType: BiquadFilterType,
+    startFreq: number,
+    endFreq: number,
+    filterQ: number,
+    peakGain: number,
+    attack: number,
+  ): void {
+    if (this.noiseBuffer === null) {
+      return;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(startFreq, startTime);
+    if (endFreq !== startFreq) {
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(40, endFreq),
+        startTime + duration,
+      );
+    }
+    filter.Q.setValueAtTime(filterQ, startTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(MIN_GAIN, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
+    gain.gain.exponentialRampToValueAtTime(MIN_GAIN, startTime + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.compressor!);
+
+    src.start(startTime, 0, Math.min(duration + 0.02, NOISE_DURATION_SEC));
+  }
+
+  private triggerGlitchZap(ctx: AudioContext, startTime: number): void {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(460, startTime);
+    osc.frequency.setValueAtTime(880, startTime + 0.04);
+    osc.frequency.setValueAtTime(1480, startTime + 0.085);
+    osc.frequency.exponentialRampToValueAtTime(2480, startTime + 0.19);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1200, startTime);
+    filter.frequency.exponentialRampToValueAtTime(3200, startTime + 0.19);
+    filter.Q.setValueAtTime(2.6, startTime);
+
+    gain.gain.setValueAtTime(MIN_GAIN, startTime);
+    gain.gain.linearRampToValueAtTime(0.24, startTime + 0.008);
+    gain.gain.exponentialRampToValueAtTime(MIN_GAIN, startTime + 0.2);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.compressor!);
+
+    osc.start(startTime);
+    osc.stop(startTime + 0.21);
+  }
+}

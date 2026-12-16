@@ -1,0 +1,19 @@
+{
+  "name": "neon-space",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "tsc --noEmit && node ./node_modules/esbuild/bin/esbuild src/main.ts --bundle --format=iife --outfile=app.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}
