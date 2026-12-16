@@ -127,6 +127,7 @@ export function stepPlayer3D(
   bounds: ArenaBounds3D,
   dt: number,
   target?: AttackTarget3D | null,
+  cameraYaw = Math.PI,
 ): void {
   // Record previous state for smooth render interpolation
   p.prevX = p.x;
@@ -444,14 +445,25 @@ export function stepPlayer3D(
     }
   }
 
-  // Normalized XZ movement input (W = -Z, S = +Z, A = -X, D = +X)
-  let inX = (input.moveRight ? 1 : 0) - (input.moveLeft ? 1 : 0);
-  let inZ = (input.moveBackward ? 1 : 0) - (input.moveForward ? 1 : 0);
-  const hasMoveInput = inX !== 0 || inZ !== 0;
+  // Normalized camera-relative XZ movement input (W = camera forward, D = camera right)
+  const moveF = (input.moveForward ? 1 : 0) - (input.moveBackward ? 1 : 0);
+  const moveR = (input.moveRight ? 1 : 0) - (input.moveLeft ? 1 : 0);
+  const hasMoveInput = moveF !== 0 || moveR !== 0;
+  let inX = 0;
+  let inZ = 0;
   if (hasMoveInput) {
-    const invLen = 1 / Math.hypot(inX, inZ);
-    inX *= invLen;
-    inZ *= invLen;
+    const fwdX = Math.sin(cameraYaw);
+    const fwdZ = Math.cos(cameraYaw);
+    const rightX = -fwdZ;
+    const rightZ = fwdX;
+    inX = fwdX * moveF + rightX * moveR;
+    inZ = fwdZ * moveF + rightZ * moveR;
+    const len = Math.hypot(inX, inZ);
+    if (len > 1e-6) {
+      const invLen = 1 / len;
+      inX *= invLen;
+      inZ *= invLen;
+    }
   }
 
   // Trigger directional dash (Mouse Left Click / L) — STRICTLY resets combo chain

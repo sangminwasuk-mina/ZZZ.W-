@@ -38,6 +38,7 @@
         display: flex;
         justify-content: space-between;
         align-items: baseline;
+        gap: 8px;
         margin-bottom: 6px;
         font-size: 11px;
         letter-spacing: 0.12em;
@@ -47,6 +48,25 @@
         color: #7dd3fc;
         text-shadow: 0 0 8px rgba(56, 232, 255, 0.45);
         transition: color 140ms ease, text-shadow 140ms ease;
+      }
+      #energy-right {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .lock-badge {
+        display: none;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        color: #fff4b8;
+        background: rgba(14, 165, 233, 0.22);
+        border: 1px solid rgba(56, 248, 255, 0.65);
+        text-shadow: 0 0 6px rgba(56, 248, 255, 0.85);
+      }
+      #energy-hud.is-locked .lock-badge {
+        display: inline-block;
       }
       #energy-value {
         color: rgba(203, 213, 225, 0.85);
@@ -106,13 +126,16 @@
     <div id="energy-hud" class="is-enhanced" aria-hidden="true">
       <div id="energy-meta">
         <span id="energy-label">E ENHANCED</span>
-        <span id="energy-value">60 / 100</span>
+        <span id="energy-right">
+          <span class="lock-badge" id="lock-badge">O LOCK: ON</span>
+          <span id="energy-value">60 / 100</span>
+        </span>
       </div>
       <div id="energy-track">
         <div id="energy-fill"></div>
         <div id="energy-threshold"></div>
       </div>
     </div>
-    <script defer src="./app.js?v=409"></script>
+    <script defer src="./app.js?v=501"></script>
   </body>
 </html>

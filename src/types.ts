@@ -4,13 +4,18 @@
  */
 
 export interface InputSnapshot {
-  moveForward: boolean;  // W
-  moveBackward: boolean; // S
-  moveLeft: boolean;     // A
-  moveRight: boolean;    // D
+  moveForward: boolean;  // W (camera-relative forward)
+  moveBackward: boolean; // S (camera-relative backward)
+  moveLeft: boolean;     // A (camera-relative left)
+  moveRight: boolean;    // D (camera-relative right)
   attackPressed: boolean; // Mouse Left Click or K
   dashPressed: boolean;   // Mouse Right Click or L
   skillPressed: boolean;  // E (Basic / Enhanced Skill)
+  lockTogglePressed: boolean; // O (Test Lock-On camera toggle)
+  /** Accumulated mouse look deltas since last fixed step (Pointer Lock) */
+  lookDeltaX: number;
+  lookDeltaY: number;
+  pointerLocked: boolean;
 }
 
 export interface ArenaBounds3D {

@@ -346,7 +346,9 @@
   var BIT_KEY_K = 1 << 4;
   var BIT_KEY_L = 1 << 5;
   var BIT_KEY_E = 1 << 6;
+  var BIT_KEY_O = 1 << 7;
   var MASK_MOVE = BIT_KEY_W | BIT_KEY_S | BIT_KEY_A | BIT_KEY_D;
+  var MAX_LOOK_DELTA = 250;
   function codeToBit(code) {
     switch (code) {
       case "KeyW":
@@ -363,6 +365,8 @@
         return BIT_KEY_L;
       case "KeyE":
         return BIT_KEY_E;
+      case "KeyO":
+        return BIT_KEY_O;
       default:
         return 0;
     }
@@ -375,7 +379,11 @@
       moveRight: false,
       attackPressed: false,
       dashPressed: false,
-      skillPressed: false
+      skillPressed: false,
+      lockTogglePressed: false,
+      lookDeltaX: 0,
+      lookDeltaY: 0,
+      pointerLocked: false
     };
     target;
     onWake;
@@ -384,19 +392,25 @@
     constructor(target, onWake) {
       this.target = target;
       this.onWake = onWake;
+      this.snapshot.pointerLocked = document.pointerLockElement !== null;
       window.addEventListener("keydown", this.handleKeyDown);
       window.addEventListener("keyup", this.handleKeyUp);
       window.addEventListener("blur", this.handleBlur);
+      window.addEventListener("mousemove", this.handleMouseMove);
+      document.addEventListener("pointerlockchange", this.handlePointerLockChange);
       this.target.addEventListener("mousedown", this.handleMouseDown);
       this.target.addEventListener("contextmenu", this.handleContextMenu);
     }
     hasActiveInput() {
-      return this.snapshot.moveForward || this.snapshot.moveBackward || this.snapshot.moveLeft || this.snapshot.moveRight || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed;
+      return this.snapshot.moveForward || this.snapshot.moveBackward || this.snapshot.moveLeft || this.snapshot.moveRight || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed || this.snapshot.lockTogglePressed || this.snapshot.lookDeltaX !== 0 || this.snapshot.lookDeltaY !== 0;
     }
     consumeTransient() {
       this.snapshot.attackPressed = false;
       this.snapshot.dashPressed = false;
       this.snapshot.skillPressed = false;
+      this.snapshot.lockTogglePressed = false;
+      this.snapshot.lookDeltaX = 0;
+      this.snapshot.lookDeltaY = 0;
     }
     destroy() {
       if (this.destroyed) {
@@ -406,6 +420,11 @@
       window.removeEventListener("keydown", this.handleKeyDown);
       window.removeEventListener("keyup", this.handleKeyUp);
       window.removeEventListener("blur", this.handleBlur);
+      window.removeEventListener("mousemove", this.handleMouseMove);
+      document.removeEventListener(
+        "pointerlockchange",
+        this.handlePointerLockChange
+      );
       this.target.removeEventListener("mousedown", this.handleMouseDown);
       this.target.removeEventListener("contextmenu", this.handleContextMenu);
       this.heldMask = 0;
@@ -416,6 +435,10 @@
       this.snapshot.attackPressed = false;
       this.snapshot.dashPressed = false;
       this.snapshot.skillPressed = false;
+      this.snapshot.lockTogglePressed = false;
+      this.snapshot.lookDeltaX = 0;
+      this.snapshot.lookDeltaY = 0;
+      this.snapshot.pointerLocked = false;
     }
     syncMoveSnapshot() {
       this.snapshot.moveForward = (this.heldMask & BIT_KEY_W) !== 0;
@@ -448,6 +471,8 @@
         this.snapshot.dashPressed = true;
       } else if (bit === BIT_KEY_E) {
         this.snapshot.skillPressed = true;
+      } else if (bit === BIT_KEY_O) {
+        this.snapshot.lockTogglePressed = true;
       }
       this.onWake();
     };
@@ -465,6 +490,16 @@
     handleMouseDown = (e) => {
       const mouseEvent = e;
       if (mouseEvent.button === 0) {
+        if (!this.snapshot.pointerLocked && this.target instanceof HTMLElement && typeof this.target.requestPointerLock === "function") {
+          try {
+            const maybePromise = this.target.requestPointerLock();
+            if (maybePromise && typeof maybePromise.catch === "function") {
+              void maybePromise.catch(() => {
+              });
+            }
+          } catch {
+          }
+        }
         this.snapshot.attackPressed = true;
         this.onWake();
       } else if (mouseEvent.button === 2) {
@@ -473,11 +508,37 @@
         this.onWake();
       }
     };
+    handleMouseMove = (e) => {
+      if (!this.snapshot.pointerLocked) {
+        return;
+      }
+      let dx = e.movementX;
+      let dy = e.movementY;
+      if (dx === 0 && dy === 0) {
+        return;
+      }
+      if (dx > MAX_LOOK_DELTA) {
+        dx = MAX_LOOK_DELTA;
+      } else if (dx < -MAX_LOOK_DELTA) {
+        dx = -MAX_LOOK_DELTA;
+      }
+      if (dy > MAX_LOOK_DELTA) {
+        dy = MAX_LOOK_DELTA;
+      } else if (dy < -MAX_LOOK_DELTA) {
+        dy = -MAX_LOOK_DELTA;
+      }
+      this.snapshot.lookDeltaX += dx;
+      this.snapshot.lookDeltaY += dy;
+      this.onWake();
+    };
+    handlePointerLockChange = () => {
+      this.snapshot.pointerLocked = document.pointerLockElement !== null;
+    };
     handleContextMenu = (e) => {
       e.preventDefault();
     };
     handleBlur = () => {
-      const hadInput = (this.heldMask & MASK_MOVE) !== 0 || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed;
+      const hadInput = (this.heldMask & MASK_MOVE) !== 0 || this.snapshot.attackPressed || this.snapshot.dashPressed || this.snapshot.skillPressed || this.snapshot.lockTogglePressed || this.snapshot.lookDeltaX !== 0 || this.snapshot.lookDeltaY !== 0;
       this.heldMask = 0;
       this.snapshot.moveForward = false;
       this.snapshot.moveBackward = false;
@@ -486,6 +547,10 @@
       this.snapshot.attackPressed = false;
       this.snapshot.dashPressed = false;
       this.snapshot.skillPressed = false;
+      this.snapshot.lockTogglePressed = false;
+      this.snapshot.lookDeltaX = 0;
+      this.snapshot.lookDeltaY = 0;
+      this.snapshot.pointerLocked = document.pointerLockElement !== null;
       if (hadInput) {
         this.onWake();
       }
@@ -13812,6 +13877,69 @@
      */
     static fromJSON(data) {
       return new _BoxGeometry(data.width, data.height, data.depth, data.widthSegments, data.heightSegments, data.depthSegments);
+    }
+  };
+  var CircleGeometry = class _CircleGeometry extends BufferGeometry {
+    /**
+     * Constructs a new circle geometry.
+     *
+     * @param {number} [radius=1] - Radius of the circle.
+     * @param {number} [segments=32] - Number of segments (triangles), minimum = `3`.
+     * @param {number} [thetaStart=0] - Start angle for first segment in radians.
+     * @param {number} [thetaLength=Math.PI*2] - The central angle, often called theta,
+     * of the circular sector in radians. The default value results in a complete circle.
+     */
+    constructor(radius = 1, segments = 32, thetaStart = 0, thetaLength = Math.PI * 2) {
+      super();
+      this.type = "CircleGeometry";
+      this.parameters = {
+        radius,
+        segments,
+        thetaStart,
+        thetaLength
+      };
+      segments = Math.max(3, segments);
+      const indices = [];
+      const vertices = [];
+      const normals = [];
+      const uvs = [];
+      const vertex2 = new Vector3();
+      const uv = new Vector2();
+      vertices.push(0, 0, 0);
+      normals.push(0, 0, 1);
+      uvs.push(0.5, 0.5);
+      for (let s = 0, i = 3; s <= segments; s++, i += 3) {
+        const segment = thetaStart + s / segments * thetaLength;
+        vertex2.x = radius * Math.cos(segment);
+        vertex2.y = radius * Math.sin(segment);
+        vertices.push(vertex2.x, vertex2.y, vertex2.z);
+        normals.push(0, 0, 1);
+        uv.x = (vertices[i] / radius + 1) / 2;
+        uv.y = (vertices[i + 1] / radius + 1) / 2;
+        uvs.push(uv.x, uv.y);
+      }
+      for (let i = 1; i <= segments; i++) {
+        indices.push(i, i + 1, 0);
+      }
+      this.setIndex(indices);
+      this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+      this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+    }
+    copy(source) {
+      super.copy(source);
+      this.parameters = Object.assign({}, source.parameters);
+      return this;
+    }
+    /**
+     * Factory method for creating an instance of this class from the given
+     * JSON object.
+     *
+     * @param {Object} data - A JSON object representing the serialized geometry.
+     * @return {CircleGeometry} A new instance.
+     */
+    static fromJSON(data) {
+      return new _CircleGeometry(data.radius, data.segments, data.thetaStart, data.thetaLength);
     }
   };
   var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
@@ -30526,7 +30654,7 @@ void main() {
       dodgeCounterTimer: 0
     };
   }
-  function stepPlayer3D(p, input, bounds, dt, target) {
+  function stepPlayer3D(p, input, bounds, dt, target, cameraYaw = Math.PI) {
     p.prevX = p.x;
     p.prevY = p.y;
     p.prevZ = p.z;
@@ -30812,13 +30940,24 @@ void main() {
         p.comboStep = 0;
       }
     }
-    let inX = (input.moveRight ? 1 : 0) - (input.moveLeft ? 1 : 0);
-    let inZ = (input.moveBackward ? 1 : 0) - (input.moveForward ? 1 : 0);
-    const hasMoveInput = inX !== 0 || inZ !== 0;
+    const moveF = (input.moveForward ? 1 : 0) - (input.moveBackward ? 1 : 0);
+    const moveR = (input.moveRight ? 1 : 0) - (input.moveLeft ? 1 : 0);
+    const hasMoveInput = moveF !== 0 || moveR !== 0;
+    let inX = 0;
+    let inZ = 0;
     if (hasMoveInput) {
-      const invLen = 1 / Math.hypot(inX, inZ);
-      inX *= invLen;
-      inZ *= invLen;
+      const fwdX = Math.sin(cameraYaw);
+      const fwdZ = Math.cos(cameraYaw);
+      const rightX = -fwdZ;
+      const rightZ = fwdX;
+      inX = fwdX * moveF + rightX * moveR;
+      inZ = fwdZ * moveF + rightZ * moveR;
+      const len = Math.hypot(inX, inZ);
+      if (len > 1e-6) {
+        const invLen = 1 / len;
+        inX *= invLen;
+        inZ *= invLen;
+      }
     }
     if (input.dashPressed && p.dashCooldown <= 0) {
       const dirX = hasMoveInput ? inX : Math.sin(p.yaw);
@@ -31896,18 +32035,33 @@ void main() {
   var SLOW_BG_HEX = 266274;
   var BASE_FOG_DENSITY = 0.021;
   var SLOW_FOG_EXTRA_DENSITY = 4e-3;
-  var BASE_FOV = 46;
+  var BASE_FOV = 54;
   var SLOW_FOV_TIGHTEN = 4;
-  var CAM_HEIGHT = 10.8;
-  var CAM_OFFSET_Z = 14.4;
-  var CAM_LOOK_Y = 0.45;
-  var CAM_LOOK_Z_OFFSET = -0.6;
-  var CAM_FOLLOW_X = 0.42;
-  var CAM_FOLLOW_Z = 0.36;
-  var CAM_DAMP_RATE = 8.5;
-  var CAM_SETTLE_EPSILON = 2e-3;
+  var ORBIT_DIST_NORMAL = 6.8;
+  var ORBIT_DIST_SLOW_PULL = 0.55;
+  var MIN_CAM_Y = 0.75;
+  var WALL_MARGIN = 0.55;
+  var MIN_PULLBACK_T = 0.22;
+  var DEFAULT_PITCH = 0.26;
+  var LOCKON_PITCH = 0.24;
+  var MIN_PITCH = 0.1;
+  var MAX_PITCH = 0.82;
+  var MOUSE_SENS_X = 28e-4;
+  var MOUSE_SENS_Y = 22e-4;
+  var FOCUS_BASE_Y = 1.15;
+  var FOCUS_FOLLOW_XZ_RATE = 13.5;
+  var FOCUS_FOLLOW_Y_RATE = 10;
+  var LOCKON_YAW_RATE = 9.5;
+  var LOCKON_PITCH_RATE = 6.5;
+  var LOCKON_ENEMY_BIAS = 0.24;
   var SLOW_BLEND_IN_RATE = 18;
   var SLOW_BLEND_OUT_RATE = 7.5;
+  function wrapAngle3(rad) {
+    let a = rad;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a <= -Math.PI) a += Math.PI * 2;
+    return a;
+  }
   var NeonRenderer3D = class {
     renderer;
     scene;
@@ -31916,15 +32070,33 @@ void main() {
     worldGroup;
     playerVisuals;
     enemyVisuals;
+    // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active)
+    lockReticleGroup;
+    lockDiamondMesh;
+    lockOuterRingMesh;
+    lockCenterDotMesh;
+    lockDiamondGeo;
+    lockOuterRingGeo;
+    lockCenterDotGeo;
+    lockDiamondMat;
+    lockOuterRingMat;
+    lockCenterDotMat;
     // Pre-allocated colors for time-dilation atmosphere shift (zero per-frame allocations)
     normalBgColor = new Color(NORMAL_BG_HEX);
     slowBgColor = new Color(SLOW_BG_HEX);
     activeBgColor = new Color(NORMAL_BG_HEX);
-    // Pre-allocated camera & time-dilation visual state (fixed-step damped + interpolated)
-    camFocusX = 0;
-    camFocusZ = 0;
-    prevCamFocusX = 0;
-    prevCamFocusZ = 0;
+    // Orbit & focus state (fixed-step damped + interpolated, zero per-frame allocations)
+    cameraYaw = Math.PI;
+    prevCameraYaw = Math.PI;
+    cameraPitch = DEFAULT_PITCH;
+    prevCameraPitch = DEFAULT_PITCH;
+    lockOnEnabled = false;
+    focusX = 0;
+    focusY = FOCUS_BASE_Y;
+    focusZ = 0;
+    prevFocusX = 0;
+    prevFocusY = FOCUS_BASE_Y;
+    prevFocusZ = 0;
     slowBlend = 0;
     prevSlowBlend = 0;
     responsiveBaseFov = BASE_FOV;
@@ -31952,6 +32124,68 @@ void main() {
       this.scene.add(this.playerVisuals.root);
       this.enemyVisuals = createEnemyVisuals(ENEMY_CUBE_SIZE);
       this.scene.add(this.enemyVisuals.root);
+      this.lockReticleGroup = new Group();
+      this.lockReticleGroup.visible = false;
+      this.lockReticleGroup.renderOrder = 20;
+      this.lockDiamondGeo = new RingGeometry(0.36, 0.43, 4);
+      this.lockDiamondMat = new MeshBasicMaterial({
+        color: 3733759,
+        transparent: true,
+        opacity: 0.92,
+        blending: AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      this.lockDiamondMesh = new Mesh(
+        this.lockDiamondGeo,
+        this.lockDiamondMat
+      );
+      this.lockDiamondMesh.renderOrder = 21;
+      this.lockReticleGroup.add(this.lockDiamondMesh);
+      this.lockOuterRingGeo = new RingGeometry(0.52, 0.56, 32);
+      this.lockOuterRingMat = new MeshBasicMaterial({
+        color: 16774328,
+        transparent: true,
+        opacity: 0.72,
+        blending: AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      this.lockOuterRingMesh = new Mesh(
+        this.lockOuterRingGeo,
+        this.lockOuterRingMat
+      );
+      this.lockOuterRingMesh.renderOrder = 20;
+      this.lockReticleGroup.add(this.lockOuterRingMesh);
+      this.lockCenterDotGeo = new CircleGeometry(0.06, 16);
+      this.lockCenterDotMat = new MeshBasicMaterial({
+        color: 16777215,
+        transparent: true,
+        opacity: 0.95,
+        blending: AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+        side: DoubleSide
+      });
+      this.lockCenterDotMesh = new Mesh(
+        this.lockCenterDotGeo,
+        this.lockCenterDotMat
+      );
+      this.lockCenterDotMesh.renderOrder = 22;
+      this.lockReticleGroup.add(this.lockCenterDotMesh);
+      this.scene.add(this.lockReticleGroup);
+    }
+    getCameraYaw() {
+      return this.cameraYaw;
+    }
+    isLockOnEnabled() {
+      return this.lockOnEnabled;
+    }
+    toggleLockOn() {
+      this.lockOnEnabled = !this.lockOnEnabled;
+      return this.lockOnEnabled;
     }
     resize(cssWidth, cssHeight, dpr) {
       const safeW = Math.max(1, cssWidth);
@@ -31967,41 +32201,69 @@ void main() {
       this.renderer.setSize(safeW, safeH, false);
       const aspect2 = safeW / safeH;
       this.camera.aspect = aspect2;
-      this.responsiveBaseFov = aspect2 < 1.25 ? Math.min(62, BASE_FOV * (1.25 / Math.max(0.55, aspect2))) : BASE_FOV;
+      this.responsiveBaseFov = aspect2 < 1.25 ? Math.min(68, BASE_FOV * (1.25 / Math.max(0.6, aspect2))) : BASE_FOV;
       this.camera.fov = this.responsiveBaseFov - SLOW_FOV_TIGHTEN * this.slowBlend;
       this.camera.updateProjectionMatrix();
     }
     snapCameraToPlayer(player) {
-      const tx = player.x * CAM_FOLLOW_X;
-      const tz = player.z * CAM_FOLLOW_Z;
-      this.camFocusX = tx;
-      this.camFocusZ = tz;
-      this.prevCamFocusX = tx;
-      this.prevCamFocusZ = tz;
+      this.cameraYaw = Math.PI;
+      this.prevCameraYaw = Math.PI;
+      this.cameraPitch = DEFAULT_PITCH;
+      this.prevCameraPitch = DEFAULT_PITCH;
+      this.focusX = player.x;
+      this.focusY = player.y * 0.55 + FOCUS_BASE_Y;
+      this.focusZ = player.z;
+      this.prevFocusX = this.focusX;
+      this.prevFocusY = this.focusY;
+      this.prevFocusZ = this.focusZ;
       this.slowBlend = 0;
       this.prevSlowBlend = 0;
     }
-    stepCamera(player, dt, time) {
-      this.prevCamFocusX = this.camFocusX;
-      this.prevCamFocusZ = this.camFocusZ;
-      const targetX = player.x * CAM_FOLLOW_X;
-      const targetZ = player.z * CAM_FOLLOW_Z;
-      const dx = targetX - this.camFocusX;
-      const dz = targetZ - this.camFocusZ;
-      if (dx * dx + dz * dz <= CAM_SETTLE_EPSILON * CAM_SETTLE_EPSILON) {
-        this.camFocusX = targetX;
-        this.camFocusZ = targetZ;
+    stepCamera(player, enemy, input, dt, time) {
+      this.prevCameraYaw = this.cameraYaw;
+      this.prevCameraPitch = this.cameraPitch;
+      this.prevFocusX = this.focusX;
+      this.prevFocusY = this.focusY;
+      this.prevFocusZ = this.focusZ;
+      const enemyAlive = enemy.phase !== "respawn" && enemy.phase !== "dying";
+      if (this.lockOnEnabled && enemyAlive) {
+        const dx = enemy.x - player.x;
+        const dz = enemy.z - player.z;
+        const distXZ = Math.hypot(dx, dz);
+        if (distXZ > 0.35) {
+          const targetYaw = Math.atan2(dx, dz);
+          const yawDiff = wrapAngle3(targetYaw - this.cameraYaw);
+          const yawFactor = 1 - Math.exp(-LOCKON_YAW_RATE * dt);
+          this.cameraYaw = wrapAngle3(this.cameraYaw + yawDiff * yawFactor);
+        }
+        const pitchNudge = input.lookDeltaY * MOUSE_SENS_Y * 0.45;
+        const pitchFactor = 1 - Math.exp(-LOCKON_PITCH_RATE * dt);
+        const nextPitch = this.cameraPitch + (LOCKON_PITCH - this.cameraPitch) * pitchFactor + pitchNudge;
+        this.cameraPitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, nextPitch));
       } else {
-        const factor = 1 - Math.exp(-CAM_DAMP_RATE * dt);
-        this.camFocusX += dx * factor;
-        this.camFocusZ += dz * factor;
-        const remX = targetX - this.camFocusX;
-        const remZ = targetZ - this.camFocusZ;
-        if (remX * remX + remZ * remZ <= CAM_SETTLE_EPSILON * CAM_SETTLE_EPSILON) {
-          this.camFocusX = targetX;
-          this.camFocusZ = targetZ;
+        if (input.lookDeltaX !== 0) {
+          this.cameraYaw = wrapAngle3(
+            this.cameraYaw - input.lookDeltaX * MOUSE_SENS_X
+          );
+        }
+        if (input.lookDeltaY !== 0) {
+          const nextPitch = this.cameraPitch + input.lookDeltaY * MOUSE_SENS_Y;
+          this.cameraPitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, nextPitch));
         }
       }
+      let targetFocusX = player.x;
+      let targetFocusZ = player.z;
+      let targetFocusY = player.y * 0.55 + FOCUS_BASE_Y;
+      if (this.lockOnEnabled && enemyAlive) {
+        targetFocusX = player.x + (enemy.x - player.x) * LOCKON_ENEMY_BIAS;
+        targetFocusZ = player.z + (enemy.z - player.z) * LOCKON_ENEMY_BIAS;
+        targetFocusY = player.y * 0.55 + enemy.y * 0.25 + FOCUS_BASE_Y;
+      }
+      const xzFactor = 1 - Math.exp(-FOCUS_FOLLOW_XZ_RATE * dt);
+      const yFactor = 1 - Math.exp(-FOCUS_FOLLOW_Y_RATE * dt);
+      this.focusX += (targetFocusX - this.focusX) * xzFactor;
+      this.focusZ += (targetFocusZ - this.focusZ) * xzFactor;
+      this.focusY += (targetFocusY - this.focusY) * yFactor;
       this.prevSlowBlend = this.slowBlend;
       const targetSlow = time !== void 0 && time.worldTimeScale < 0.98 ? Math.min(1, Math.max(0, (1 - time.worldTimeScale) / 0.88)) : 0;
       const rate = targetSlow > this.slowBlend ? SLOW_BLEND_IN_RATE : SLOW_BLEND_OUT_RATE;
@@ -32010,11 +32272,6 @@ void main() {
       if (Math.abs(targetSlow - this.slowBlend) < 1e-3) {
         this.slowBlend = targetSlow;
       }
-    }
-    isCameraSettled(player) {
-      const targetX = player.x * CAM_FOLLOW_X;
-      const targetZ = player.z * CAM_FOLLOW_Z;
-      return this.camFocusX === this.prevCamFocusX && this.camFocusZ === this.prevCamFocusZ && this.slowBlend === this.prevSlowBlend && Math.abs(this.camFocusX - targetX) <= 1e-6 && Math.abs(this.camFocusZ - targetZ) <= 1e-6;
     }
     render(player, enemy, time, alpha, feedback) {
       this.playerVisuals.updateVisuals(player, alpha);
@@ -32029,15 +32286,67 @@ void main() {
         this.camera.fov = targetFov;
         this.camera.updateProjectionMatrix();
       }
-      const fx = this.prevCamFocusX + (this.camFocusX - this.prevCamFocusX) * alpha;
-      const fz = this.prevCamFocusZ + (this.camFocusZ - this.prevCamFocusZ) * alpha;
-      this.camera.position.set(fx, CAM_HEIGHT, fz + CAM_OFFSET_Z);
-      this.camera.lookAt(fx * 0.88, CAM_LOOK_Y, fz + CAM_LOOK_Z_OFFSET);
+      const iYaw = this.prevCameraYaw + wrapAngle3(this.cameraYaw - this.prevCameraYaw) * alpha;
+      const iPitch = this.prevCameraPitch + (this.cameraPitch - this.prevCameraPitch) * alpha;
+      const fx = this.prevFocusX + (this.focusX - this.prevFocusX) * alpha;
+      const fy = this.prevFocusY + (this.focusY - this.prevFocusY) * alpha;
+      const fz = this.prevFocusZ + (this.focusZ - this.prevFocusZ) * alpha;
+      const orbitDist = ORBIT_DIST_NORMAL - ORBIT_DIST_SLOW_PULL * slowT;
+      const horiz = orbitDist * Math.cos(iPitch);
+      const offX = -Math.sin(iYaw) * horiz;
+      const offZ = -Math.cos(iYaw) * horiz;
+      const offY = orbitDist * Math.sin(iPitch);
+      const limX = ARENA_BOUNDS.halfX - WALL_MARGIN;
+      const limZ = ARENA_BOUNDS.halfZ - WALL_MARGIN;
+      let tHit = 1;
+      if (fx + offX > limX && offX > 1e-5) {
+        const t = (limX - fx) / offX;
+        if (t < tHit) tHit = t;
+      } else if (fx + offX < -limX && offX < -1e-5) {
+        const t = (-limX - fx) / offX;
+        if (t < tHit) tHit = t;
+      }
+      if (fz + offZ > limZ && offZ > 1e-5) {
+        const t = (limZ - fz) / offZ;
+        if (t < tHit) tHit = t;
+      } else if (fz + offZ < -limZ && offZ < -1e-5) {
+        const t = (-limZ - fz) / offZ;
+        if (t < tHit) tHit = t;
+      }
+      if (tHit < MIN_PULLBACK_T) {
+        tHit = MIN_PULLBACK_T;
+      }
+      const camX = Math.max(-limX, Math.min(limX, fx + offX * tHit));
+      const camZ = Math.max(-limZ, Math.min(limZ, fz + offZ * tHit));
+      const camY = Math.max(MIN_CAM_Y, fy + offY * tHit);
+      this.camera.position.set(camX, camY, camZ);
+      this.camera.lookAt(fx, fy, fz);
+      const enemyAlive = enemy.phase !== "respawn" && enemy.phase !== "dying";
+      if (this.lockOnEnabled && enemyAlive) {
+        const ex = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
+        const ey = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
+        const ez = enemy.prevZ + (enemy.z - enemy.prevZ) * alpha;
+        this.lockReticleGroup.visible = true;
+        this.lockReticleGroup.position.set(ex, ey + enemy.cubeSize * 0.52, ez);
+        this.lockReticleGroup.quaternion.copy(this.camera.quaternion);
+        const spin = enemy.worldClock * 1.8;
+        this.lockDiamondMesh.rotation.z = spin;
+        const pulse = 1 + Math.sin(enemy.worldClock * 5.2) * 0.06;
+        this.lockOuterRingMesh.scale.setScalar(pulse);
+      } else {
+        this.lockReticleGroup.visible = false;
+      }
       this.renderer.render(this.scene, this.camera);
     }
     dispose() {
       this.playerVisuals.dispose();
       this.enemyVisuals.dispose();
+      this.lockDiamondGeo.dispose();
+      this.lockDiamondMat.dispose();
+      this.lockOuterRingGeo.dispose();
+      this.lockOuterRingMat.dispose();
+      this.lockCenterDotGeo.dispose();
+      this.lockCenterDotMat.dispose();
       const disposedGeos = /* @__PURE__ */ new Set();
       const disposedMats = /* @__PURE__ */ new Set();
       this.worldGroup.traverse((obj) => {
@@ -32088,6 +32397,7 @@ void main() {
     let lastHudEnergy = -1;
     let lastHudMode = -1;
     let lastHudCdTenths = -1;
+    let lastHudLockOn = false;
     const renderer = new NeonRenderer3D(canvasEl);
     const audio = new NeonAudioEngine();
     const player = createPlayer3DState();
@@ -32104,7 +32414,8 @@ void main() {
       const isEnhancedReady = player.energy >= player.enhancedEnergyCost;
       const cdTenths = isEnhancedReady ? 0 : Math.ceil(Math.max(0, player.skillCooldown) * 10);
       const mode = isEnhancedReady ? 0 : cdTenths > 0 ? 2 : 1;
-      if (roundedEnergy === lastHudEnergy && mode === lastHudMode && cdTenths === lastHudCdTenths) {
+      const lockOn = renderer.isLockOnEnabled();
+      if (roundedEnergy === lastHudEnergy && mode === lastHudMode && cdTenths === lastHudCdTenths && lockOn === lastHudLockOn) {
         return;
       }
       if (roundedEnergy !== lastHudEnergy) {
@@ -32129,6 +32440,10 @@ void main() {
           energyLabelEl.textContent = `E ${(cdTenths / 10).toFixed(1)}S`;
         }
       }
+      if (lockOn !== lastHudLockOn) {
+        lastHudLockOn = lockOn;
+        energyHudEl.classList.toggle("is-locked", lockOn);
+      }
     };
     let lastDashSeq = player.dashSeq;
     let lastAttackSeq = player.attackSeq;
@@ -32147,7 +32462,7 @@ void main() {
     };
     window.addEventListener("keydown", unlockAudioOnce, { passive: true });
     window.addEventListener("mousedown", unlockAudioOnce, { passive: true });
-    const input = new InputManager(window, () => {
+    const input = new InputManager(canvasEl, () => {
       audio.unlock();
       loop.wake(false);
     });
@@ -32157,12 +32472,22 @@ void main() {
           feedback.hitstopTimer = Math.max(0, feedback.hitstopTimer - dt);
           return;
         }
+        if (input.snapshot.lockTogglePressed) {
+          renderer.toggleLockOn();
+        }
         attackTarget.x = enemy.x;
         attackTarget.z = enemy.z;
         attackTarget.active = enemy.phase !== "respawn" && enemy.phase !== "dying";
-        stepPlayer3D(player, input.snapshot, ARENA_BOUNDS, dt, attackTarget);
+        stepPlayer3D(
+          player,
+          input.snapshot,
+          ARENA_BOUNDS,
+          dt,
+          attackTarget,
+          renderer.getCameraYaw()
+        );
         stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
-        renderer.stepCamera(player, dt, time);
+        renderer.stepCamera(player, enemy, input.snapshot, dt, time);
         input.consumeTransient();
         syncEnergyHud();
         if (player.dashSeq !== lastDashSeq) {

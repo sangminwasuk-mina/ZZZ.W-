@@ -27,6 +27,7 @@ function bootstrap(): void {
   let lastHudEnergy = -1;
   let lastHudMode = -1; // 0 = enhanced ready, 1 = basic ready, 2 = cooldown
   let lastHudCdTenths = -1;
+  let lastHudLockOn = false;
 
   const renderer = new NeonRenderer3D(canvasEl);
   const audio = new NeonAudioEngine();
@@ -48,11 +49,13 @@ function bootstrap(): void {
       ? 0
       : Math.ceil(Math.max(0, player.skillCooldown) * 10);
     const mode = isEnhancedReady ? 0 : cdTenths > 0 ? 2 : 1;
+    const lockOn = renderer.isLockOnEnabled();
 
     if (
       roundedEnergy === lastHudEnergy &&
       mode === lastHudMode &&
-      cdTenths === lastHudCdTenths
+      cdTenths === lastHudCdTenths &&
+      lockOn === lastHudLockOn
     ) {
       return;
     }
@@ -80,6 +83,11 @@ function bootstrap(): void {
         energyLabelEl.textContent = `E ${(cdTenths / 10).toFixed(1)}S`;
       }
     }
+
+    if (lockOn !== lastHudLockOn) {
+      lastHudLockOn = lockOn;
+      energyHudEl.classList.toggle('is-locked', lockOn);
+    }
   };
 
   // Sequence trackers for zero-allocation Web Audio SFX triggers
@@ -102,7 +110,8 @@ function bootstrap(): void {
   window.addEventListener('keydown', unlockAudioOnce, { passive: true });
   window.addEventListener('mousedown', unlockAudioOnce, { passive: true });
 
-  const input = new InputManager(window, () => {
+  // Bind InputManager directly to canvasEl for Pointer Lock 360° mouse look
+  const input = new InputManager(canvasEl, () => {
     audio.unlock();
     loop.wake(false);
   });
@@ -115,21 +124,33 @@ function bootstrap(): void {
         return;
       }
 
+      // Toggle O-key Lock-On camera when pressed
+      if (input.snapshot.lockTogglePressed) {
+        renderer.toggleLockOn();
+      }
+
       // Update pre-allocated attack target in place (zero per-frame allocations)
       attackTarget.x = enemy.x;
       attackTarget.z = enemy.z;
       attackTarget.active =
         enemy.phase !== 'respawn' && enemy.phase !== 'dying';
 
-      // Player runs at full real-time dt even while world time is dilated
-      stepPlayer3D(player, input.snapshot, ARENA_BOUNDS, dt, attackTarget);
+      // Player runs camera-relative WASD at full real-time dt even while world time is dilated
+      stepPlayer3D(
+        player,
+        input.snapshot,
+        ARENA_BOUNDS,
+        dt,
+        attackTarget,
+        renderer.getCameraYaw(),
+      );
       // Combat & enemy AI run on worldDt = dt * time.worldTimeScale
       stepCombat3D(player, enemy, time, ARENA_BOUNDS, dt, feedback);
-      // Camera tracks player smoothly at full dt (no shake or zoom punch)
-      renderer.stepCamera(player, dt, time);
+      // 3rd-person orbit camera updates at full dt (no shake or hit zoom punch)
+      renderer.stepCamera(player, enemy, input.snapshot, dt, time);
       input.consumeTransient();
 
-      // Update prototype energy bar DOM only when values change
+      // Update prototype energy bar & lock badge DOM only when values change
       syncEnergyHud();
 
       // Trigger procedural neon SFX on sequence transitions
