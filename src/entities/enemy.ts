@@ -718,8 +718,8 @@ export function stepEnemiesCombat3D(
       const dirX = d > 0.001 ? dx / d : Math.sin(player.yaw);
       const dirZ = d > 0.001 ? dz / d : Math.cos(player.yaw);
 
-      // Position incoming character at rushing clash entry distance (~2.3u out) & launch visible Weapon-Clash Rush!
-      const rushStartDist = Math.min(2.6, Math.max(1.85, (player.cubeSize + e.cubeSize) * 0.85 + 0.75));
+      // Spawn incoming character 5.2 units back from enemy along approach vector (clamped cleanly!) for dramatic Weapon-Clash Rush!
+      const rushStartDist = 5.2;
       const startX = e.x - dirX * rushStartDist;
       const startZ = e.z - dirZ * rushStartDist;
       resolveMapPosition(refX, refZ, startX, startZ, player.cubeSize * 0.5, enemyMapOut);
@@ -736,11 +736,15 @@ export function stepEnemiesCombat3D(
       player.yaw = faceYaw;
       player.prevYaw = faceYaw;
       player.swapEntryTimer = 0;
-      player.parryRushTimer = 0.14;
+      player.parryRushTimer = 0.15;
       player.parryTargetX = e.x;
       player.parryTargetZ = e.z;
-      player.vx = dirX * 22.0;
-      player.vz = dirZ * 22.0;
+      player.parryRecoilTimer = 0.24;
+      player.parryRecoilDirX = -dirX;
+      player.parryRecoilDirZ = -dirZ;
+      player.parrySpeedBlurTimer = 0.36;
+      player.vx = dirX * 36.0;
+      player.vz = dirZ * 36.0;
       player.vy = 0;
 
       // Trigger incoming character's visible counter-clash weapon swing aimed straight at enemy!
@@ -823,6 +827,10 @@ export function stepEnemiesCombat3D(
         player.parryRushTimer = 0.12;
         player.parryTargetX = bestBolt.x;
         player.parryTargetZ = bestBolt.z;
+        player.parryRecoilTimer = 0.16;
+        player.parryRecoilDirX = -dirX;
+        player.parryRecoilDirZ = -dirZ;
+        player.parrySpeedBlurTimer = 0.3;
         player.attackTimer = 0.22;
         player.attackDuration = 0.22;
         player.attackIsCounter = true;
@@ -1826,7 +1834,7 @@ export function stepEnemiesCombat3D(
             enemy.phaseTimer = 0.75;
             enemy.telegraphFlashActive = false;
             enemy.telegraphProgress = 0;
-            const recoil = enemy.isBoss ? 12.5 : enemy.kind === 'bruiser' ? 14.5 : 18.5;
+            const recoil = enemy.isBoss ? 15.0 : enemy.kind === 'bruiser' ? 17.5 : 19.5;
             enemy.vx = -enemy.attackDirX * recoil;
             enemy.vz = -enemy.attackDirZ * recoil;
           }
@@ -2893,6 +2901,14 @@ export function createEnemyPoolVisuals(
   const bossEdgeColor = new THREE.Color(0xff2a85);
   const armoredEdgeColor = new THREE.Color(0xffc83d);
   const hitEdgeColor = new THREE.Color(0xffffff);
+  const boltBaseColor = new THREE.Color(0xff2af5);
+  const tmpDesatGray = new THREE.Color();
+
+  function desaturateInPlace(col: THREE.Color, amount: number): void {
+    const luma = col.r * 0.299 + col.g * 0.587 + col.b * 0.114;
+    tmpDesatGray.setRGB(luma * 0.94, luma * 0.98, Math.min(1, luma * 1.06));
+    col.lerp(tmpDesatGray, amount);
+  }
   const strobePalette: readonly THREE.Color[] = [
     new THREE.Color(0xffffff),
     new THREE.Color(0xff00b8),
@@ -3024,7 +3040,11 @@ export function createEnemyPoolVisuals(
     const vfxDt = Math.min(0.05, Math.max(0, nowSec - lastRenderTimeSec));
     lastRenderTimeSec = nowSec;
 
-    // Update shared iridescent rainbow crystal hue bands ONCE per frame (slows with world time!)
+    // World desaturation amount during Perfect Dodge slow-mo (player stays 100% vivid neon!)
+    const desat =
+      Math.min(1, Math.max(0, (1 - time.worldTimeScale) / 0.85)) * 0.78;
+
+    // Update shared iridescent rainbow crystal hue bands ONCE per frame (slows & desaturates with world time!)
     let refClock = 0;
     for (let i = 0; i < enemyList.length; i++) {
       if (isEnemyAlive(enemyList[i])) {
@@ -3039,6 +3059,15 @@ export function createEnemyPoolVisuals(
       const emHue = (hue + 0.09) % 1;
       mat.color.setHSL(hue, 0.95, 0.58);
       mat.emissive.setHSL(emHue, 1.0, 0.52);
+      if (desat > 0.01) {
+        desaturateInPlace(mat.color, desat);
+        desaturateInPlace(mat.emissive, desat);
+      }
+    }
+
+    sharedBoltSheathMat.color.copy(boltBaseColor);
+    if (desat > 0.01) {
+      desaturateInPlace(sharedBoltSheathMat.color, desat);
     }
 
     // Trigger shared Impact Sparks + Cut Flash + Shock Ring on hitSeq increment
@@ -3376,6 +3405,11 @@ export function createEnemyPoolVisuals(
               ? bossEdgeColor
               : baseEdgeColor,
         );
+        if (desat > 0.01) {
+          desaturateInPlace(u.cubeMat.color, desat);
+          desaturateInPlace(u.cubeMat.emissive, desat);
+          desaturateInPlace(u.edgesMat.color, desat);
+        }
         for (let s = 0; s < u.shardMeshes.length; s++) {
           u.shardMeshes[s].material = sharedRainbowMats[s];
         }

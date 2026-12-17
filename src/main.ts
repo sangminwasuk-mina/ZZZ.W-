@@ -42,6 +42,8 @@ function bootstrap(): void {
   const charPill1El = document.getElementById('char-pill-1');
   const charPill2El = document.getElementById('char-pill-2');
   const enemyCounterEl = document.getElementById('enemy-counter');
+  const parrySpeedFxEl = document.getElementById('parry-speed-fx');
+  const parrySpeedLinesEl = document.getElementById('parry-speed-lines');
 
   let lastHudEnergy = -1;
   let lastHudMode = -1; // 0 = enhanced ready, 1 = basic ready, 2 = cooldown
@@ -49,6 +51,8 @@ function bootstrap(): void {
   let lastHudLockOn = false;
   let lastHudChar: CharacterId | -1 = -1;
   let lastAliveEnemies = -1;
+  let parryFxActive = false;
+  let parryFxPeak = 0.36;
 
   const player = createPlayer3DState();
   const enemies = createHollowEnemies();
@@ -141,6 +145,33 @@ function bootstrap(): void {
     }
   };
 
+  const syncParrySpeedFx = (): void => {
+    if (!parrySpeedFxEl) {
+      return;
+    }
+    const timer = player.parrySpeedBlurTimer;
+    if (timer > 0) {
+      if (!parryFxActive || timer > parryFxPeak) {
+        parryFxPeak = Math.max(0.24, timer);
+      }
+      if (!parryFxActive) {
+        parryFxActive = true;
+        parrySpeedFxEl.style.display = 'block';
+      }
+      const norm = Math.min(1, timer / parryFxPeak);
+      const opacity = Math.pow(norm, 0.65);
+      parrySpeedFxEl.style.opacity = opacity.toFixed(3);
+      if (parrySpeedLinesEl) {
+        const scale = 1.0 + (1 - norm) * 0.14;
+        parrySpeedLinesEl.style.transform = `scale(${scale.toFixed(3)})`;
+      }
+    } else if (parryFxActive) {
+      parryFxActive = false;
+      parrySpeedFxEl.style.opacity = '0';
+      parrySpeedFxEl.style.display = 'none';
+    }
+  };
+
   // Sequence trackers for zero-allocation Web Audio SFX triggers
   let lastDashSeq = player.dashSeq;
   let lastSwapSeq = player.swapSeq;
@@ -175,6 +206,7 @@ function bootstrap(): void {
       // Hitstop freeze: pause combat simulation while preserving buffered player inputs
       if (feedback.hitstopTimer > 0) {
         feedback.hitstopTimer = Math.max(0, feedback.hitstopTimer - dt);
+        syncParrySpeedFx();
         return;
       }
 
@@ -208,8 +240,9 @@ function bootstrap(): void {
       renderer.stepCamera(player, enemies, input.snapshot, dt, time);
       input.consumeTransient();
 
-      // Update minimal HUD strictly when values change
+      // Update minimal HUD & peripheral parry speed-blur overlay strictly when active/changed
       syncHud();
+      syncParrySpeedFx();
 
       // Trigger procedural neon SFX on sequence transitions
       if (player.swapSeq !== lastSwapSeq) {

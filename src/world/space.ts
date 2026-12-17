@@ -280,6 +280,7 @@ export const WALK_ZONES: readonly WalkZone3D[] = [
 export interface NeonMapVisuals {
   readonly root: THREE.Group;
   updateVisibleZones(activeZoneId: number): void;
+  setDesaturation(amount: number): void;
   dispose(): void;
 }
 
@@ -704,12 +705,40 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   const disposableMats: THREE.Material[] = [];
   const disposableTexs: THREE.Texture[] = [];
 
+  interface DesatEntry {
+    readonly mat: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial;
+    readonly baseColor: THREE.Color;
+    readonly grayColor: THREE.Color;
+    readonly baseEmissive: THREE.Color | null;
+    readonly grayEmissive: THREE.Color | null;
+  }
+
+  const desatEntries: DesatEntry[] = [];
+  const toCoolGray = (c: THREE.Color): THREE.Color => {
+    const luma = c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
+    return new THREE.Color(luma * 0.94, luma * 0.98, Math.min(1, luma * 1.06));
+  };
+
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     disposableGeos.push(g);
     return g;
   };
   const trackMat = <T extends THREE.Material>(m: T): T => {
     disposableMats.push(m);
+    if (m instanceof THREE.MeshBasicMaterial || m instanceof THREE.MeshLambertMaterial) {
+      const baseColor = m.color.clone();
+      const grayColor = toCoolGray(baseColor);
+      const hasEmissive = m instanceof THREE.MeshLambertMaterial;
+      const baseEmissive = hasEmissive ? m.emissive.clone() : null;
+      const grayEmissive = baseEmissive ? toCoolGray(baseEmissive) : null;
+      desatEntries.push({
+        mat: m,
+        baseColor,
+        grayColor,
+        baseEmissive,
+        grayEmissive,
+      });
+    }
     return m;
   };
 
@@ -1061,6 +1090,13 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   const colorCyan = new THREE.Color(0x22f3ff);
   const colorMag = new THREE.Color(0xe848f5);
   const colorViolet = new THREE.Color(0xa855f7);
+  const grayCyan = toCoolGray(colorCyan);
+  const grayMag = toCoolGray(colorMag);
+  const grayViolet = toCoolGray(colorViolet);
+  const tmpShardColor = new THREE.Color();
+  const floorBaseWhite = new THREE.Color(0xffffff);
+  const floorDesatSlate = new THREE.Color(0x7c8594);
+
   for (let i = 0; i < shardCount; i++) {
     const a = (i / shardCount) * Math.PI * 2 + 0.31;
     const radX = 118 + ((i * 43) % 54);
@@ -1079,6 +1115,39 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   shardInst.computeBoundingSphere();
   shardInst.frustumCulled = true;
   skyGroup.add(shardInst);
+
+  // Zero-alloc in-place world desaturation for Perfect Dodge slow-mo (player stays 100% vivid neon!)
+  let lastDesatAmount = 0;
+  function setDesaturation(amount: number): void {
+    const clamped = amount <= 0 ? 0 : amount >= 1 ? 1 : amount;
+    if (Math.abs(clamped - lastDesatAmount) < 0.004) return;
+    lastDesatAmount = clamped;
+
+    for (let i = 0; i < desatEntries.length; i++) {
+      const entry = desatEntries[i];
+      if (entry.mat === sharedFloorMat) {
+        entry.mat.color.lerpColors(floorBaseWhite, floorDesatSlate, clamped);
+      } else {
+        entry.mat.color.lerpColors(entry.baseColor, entry.grayColor, clamped);
+      }
+      if (
+        entry.mat instanceof THREE.MeshLambertMaterial &&
+        entry.baseEmissive &&
+        entry.grayEmissive
+      ) {
+        entry.mat.emissive.lerpColors(entry.baseEmissive, entry.grayEmissive, clamped);
+      }
+    }
+
+    for (let i = 0; i < shardCount; i++) {
+      const mod = i % 3;
+      const baseC = mod === 0 ? colorCyan : mod === 1 ? colorMag : colorViolet;
+      const grayC = mod === 0 ? grayCyan : mod === 1 ? grayMag : grayViolet;
+      tmpShardColor.lerpColors(baseC, grayC, clamped);
+      shardInst.setColorAt(i, tmpShardColor);
+    }
+    if (shardInst.instanceColor) shardInst.instanceColor.needsUpdate = true;
+  }
 
   // Permanently keep ALL 7 zone groups visible (relying on built-in per-mesh frustum culling)
   function updateVisibleZones(_activeZoneId: number): void {
@@ -1100,6 +1169,7 @@ export function createNeonMapVisuals(): NeonMapVisuals {
   return {
     root,
     updateVisibleZones,
+    setDesaturation,
     dispose,
   };
 }

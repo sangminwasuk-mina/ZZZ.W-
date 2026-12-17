@@ -25,7 +25,7 @@ import {
 } from './world/space';
 
 const NORMAL_BG_HEX = 0x050714;
-const SLOW_BG_HEX = 0x041022;
+const SLOW_BG_HEX = 0x111318;
 const BASE_FOG_DENSITY = 0.0042;
 const SLOW_FOG_EXTRA_DENSITY = 0.0022;
 
@@ -297,6 +297,7 @@ export class NeonRenderer3D {
 
     this.slowBlend = 0;
     this.prevSlowBlend = 0;
+    this.mapVisuals.setDesaturation(0);
     this.mapVisuals.updateVisibleZones(player.zoneGroupId);
   }
 
@@ -459,12 +460,13 @@ export class NeonRenderer3D {
     this.playerVisuals.updateVisuals(player, alpha);
     this.enemyPoolVisuals.updateVisuals(enemies, time, alpha, feedback);
 
-    // Time-freeze electric cyan-indigo background/fog shift & smooth FOV tighten (NO hit shake!)
+    // Time-freeze subtle gray desaturation on sky/fog & static map while player stays 100% vivid neon
     const slowT =
       this.prevSlowBlend + (this.slowBlend - this.prevSlowBlend) * alpha;
     this.activeBgColor.copy(this.normalBgColor).lerp(this.slowBgColor, slowT);
     this.fog.color.copy(this.activeBgColor);
     this.fog.density = BASE_FOG_DENSITY + SLOW_FOG_EXTRA_DENSITY * slowT;
+    this.mapVisuals.setDesaturation(slowT * 0.78);
 
     const targetFov = this.responsiveBaseFov - SLOW_FOV_TIGHTEN * slowT;
     if (Math.abs(this.camera.fov - targetFov) > 1e-4) {

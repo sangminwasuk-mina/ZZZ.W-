@@ -58,13 +58,14 @@ const SKILL_ENHANCED_COST = 60;
 const SKILL_BASIC_COOLDOWN = 3.5;
 const SHOCKWAVE_VFX_DURATION = 0.48;
 
-// Behind-the-player Space Swap constants
+// Behind-the-player Space Swap constants (deeper entry distance & brisk sprint-in!)
 const SWAP_COOLDOWN = 0.6;
-const SWAP_FLASH_DURATION = 0.28;
-const SWAP_GHOST_DURATION = 0.28;
-const SWAP_ENTRY_DURATION = 0.14;
-const SWAP_BEHIND_DIST = 2.8;
-const SWAP_ENTRY_SPEED = 20.0;
+const SWAP_FLASH_DURATION = 0.3;
+const SWAP_GHOST_DURATION = 0.3;
+const SWAP_ENTRY_DURATION = 0.22;
+const SWAP_BEHIND_DIST = 5.4;
+const SWAP_ENTRY_SPEED = 26.0;
+const PARRY_RECOIL_DURATION = 0.24;
 
 // Char 2 (RED Dual Pistols) burst cadence constants
 const RED_NORMAL_BURST_SHOTS = 4;
@@ -178,6 +179,10 @@ export function createPlayer3DState(): Player3DState {
     parryRushTimer: 0,
     parryTargetX: PLAYER_SPAWN.x,
     parryTargetZ: PLAYER_SPAWN.z,
+    parryRecoilTimer: 0,
+    parryRecoilDirX: 0,
+    parryRecoilDirZ: 0,
+    parrySpeedBlurTimer: 0,
     charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY, SKILL_START_ENERGY],
     charSkillCooldowns: [0, 0, 0],
     shotSeq: 0,
@@ -258,6 +263,9 @@ export function stepPlayer3D(
   if (p.swapCooldown > 0) p.swapCooldown = Math.max(0, p.swapCooldown - dt);
   if (p.swapFlashTimer > 0) p.swapFlashTimer = Math.max(0, p.swapFlashTimer - dt);
   if (p.swapGhostTimer > 0) p.swapGhostTimer = Math.max(0, p.swapGhostTimer - dt);
+  if (p.parrySpeedBlurTimer > 0) {
+    p.parrySpeedBlurTimer = Math.max(0, p.parrySpeedBlurTimer - dt);
+  }
   if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer = Math.max(0, p.muzzleFlashTimer - dt);
   if (p.charSkillCooldowns[0] > 0) {
     p.charSkillCooldowns[0] = Math.max(0, p.charSkillCooldowns[0] - dt);
@@ -331,6 +339,7 @@ export function stepPlayer3D(
     p.swapEntryDirX = fwdX;
     p.swapEntryDirZ = fwdZ;
     p.parryRushTimer = 0;
+    p.parryRecoilTimer = 0;
     p.vx = fwdX * SWAP_ENTRY_SPEED;
     p.vz = fwdZ * SWAP_ENTRY_SPEED;
 
@@ -379,6 +388,7 @@ export function stepPlayer3D(
       p.dashTimer = 0;
       p.swapEntryTimer = 0;
       p.parryRushTimer = 0;
+      p.parryRecoilTimer = 0;
       p.skillType = triggeredType;
       p.comboStep = 0;
       p.comboResetTimer = 0;
@@ -1019,6 +1029,8 @@ export function stepPlayer3D(
     p.dashCooldown = DASH_COOLDOWN;
     p.dashSeq += 1;
     p.swapEntryTimer = 0;
+    p.parryRushTimer = 0;
+    p.parryRecoilTimer = 0;
     p.isSprinting = true;
     p.comboStep = 0;
     p.comboResetTimer = 0;
@@ -1172,17 +1184,32 @@ export function stepPlayer3D(
     }
     p.slashOriginX = p.x;
     p.slashOriginZ = p.z;
-    if (pDist > 1.45) {
-      const rushSpeed = Math.min(36.0, Math.max(20.0, (pDist - 1.25) / Math.max(0.04, p.parryRushTimer + dt)));
+    if (pDist > 1.48) {
+      const rushSpeed = Math.min(
+        40.0,
+        Math.max(32.0, (pDist - 1.35) / Math.max(0.035, p.parryRushTimer + dt)),
+      );
       p.vx = (pdx / pDist) * rushSpeed;
       p.vz = (pdz / pDist) * rushSpeed;
     } else {
-      p.vx *= 0.18;
-      p.vz *= 0.18;
+      // Arrived flush at clash point -> immediately transition into mutual backward recoil!
+      p.parryRushTimer = 0;
+      p.vx *= 0.15;
+      p.vz *= 0.15;
     }
-    if (p.parryRushTimer <= 0 && !hasMoveInput) {
+    if (p.parryRushTimer <= 0 && p.parryRecoilTimer <= 0 && !hasMoveInput) {
       p.vx *= 0.2;
       p.vz *= 0.2;
+    }
+  } else if (p.parryRecoilTimer > 0) {
+    // Mutual backward recoil slide away from weapon clash impact!
+    p.parryRecoilTimer = Math.max(0, p.parryRecoilTimer - dt);
+    const recoilSpeed = 16.5 * Math.min(1, p.parryRecoilTimer / PARRY_RECOIL_DURATION);
+    p.vx = p.parryRecoilDirX * recoilSpeed;
+    p.vz = p.parryRecoilDirZ * recoilSpeed;
+    if (p.parryRecoilTimer <= 0 && !hasMoveInput) {
+      p.vx = 0;
+      p.vz = 0;
     }
   } else if (p.swapEntryTimer > 0) {
     p.swapEntryTimer = Math.max(0, p.swapEntryTimer - dt);
@@ -1304,6 +1331,7 @@ export function stepPlayer3D(
     p.dashTimer <= 0 &&
     p.swapEntryTimer <= 0 &&
     p.parryRushTimer <= 0 &&
+    p.parryRecoilTimer <= 0 &&
     Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON
   ) {
     p.vx = 0;
@@ -1343,6 +1371,8 @@ export function isPlayer3DSettled(p: Player3DState): boolean {
     p.swapGhostTimer <= 0 &&
     p.swapEntryTimer <= 0 &&
     p.parryRushTimer <= 0 &&
+    p.parryRecoilTimer <= 0 &&
+    p.parrySpeedBlurTimer <= 0 &&
     p.shockwaveTimer <= 0 &&
     p.invulnTimer <= 0 &&
     p.hitFlashTimer <= 0 &&

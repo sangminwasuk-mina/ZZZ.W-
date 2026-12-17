@@ -142,6 +142,12 @@ export interface Player3DState {
   parryRushTimer: number;
   parryTargetX: number;
   parryTargetZ: number;
+  /** Mutual backward recoil slide after weapon clash impact */
+  parryRecoilTimer: number;
+  parryRecoilDirX: number;
+  parryRecoilDirZ: number;
+  /** Real-time timer for peripheral radial speed-lines / edge motion blur during Assist Parry */
+  parrySpeedBlurTimer: number;
   /** Independent energy per character [char0, char1, char2] */
   charEnergies: [number, number, number];
   /** Independent basic E cooldown per character [char0, char1, char2] */

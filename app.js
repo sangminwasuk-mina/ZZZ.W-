@@ -29928,12 +29928,31 @@ void main() {
     const disposableGeos = [];
     const disposableMats = [];
     const disposableTexs = [];
+    const desatEntries = [];
+    const toCoolGray = (c) => {
+      const luma = c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
+      return new Color(luma * 0.94, luma * 0.98, Math.min(1, luma * 1.06));
+    };
     const trackGeo = (g) => {
       disposableGeos.push(g);
       return g;
     };
     const trackMat = (m) => {
       disposableMats.push(m);
+      if (m instanceof MeshBasicMaterial || m instanceof MeshLambertMaterial) {
+        const baseColor = m.color.clone();
+        const grayColor = toCoolGray(baseColor);
+        const hasEmissive = m instanceof MeshLambertMaterial;
+        const baseEmissive = hasEmissive ? m.emissive.clone() : null;
+        const grayEmissive = baseEmissive ? toCoolGray(baseEmissive) : null;
+        desatEntries.push({
+          mat: m,
+          baseColor,
+          grayColor,
+          baseEmissive,
+          grayEmissive
+        });
+      }
       return m;
     };
     const hemiLight = new HemisphereLight(7182578, 920102, 1.35);
@@ -30298,6 +30317,12 @@ void main() {
     const colorCyan = new Color(2290687);
     const colorMag = new Color(15223029);
     const colorViolet = new Color(11032055);
+    const grayCyan = toCoolGray(colorCyan);
+    const grayMag = toCoolGray(colorMag);
+    const grayViolet = toCoolGray(colorViolet);
+    const tmpShardColor = new Color();
+    const floorBaseWhite = new Color(16777215);
+    const floorDesatSlate = new Color(8160660);
     for (let i = 0; i < shardCount; i++) {
       const a = i / shardCount * Math.PI * 2 + 0.31;
       const radX = 118 + i * 43 % 54;
@@ -30316,6 +30341,31 @@ void main() {
     shardInst.computeBoundingSphere();
     shardInst.frustumCulled = true;
     skyGroup.add(shardInst);
+    let lastDesatAmount = 0;
+    function setDesaturation(amount) {
+      const clamped = amount <= 0 ? 0 : amount >= 1 ? 1 : amount;
+      if (Math.abs(clamped - lastDesatAmount) < 4e-3) return;
+      lastDesatAmount = clamped;
+      for (let i = 0; i < desatEntries.length; i++) {
+        const entry = desatEntries[i];
+        if (entry.mat === sharedFloorMat) {
+          entry.mat.color.lerpColors(floorBaseWhite, floorDesatSlate, clamped);
+        } else {
+          entry.mat.color.lerpColors(entry.baseColor, entry.grayColor, clamped);
+        }
+        if (entry.mat instanceof MeshLambertMaterial && entry.baseEmissive && entry.grayEmissive) {
+          entry.mat.emissive.lerpColors(entry.baseEmissive, entry.grayEmissive, clamped);
+        }
+      }
+      for (let i = 0; i < shardCount; i++) {
+        const mod = i % 3;
+        const baseC = mod === 0 ? colorCyan : mod === 1 ? colorMag : colorViolet;
+        const grayC = mod === 0 ? grayCyan : mod === 1 ? grayMag : grayViolet;
+        tmpShardColor.lerpColors(baseC, grayC, clamped);
+        shardInst.setColorAt(i, tmpShardColor);
+      }
+      if (shardInst.instanceColor) shardInst.instanceColor.needsUpdate = true;
+    }
     function updateVisibleZones(_activeZoneId) {
     }
     function dispose() {
@@ -30332,6 +30382,7 @@ void main() {
     return {
       root,
       updateVisibleZones,
+      setDesaturation,
       dispose
     };
   }
@@ -30835,7 +30886,7 @@ void main() {
         const d = Math.hypot(dx, dz);
         const dirX = d > 1e-3 ? dx / d : Math.sin(player.yaw);
         const dirZ = d > 1e-3 ? dz / d : Math.cos(player.yaw);
-        const rushStartDist = Math.min(2.6, Math.max(1.85, (player.cubeSize + e.cubeSize) * 0.85 + 0.75));
+        const rushStartDist = 5.2;
         const startX = e.x - dirX * rushStartDist;
         const startZ = e.z - dirZ * rushStartDist;
         resolveMapPosition(refX, refZ, startX, startZ, player.cubeSize * 0.5, enemyMapOut);
@@ -30851,11 +30902,15 @@ void main() {
         player.yaw = faceYaw;
         player.prevYaw = faceYaw;
         player.swapEntryTimer = 0;
-        player.parryRushTimer = 0.14;
+        player.parryRushTimer = 0.15;
         player.parryTargetX = e.x;
         player.parryTargetZ = e.z;
-        player.vx = dirX * 22;
-        player.vz = dirZ * 22;
+        player.parryRecoilTimer = 0.24;
+        player.parryRecoilDirX = -dirX;
+        player.parryRecoilDirZ = -dirZ;
+        player.parrySpeedBlurTimer = 0.36;
+        player.vx = dirX * 36;
+        player.vz = dirZ * 36;
         player.vy = 0;
         player.attackTimer = 0.24;
         player.attackDuration = 0.24;
@@ -30925,6 +30980,10 @@ void main() {
           player.parryRushTimer = 0.12;
           player.parryTargetX = bestBolt.x;
           player.parryTargetZ = bestBolt.z;
+          player.parryRecoilTimer = 0.16;
+          player.parryRecoilDirX = -dirX;
+          player.parryRecoilDirZ = -dirZ;
+          player.parrySpeedBlurTimer = 0.3;
           player.attackTimer = 0.22;
           player.attackDuration = 0.22;
           player.attackIsCounter = true;
@@ -31731,7 +31790,7 @@ void main() {
               enemy.phaseTimer = 0.75;
               enemy.telegraphFlashActive = false;
               enemy.telegraphProgress = 0;
-              const recoil = enemy.isBoss ? 12.5 : enemy.kind === "bruiser" ? 14.5 : 18.5;
+              const recoil = enemy.isBoss ? 15 : enemy.kind === "bruiser" ? 17.5 : 19.5;
               enemy.vx = -enemy.attackDirX * recoil;
               enemy.vz = -enemy.attackDirZ * recoil;
             }
@@ -32554,6 +32613,13 @@ void main() {
     const bossEdgeColor = new Color(16722565);
     const armoredEdgeColor = new Color(16762941);
     const hitEdgeColor = new Color(16777215);
+    const boltBaseColor = new Color(16722677);
+    const tmpDesatGray = new Color();
+    function desaturateInPlace(col, amount) {
+      const luma = col.r * 0.299 + col.g * 0.587 + col.b * 0.114;
+      tmpDesatGray.setRGB(luma * 0.94, luma * 0.98, Math.min(1, luma * 1.06));
+      col.lerp(tmpDesatGray, amount);
+    }
     const strobePalette = [
       new Color(16777215),
       new Color(16711864),
@@ -32663,6 +32729,7 @@ void main() {
       const nowSec = typeof performance !== "undefined" ? performance.now() * 1e-3 : lastRenderTimeSec;
       const vfxDt = Math.min(0.05, Math.max(0, nowSec - lastRenderTimeSec));
       lastRenderTimeSec = nowSec;
+      const desat = Math.min(1, Math.max(0, (1 - time.worldTimeScale) / 0.85)) * 0.78;
       let refClock = 0;
       for (let i = 0; i < enemyList.length; i++) {
         if (isEnemyAlive(enemyList[i])) {
@@ -32677,6 +32744,14 @@ void main() {
         const emHue = (hue + 0.09) % 1;
         mat.color.setHSL(hue, 0.95, 0.58);
         mat.emissive.setHSL(emHue, 1, 0.52);
+        if (desat > 0.01) {
+          desaturateInPlace(mat.color, desat);
+          desaturateInPlace(mat.emissive, desat);
+        }
+      }
+      sharedBoltSheathMat.color.copy(boltBaseColor);
+      if (desat > 0.01) {
+        desaturateInPlace(sharedBoltSheathMat.color, desat);
       }
       if (feedback && feedback.hitSeq !== lastSparkHitSeq) {
         lastSparkHitSeq = feedback.hitSeq;
@@ -32965,6 +33040,11 @@ void main() {
           u.edgesMat.color.copy(
             enemy.telegraphFlashActive || enemy.armoredWindupActive ? armoredEdgeColor : enemy.isBoss ? bossEdgeColor : baseEdgeColor
           );
+          if (desat > 0.01) {
+            desaturateInPlace(u.cubeMat.color, desat);
+            desaturateInPlace(u.cubeMat.emissive, desat);
+            desaturateInPlace(u.edgesMat.color, desat);
+          }
           for (let s = 0; s < u.shardMeshes.length; s++) {
             u.shardMeshes[s].material = sharedRainbowMats[s];
           }
@@ -33208,11 +33288,12 @@ void main() {
   var SKILL_BASIC_COOLDOWN = 3.5;
   var SHOCKWAVE_VFX_DURATION = 0.48;
   var SWAP_COOLDOWN = 0.6;
-  var SWAP_FLASH_DURATION = 0.28;
-  var SWAP_GHOST_DURATION = 0.28;
-  var SWAP_ENTRY_DURATION = 0.14;
-  var SWAP_BEHIND_DIST = 2.8;
-  var SWAP_ENTRY_SPEED = 20;
+  var SWAP_FLASH_DURATION = 0.3;
+  var SWAP_GHOST_DURATION = 0.3;
+  var SWAP_ENTRY_DURATION = 0.22;
+  var SWAP_BEHIND_DIST = 5.4;
+  var SWAP_ENTRY_SPEED = 26;
+  var PARRY_RECOIL_DURATION = 0.24;
   var RED_NORMAL_BURST_SHOTS = 4;
   var RED_NORMAL_SHOT_INTERVAL = 0.082;
   var RED_NORMAL_ATTACK_COOLDOWN = 0.38;
@@ -33295,6 +33376,10 @@ void main() {
       parryRushTimer: 0,
       parryTargetX: PLAYER_SPAWN.x,
       parryTargetZ: PLAYER_SPAWN.z,
+      parryRecoilTimer: 0,
+      parryRecoilDirX: 0,
+      parryRecoilDirZ: 0,
+      parrySpeedBlurTimer: 0,
       charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY, SKILL_START_ENERGY],
       charSkillCooldowns: [0, 0, 0],
       shotSeq: 0,
@@ -33359,6 +33444,9 @@ void main() {
     if (p.swapCooldown > 0) p.swapCooldown = Math.max(0, p.swapCooldown - dt);
     if (p.swapFlashTimer > 0) p.swapFlashTimer = Math.max(0, p.swapFlashTimer - dt);
     if (p.swapGhostTimer > 0) p.swapGhostTimer = Math.max(0, p.swapGhostTimer - dt);
+    if (p.parrySpeedBlurTimer > 0) {
+      p.parrySpeedBlurTimer = Math.max(0, p.parrySpeedBlurTimer - dt);
+    }
     if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer = Math.max(0, p.muzzleFlashTimer - dt);
     if (p.charSkillCooldowns[0] > 0) {
       p.charSkillCooldowns[0] = Math.max(0, p.charSkillCooldowns[0] - dt);
@@ -33420,6 +33508,7 @@ void main() {
       p.swapEntryDirX = fwdX;
       p.swapEntryDirZ = fwdZ;
       p.parryRushTimer = 0;
+      p.parryRecoilTimer = 0;
       p.vx = fwdX * SWAP_ENTRY_SPEED;
       p.vz = fwdZ * SWAP_ENTRY_SPEED;
       p.skillPhase = "none";
@@ -33458,6 +33547,7 @@ void main() {
         p.dashTimer = 0;
         p.swapEntryTimer = 0;
         p.parryRushTimer = 0;
+        p.parryRecoilTimer = 0;
         p.skillType = triggeredType;
         p.comboStep = 0;
         p.comboResetTimer = 0;
@@ -34043,6 +34133,8 @@ void main() {
       p.dashCooldown = DASH_COOLDOWN;
       p.dashSeq += 1;
       p.swapEntryTimer = 0;
+      p.parryRushTimer = 0;
+      p.parryRecoilTimer = 0;
       p.isSprinting = true;
       p.comboStep = 0;
       p.comboResetTimer = 0;
@@ -34175,17 +34267,30 @@ void main() {
       }
       p.slashOriginX = p.x;
       p.slashOriginZ = p.z;
-      if (pDist > 1.45) {
-        const rushSpeed = Math.min(36, Math.max(20, (pDist - 1.25) / Math.max(0.04, p.parryRushTimer + dt)));
+      if (pDist > 1.48) {
+        const rushSpeed = Math.min(
+          40,
+          Math.max(32, (pDist - 1.35) / Math.max(0.035, p.parryRushTimer + dt))
+        );
         p.vx = pdx / pDist * rushSpeed;
         p.vz = pdz / pDist * rushSpeed;
       } else {
-        p.vx *= 0.18;
-        p.vz *= 0.18;
+        p.parryRushTimer = 0;
+        p.vx *= 0.15;
+        p.vz *= 0.15;
       }
-      if (p.parryRushTimer <= 0 && !hasMoveInput) {
+      if (p.parryRushTimer <= 0 && p.parryRecoilTimer <= 0 && !hasMoveInput) {
         p.vx *= 0.2;
         p.vz *= 0.2;
+      }
+    } else if (p.parryRecoilTimer > 0) {
+      p.parryRecoilTimer = Math.max(0, p.parryRecoilTimer - dt);
+      const recoilSpeed = 16.5 * Math.min(1, p.parryRecoilTimer / PARRY_RECOIL_DURATION);
+      p.vx = p.parryRecoilDirX * recoilSpeed;
+      p.vz = p.parryRecoilDirZ * recoilSpeed;
+      if (p.parryRecoilTimer <= 0 && !hasMoveInput) {
+        p.vx = 0;
+        p.vz = 0;
       }
     } else if (p.swapEntryTimer > 0) {
       p.swapEntryTimer = Math.max(0, p.swapEntryTimer - dt);
@@ -34295,13 +34400,13 @@ void main() {
         p.vy = 0;
       }
     }
-    if (!hasMoveInput && p.dashTimer <= 0 && p.swapEntryTimer <= 0 && p.parryRushTimer <= 0 && Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
+    if (!hasMoveInput && p.dashTimer <= 0 && p.swapEntryTimer <= 0 && p.parryRushTimer <= 0 && p.parryRecoilTimer <= 0 && Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
       p.vx = 0;
       p.vz = 0;
     }
   }
   function isPlayer3DSettled(p) {
-    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === p.groundY && p.prevY === p.y && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.charSkillCooldowns[0] <= 0 && p.charSkillCooldowns[1] <= 0 && p.charSkillCooldowns[2] <= 0 && p.shotsRemaining <= 0 && p.muzzleFlashTimer <= 0 && p.swapCooldown <= 0 && p.swapFlashTimer <= 0 && p.swapGhostTimer <= 0 && p.swapEntryTimer <= 0 && p.parryRushTimer <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
+    return p.vx === 0 && p.vy === 0 && p.vz === 0 && p.x === p.prevX && p.y === p.groundY && p.prevY === p.y && p.z === p.prevZ && p.yaw === p.prevYaw && p.dashTimer <= 0 && p.dashCooldown <= 0 && !p.isSprinting && p.attackTimer <= 0 && p.attackCooldown <= 0 && p.comboResetTimer <= 0 && p.attackBufferTimer <= 0 && p.skillPhase === "none" && p.skillCooldown <= 0 && p.charSkillCooldowns[0] <= 0 && p.charSkillCooldowns[1] <= 0 && p.charSkillCooldowns[2] <= 0 && p.shotsRemaining <= 0 && p.muzzleFlashTimer <= 0 && p.swapCooldown <= 0 && p.swapFlashTimer <= 0 && p.swapGhostTimer <= 0 && p.swapEntryTimer <= 0 && p.parryRushTimer <= 0 && p.parryRecoilTimer <= 0 && p.parrySpeedBlurTimer <= 0 && p.shockwaveTimer <= 0 && p.invulnTimer <= 0 && p.hitFlashTimer <= 0 && p.dodgeCounterTimer <= 0;
   }
   function createCrescentArcGeometry(innerRadius, outerRadius, arcAngle, segments) {
     const vertexCount = (segments + 1) * 2;
@@ -35266,7 +35371,7 @@ void main() {
 
   // src/renderer.ts
   var NORMAL_BG_HEX = 329492;
-  var SLOW_BG_HEX = 266274;
+  var SLOW_BG_HEX = 1119e3;
   var BASE_FOG_DENSITY = 42e-4;
   var SLOW_FOG_EXTRA_DENSITY = 22e-4;
   var MAX_PIXEL_RATIO = 1;
@@ -35478,6 +35583,7 @@ void main() {
       this.prevFocusZ = this.focusZ;
       this.slowBlend = 0;
       this.prevSlowBlend = 0;
+      this.mapVisuals.setDesaturation(0);
       this.mapVisuals.updateVisibleZones(player.zoneGroupId);
     }
     stepCamera(player, enemies, input, dt, time) {
@@ -35587,6 +35693,7 @@ void main() {
       this.activeBgColor.copy(this.normalBgColor).lerp(this.slowBgColor, slowT);
       this.fog.color.copy(this.activeBgColor);
       this.fog.density = BASE_FOG_DENSITY + SLOW_FOG_EXTRA_DENSITY * slowT;
+      this.mapVisuals.setDesaturation(slowT * 0.78);
       const targetFov = this.responsiveBaseFov - SLOW_FOV_TIGHTEN * slowT;
       if (Math.abs(this.camera.fov - targetFov) > 1e-4) {
         this.camera.fov = targetFov;
@@ -35667,12 +35774,16 @@ void main() {
     const charPill1El = document.getElementById("char-pill-1");
     const charPill2El = document.getElementById("char-pill-2");
     const enemyCounterEl = document.getElementById("enemy-counter");
+    const parrySpeedFxEl = document.getElementById("parry-speed-fx");
+    const parrySpeedLinesEl = document.getElementById("parry-speed-lines");
     let lastHudEnergy = -1;
     let lastHudMode = -1;
     let lastHudCdTenths = -1;
     let lastHudLockOn = false;
     let lastHudChar = -1;
     let lastAliveEnemies = -1;
+    let parryFxActive = false;
+    let parryFxPeak = 0.36;
     const player = createPlayer3DState();
     const enemies = createHollowEnemies();
     const totalEnemies = enemies.length;
@@ -35744,6 +35855,32 @@ void main() {
         }
       }
     };
+    const syncParrySpeedFx = () => {
+      if (!parrySpeedFxEl) {
+        return;
+      }
+      const timer = player.parrySpeedBlurTimer;
+      if (timer > 0) {
+        if (!parryFxActive || timer > parryFxPeak) {
+          parryFxPeak = Math.max(0.24, timer);
+        }
+        if (!parryFxActive) {
+          parryFxActive = true;
+          parrySpeedFxEl.style.display = "block";
+        }
+        const norm = Math.min(1, timer / parryFxPeak);
+        const opacity = Math.pow(norm, 0.65);
+        parrySpeedFxEl.style.opacity = opacity.toFixed(3);
+        if (parrySpeedLinesEl) {
+          const scale = 1 + (1 - norm) * 0.14;
+          parrySpeedLinesEl.style.transform = `scale(${scale.toFixed(3)})`;
+        }
+      } else if (parryFxActive) {
+        parryFxActive = false;
+        parrySpeedFxEl.style.opacity = "0";
+        parrySpeedFxEl.style.display = "none";
+      }
+    };
     let lastDashSeq = player.dashSeq;
     let lastSwapSeq = player.swapSeq;
     let lastAttackSeq = player.attackSeq;
@@ -35772,6 +35909,7 @@ void main() {
       fixedUpdate(dt) {
         if (feedback.hitstopTimer > 0) {
           feedback.hitstopTimer = Math.max(0, feedback.hitstopTimer - dt);
+          syncParrySpeedFx();
           return;
         }
         if (input.snapshot.lockTogglePressed) {
@@ -35797,6 +35935,7 @@ void main() {
         renderer.stepCamera(player, enemies, input.snapshot, dt, time);
         input.consumeTransient();
         syncHud();
+        syncParrySpeedFx();
         if (player.swapSeq !== lastSwapSeq) {
           lastSwapSeq = player.swapSeq;
           audio.playSwap(player.activeChar);
