@@ -388,6 +388,90 @@ export class NeonAudioEngine {
     this.triggerTone(ctx, t + 0.01, 0.28, 'sine', 3729, 3690, 0.14, 0.002);
   }
 
+  playStun(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Crystalline resonant stun chime
+    this.triggerTone(ctx, t, 0.42, 'sine', 1046.5, 1020, 0.24, 0.004);
+    this.triggerTone(ctx, t + 0.018, 0.45, 'triangle', 1568.0, 1540, 0.2, 0.004);
+    this.triggerTone(ctx, t + 0.036, 0.48, 'sine', 2093.0, 2060, 0.16, 0.004);
+    this.triggerTone(ctx, t + 0.055, 0.38, 'sine', 3136.0, 3100, 0.11, 0.004);
+    this.triggerNoiseSweep(ctx, t, 0.14, 'highpass', 4800, 2600, 1.0, 0.18, 0.005);
+  }
+
+  playMegaSmash(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Massive deep sub-bass drop
+    this.triggerTone(ctx, t, 0.46, 'sine', 145, 28, 0.92, 0.002);
+    // Heavy saturated mid-bass crunch
+    this.triggerFilteredTone(ctx, t, 0.28, 'sawtooth', 260, 44, 'lowpass', 1500, 1.6, 0.52, 0.002);
+    // Neon shatter crash noise + razor transient
+    this.triggerTone(ctx, t, 0.036, 'triangle', 3800, 340, 0.48, 0.0015);
+    this.triggerNoiseSweep(ctx, t, 0.28, 'bandpass', 3600, 480, 1.0, 0.62, 0.002);
+    // Resonant metallic neon shatter ring
+    this.triggerFilteredTone(ctx, t + 0.006, 0.36, 'sawtooth', 1240, 920, 'bandpass', 2200, 4.0, 0.26, 0.002);
+    this.triggerTone(ctx, t + 0.012, 0.4, 'triangle', 1975.5, 1880, 0.2, 0.003);
+    this.triggerTone(ctx, t + 0.02, 0.34, 'sine', 2960.0, 2840, 0.14, 0.003);
+  }
+
+  playChargeShot(chargeRatio: number): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const r = chargeRatio < 0 ? 0 : chargeRatio > 1 ? 1 : chargeRatio;
+    const t = ctx.currentTime;
+    // Scaled heavy neon rail-cannon blast
+    const subDur = 0.22 + r * 0.24;
+    const subGain = 0.55 + r * 0.38;
+    const subEnd = 46 - r * 16;
+    this.triggerTone(ctx, t, subDur, 'sine', 155 + r * 25, subEnd, subGain, 0.002);
+    this.triggerFilteredTone(
+      ctx,
+      t,
+      0.16 + r * 0.14,
+      'sawtooth',
+      460 + r * 260,
+      64,
+      'lowpass',
+      1600 + r * 1400,
+      1.6,
+      0.34 + r * 0.2,
+      0.002,
+    );
+    this.triggerNoiseSweep(
+      ctx,
+      t,
+      0.14 + r * 0.14,
+      'bandpass',
+      3400 + r * 1200,
+      460,
+      1.1,
+      0.42 + r * 0.2,
+      0.0015,
+    );
+    this.triggerTone(ctx, t + 0.005, 0.2 + r * 0.22, 'triangle', 1900 + r * 600, 1400, 0.16 + r * 0.12, 0.002);
+    if (r >= 0.7) {
+      this.triggerTone(ctx, t + 0.012, 0.3, 'sine', 3136, 2960, 0.16, 0.002);
+    }
+  }
+
+  playDefeat(): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    // Dramatic low synth power-down drop
+    this.triggerTone(ctx, t, 0.72, 'sine', 160, 32, 0.75, 0.012);
+    this.triggerFilteredTone(ctx, t, 0.65, 'sawtooth', 240, 44, 'lowpass', 900, 1.8, 0.32, 0.015);
+    this.triggerNoiseSweep(ctx, t, 0.45, 'lowpass', 1200, 140, 1.0, 0.3, 0.015);
+    this.triggerTone(ctx, t + 0.08, 0.5, 'triangle', 320, 68, 0.2, 0.01);
+  }
+
   dispose(): void {
     if (this.disposed) {
       return;

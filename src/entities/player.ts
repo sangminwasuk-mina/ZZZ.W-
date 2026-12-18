@@ -31,7 +31,7 @@ const TURN_SPEED = 18.0;
 
 const DASH_SPEED = 26.5;
 const DASH_DURATION = 0.14;
-const DASH_ATTACK_LOCK = 0.11;
+const DASH_ATTACK_LOCK = 0.04;
 const DASH_COOLDOWN = 0.38;
 
 const ATTACK_DURATION = 0.22;
@@ -98,14 +98,30 @@ function wrapAngle(rad: number): number {
   return a;
 }
 
+let redHoldAccum = 0;
+
 /**
- * Emits a zero-alloc Dual-Pistol shot event (alternating Left/Right muzzles, or centered Heavy Rail-Bullet).
+ * Finds the next alive character index (charHp[c] > 0) cycling 0 -> 1 -> 2 -> 0, or -1 if none.
+ */
+export function findNextAliveChar(p: Player3DState): CharacterId | -1 {
+  for (let offset = 1; offset <= 2; offset++) {
+    const c = ((p.activeChar + offset) % 3) as CharacterId;
+    if (p.charHp[c] > 0) return c;
+  }
+  return -1;
+}
+
+/**
+ * Emits a zero-alloc Dual-Pistol shot event (alternating Left/Right muzzles, Heavy Rail, or Charged Mega Shot).
  */
 function firePistolShot(
   p: Player3DState,
   target: AttackTarget3D | null | undefined,
   isHeavy: boolean,
   isCounter: boolean,
+  fromSkill = false,
+  isCharged = false,
+  chargeRatio = 0,
 ): void {
   if (target && target.active) {
     const dx = target.x - p.x;
@@ -123,14 +139,17 @@ function firePistolShot(
 
   p.shotSeq += 1;
   p.shotIsHeavy = isHeavy;
+  p.shotIsCharged = isCharged;
+  p.shotChargeRatio = isCharged ? chargeRatio : 0;
   p.shotIsCounter = isCounter;
+  p.shotFromSkill = fromSkill;
 
-  if (isHeavy) {
+  if (isHeavy || isCharged) {
     p.shotFromLeft = false;
     p.shotOriginX = p.x + fwdX * 0.96;
     p.shotOriginY = p.y + p.cubeSize * 0.56;
     p.shotOriginZ = p.z + fwdZ * 0.96;
-    p.muzzleFlashTimer = 0.14;
+    p.muzzleFlashTimer = isCharged ? 0.14 : 0.14;
   } else {
     p.shotFromLeft = !p.shotFromLeft;
     const sideOffset = p.shotFromLeft ? 0.58 : -0.58;
@@ -148,6 +167,7 @@ function firePistolShot(
  * Char 0 = Blue Sword, Char 1 = Purple Great Hammer, Char 2 = Red Dual Pistols.
  */
 export function createPlayer3DState(): Player3DState {
+  redHoldAccum = 0;
   return {
     x: PLAYER_SPAWN.x,
     y: PLAYER_SPAWN.y,
@@ -163,6 +183,9 @@ export function createPlayer3DState(): Player3DState {
     yaw: PLAYER_SPAWN.yaw,
     prevYaw: PLAYER_SPAWN.yaw,
     cubeSize: PLAYER_CUBE_SIZE,
+    charHp: [100, 140, 90],
+    charMaxHp: [100, 140, 90],
+    isDefeated: false,
     activeChar: 0,
     swapCooldown: 0,
     swapFlashTimer: 0,
@@ -185,25 +208,20 @@ export function createPlayer3DState(): Player3DState {
     parrySpeedBlurTimer: 0,
     charEnergies: [SKILL_START_ENERGY, SKILL_START_ENERGY, SKILL_START_ENERGY],
     charSkillCooldowns: [0, 0, 0],
-    shotSeq: 0,
-    shotIsHeavy: false,
-    shotIsCounter: false,
-    shotFromLeft: false,
-    shotOriginX: PLAYER_SPAWN.x,
-    shotOriginY: PLAYER_SPAWN.y + PLAYER_CUBE_SIZE * 0.54,
-    shotOriginZ: PLAYER_SPAWN.z,
-    shotDirX: Math.sin(PLAYER_SPAWN.yaw),
-    shotDirZ: Math.cos(PLAYER_SPAWN.yaw),
-    shotsRemaining: 0,
-    shotIntervalTimer: 0,
-    muzzleFlashTimer: 0,
-    enhancedUsedMelee: false,
     dashTimer: 0,
     dashCooldown: 0,
     dashDirX: Math.sin(PLAYER_SPAWN.yaw),
     dashDirZ: Math.cos(PLAYER_SPAWN.yaw),
     dashSeq: 0,
     isSprinting: false,
+    dashAttackPhase: 'none',
+    dashAttackTimer: 0,
+    dashAttackDuration: 0,
+    dashAttackSubTimer: 0,
+    dashAttackHitsLeft: 0,
+    dashAttackHitSeq: 0,
+    dashAttackHitKind: 'none',
+    dashAttackSpinAngle: 0,
     attackTimer: 0,
     attackDuration: ATTACK_DURATION,
     attackCooldown: 0,
@@ -218,6 +236,29 @@ export function createPlayer3DState(): Player3DState {
     hasAttackTarget: false,
     attackTargetX: 0,
     attackTargetZ: 0,
+    swordAura: 0,
+    auraEmpoweredSkill: false,
+    auraEmpoweredNormal: false,
+    hammerSmashStacks: 0,
+    isChargingShot: false,
+    chargeHoldTimer: 0,
+    chargeRatio: 0,
+    shotSeq: 0,
+    shotIsHeavy: false,
+    shotIsCharged: false,
+    shotChargeRatio: 0,
+    shotIsCounter: false,
+    shotFromSkill: false,
+    shotFromLeft: false,
+    shotOriginX: PLAYER_SPAWN.x,
+    shotOriginY: PLAYER_SPAWN.y + PLAYER_CUBE_SIZE * 0.54,
+    shotOriginZ: PLAYER_SPAWN.z,
+    shotDirX: Math.sin(PLAYER_SPAWN.yaw),
+    shotDirZ: Math.cos(PLAYER_SPAWN.yaw),
+    shotsRemaining: 0,
+    shotIntervalTimer: 0,
+    muzzleFlashTimer: 0,
+    enhancedUsedMelee: false,
     energy: SKILL_START_ENERGY,
     maxEnergy: SKILL_MAX_ENERGY,
     enhancedEnergyCost: SKILL_ENHANCED_COST,
@@ -258,6 +299,20 @@ export function stepPlayer3D(
   p.prevZ = p.z;
   p.prevYaw = p.yaw;
 
+  // If all 3 characters are defeated, freeze inputs and settle smoothly
+  if (p.isDefeated) {
+    p.vx *= Math.max(0, 1 - 12 * dt);
+    p.vz *= Math.max(0, 1 - 12 * dt);
+    if (Math.hypot(p.vx, p.vz) < VELOCITY_SNAP_EPSILON) {
+      p.vx = 0;
+      p.vz = 0;
+    }
+    p.attackTimer = Math.max(0, p.attackTimer - dt);
+    p.muzzleFlashTimer = Math.max(0, p.muzzleFlashTimer - dt);
+    p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
+    return;
+  }
+
   // Sync latest energy for active character & tick all 3 characters' cooldowns
   p.charEnergies[p.activeChar] = p.energy;
   if (p.swapCooldown > 0) p.swapCooldown = Math.max(0, p.swapCooldown - dt);
@@ -282,89 +337,107 @@ export function stepPlayer3D(
   if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
   if (p.attackCooldown > 0) p.attackCooldown = Math.max(0, p.attackCooldown - dt);
   if (p.attackTimer > 0) p.attackTimer = Math.max(0, p.attackTimer - dt);
-  if (p.attackTimer <= 0 && p.skillPhase === 'none') p.hasAttackTarget = false;
+  if (p.attackTimer <= 0 && p.skillPhase === 'none') {
+    p.hasAttackTarget = false;
+    p.auraEmpoweredNormal = false;
+  }
+  if (p.skillPhase === 'none') p.auraEmpoweredSkill = false;
   if (p.shockwaveTimer > 0) p.shockwaveTimer = Math.max(0, p.shockwaveTimer - dt);
   if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
   if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
   if (p.dodgeCounterTimer > 0) p.dodgeCounterTimer = Math.max(0, p.dodgeCounterTimer - dt);
 
-  // --- Space Key: Behind-the-Player Real-Time 3-Character Swap (0 BLUE -> 1 PURPLE -> 2 RED -> 0 BLUE) ---
+  // --- Space Key: Behind-the-Player Real-Time 3-Character Swap (skips dead chars with 0 HP!) ---
   if (input.swapPressed && p.swapCooldown <= 0) {
-    // Save outgoing character afterimage state
-    p.swapGhostChar = p.activeChar;
-    p.swapGhostX = p.x;
-    p.swapGhostY = p.y;
-    p.swapGhostZ = p.z;
-    p.swapGhostYaw = p.yaw;
-    p.swapGhostTimer = SWAP_GHOST_DURATION;
+    const nextChar = findNextAliveChar(p);
+    if (nextChar !== -1) {
+      // Save outgoing character afterimage state
+      p.swapGhostChar = p.activeChar;
+      p.swapGhostX = p.x;
+      p.swapGhostY = p.y;
+      p.swapGhostZ = p.z;
+      p.swapGhostYaw = p.yaw;
+      p.swapGhostTimer = SWAP_GHOST_DURATION;
 
-    // Determine forward direction toward nearby target or current facing
-    let fwdX = Math.sin(p.yaw);
-    let fwdZ = Math.cos(p.yaw);
-    if (target && target.active) {
-      const tdx = target.x - p.x;
-      const tdz = target.z - p.z;
-      const tDist = Math.hypot(tdx, tdz);
-      if (tDist > 1e-4 && tDist <= 14.0) {
-        fwdX = tdx / tDist;
-        fwdZ = tdz / tDist;
+      // Determine forward direction toward nearby target or current facing
+      let fwdX = Math.sin(p.yaw);
+      let fwdZ = Math.cos(p.yaw);
+      if (target && target.active) {
+        const tdx = target.x - p.x;
+        const tdz = target.z - p.z;
+        const tDist = Math.hypot(tdx, tdz);
+        if (tDist > 1e-4 && tDist <= 14.0) {
+          fwdX = tdx / tDist;
+          fwdZ = tdz / tDist;
+        }
       }
+
+      // Save & switch to next alive character
+      p.charEnergies[p.activeChar] = p.energy;
+      p.charSkillCooldowns[p.activeChar] = p.skillCooldown;
+      p.activeChar = nextChar;
+      p.energy = p.charEnergies[p.activeChar];
+      p.skillCooldown = p.charSkillCooldowns[p.activeChar];
+
+      // Spawn incoming character ~5.4 units BEHIND outgoing position (safely clamped to walkable zones!)
+      const behindX = p.x - fwdX * SWAP_BEHIND_DIST;
+      const behindZ = p.z - fwdZ * SWAP_BEHIND_DIST;
+      resolveMapPosition(p.x, p.z, behindX, behindZ, p.cubeSize * 0.5, mapOut);
+      p.x = mapOut.x;
+      p.z = mapOut.z;
+      p.prevX = mapOut.x;
+      p.prevZ = mapOut.z;
+      p.groundY = mapOut.floorY;
+      p.y = mapOut.floorY;
+      p.prevY = mapOut.floorY;
+      p.vy = 0;
+      p.zoneGroupId = mapOut.groupId;
+
+      const entryYaw = Math.atan2(fwdX, fwdZ);
+      p.yaw = entryYaw;
+      p.prevYaw = entryYaw;
+      p.swapEntryTimer = SWAP_ENTRY_DURATION;
+      p.swapEntryDirX = fwdX;
+      p.swapEntryDirZ = fwdZ;
+      p.parryRushTimer = 0;
+      p.parryRecoilTimer = 0;
+      p.vx = fwdX * SWAP_ENTRY_SPEED;
+      p.vz = fwdZ * SWAP_ENTRY_SPEED;
+
+      // Cleanly reset active skill / attack / dash / dash-attack / charge / pistol burst
+      p.skillPhase = 'none';
+      p.skillType = 'none';
+      p.skillHitKind = 'none';
+      p.skillTimer = 0;
+      p.dashAttackPhase = 'none';
+      p.dashAttackTimer = 0;
+      p.dashAttackHitKind = 'none';
+      p.dashAttackHitsLeft = 0;
+      p.dashAttackSpinAngle = 0;
+      p.auraEmpoweredSkill = false;
+      p.auraEmpoweredNormal = false;
+      p.isChargingShot = false;
+      p.chargeHoldTimer = 0;
+      p.chargeRatio = 0;
+      redHoldAccum = 0;
+      p.attackTimer = 0;
+      p.attackCooldown = 0;
+      p.comboStep = 0;
+      p.comboResetTimer = 0;
+      p.attackBufferTimer = 0;
+      p.attackIsCounter = false;
+      p.hasAttackTarget = false;
+      p.shotsRemaining = 0;
+      p.shotIntervalTimer = 0;
+      p.enhancedUsedMelee = false;
+      p.dashTimer = 0;
+      p.isSprinting = false;
+
+      p.swapCooldown = SWAP_COOLDOWN;
+      p.swapFlashTimer = SWAP_FLASH_DURATION;
+      p.swapSeq += 1;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.25);
     }
-
-    // Save & cycle 3-character state (0 -> 1 -> 2 -> 0)
-    p.charEnergies[p.activeChar] = p.energy;
-    p.charSkillCooldowns[p.activeChar] = p.skillCooldown;
-    p.activeChar = ((p.activeChar + 1) % 3) as CharacterId;
-    p.energy = p.charEnergies[p.activeChar];
-    p.skillCooldown = p.charSkillCooldowns[p.activeChar];
-
-    // Spawn incoming character ~2.8 units BEHIND outgoing position (safely clamped to walkable zones!)
-    const behindX = p.x - fwdX * SWAP_BEHIND_DIST;
-    const behindZ = p.z - fwdZ * SWAP_BEHIND_DIST;
-    resolveMapPosition(p.x, p.z, behindX, behindZ, p.cubeSize * 0.5, mapOut);
-    p.x = mapOut.x;
-    p.z = mapOut.z;
-    p.prevX = mapOut.x;
-    p.prevZ = mapOut.z;
-    p.groundY = mapOut.floorY;
-    p.y = mapOut.floorY;
-    p.prevY = mapOut.floorY;
-    p.vy = 0;
-    p.zoneGroupId = mapOut.groupId;
-
-    const entryYaw = Math.atan2(fwdX, fwdZ);
-    p.yaw = entryYaw;
-    p.prevYaw = entryYaw;
-    p.swapEntryTimer = SWAP_ENTRY_DURATION;
-    p.swapEntryDirX = fwdX;
-    p.swapEntryDirZ = fwdZ;
-    p.parryRushTimer = 0;
-    p.parryRecoilTimer = 0;
-    p.vx = fwdX * SWAP_ENTRY_SPEED;
-    p.vz = fwdZ * SWAP_ENTRY_SPEED;
-
-    // Cleanly reset active skill / attack / dash / combo / pistol burst
-    p.skillPhase = 'none';
-    p.skillType = 'none';
-    p.skillHitKind = 'none';
-    p.skillTimer = 0;
-    p.attackTimer = 0;
-    p.attackCooldown = 0;
-    p.comboStep = 0;
-    p.comboResetTimer = 0;
-    p.attackBufferTimer = 0;
-    p.attackIsCounter = false;
-    p.hasAttackTarget = false;
-    p.shotsRemaining = 0;
-    p.shotIntervalTimer = 0;
-    p.enhancedUsedMelee = false;
-    p.dashTimer = 0;
-    p.isSprinting = false;
-
-    p.swapCooldown = SWAP_COOLDOWN;
-    p.swapFlashTimer = SWAP_FLASH_DURATION;
-    p.swapSeq += 1;
-    p.invulnTimer = Math.max(p.invulnTimer, 0.25);
   }
 
   // --- E-Key Skill Trigger (0 = Blue Aerial, 1 = Purple Grounded Hammer, 2 = Red Dual Pistols; NO invincibility) ---
@@ -386,6 +459,13 @@ export function stepPlayer3D(
 
     if (triggeredType !== 'none') {
       p.dashTimer = 0;
+      p.dashAttackPhase = 'none';
+      p.dashAttackTimer = 0;
+      p.dashAttackHitKind = 'none';
+      p.isChargingShot = false;
+      p.chargeHoldTimer = 0;
+      p.chargeRatio = 0;
+      redHoldAccum = 0;
       p.swapEntryTimer = 0;
       p.parryRushTimer = 0;
       p.parryRecoilTimer = 0;
@@ -398,6 +478,14 @@ export function stepPlayer3D(
       p.shotsRemaining = 0;
       p.shotIntervalTimer = 0;
       p.enhancedUsedMelee = false;
+
+      // Blue Sword: consume 100% Sword Aura to empower E-skill (+25% range & +25% dmg)!
+      if (p.activeChar === 0 && p.swordAura >= 100) {
+        p.swordAura = 0;
+        p.auraEmpoweredSkill = true;
+      } else {
+        p.auraEmpoweredSkill = false;
+      }
 
       if (p.activeChar === 2) {
         // CHAR 2 (RED DUAL PISTOLS): Basic 8-shot burst OR Enhanced distance-conditional branch!
@@ -425,7 +513,7 @@ export function stepPlayer3D(
           p.skillTimer = p.skillDuration;
           p.skillHitKind = 'none';
           p.attackTimer = 0;
-          firePistolShot(p, target, false, false);
+          firePistolShot(p, target, false, false, true);
           p.shotsRemaining = RED_BASIC_E_SHOTS - 1;
           p.shotIntervalTimer = RED_BASIC_E_INTERVAL;
         } else if (target && target.active && distToTarget <= 6.2) {
@@ -463,7 +551,7 @@ export function stepPlayer3D(
           p.skillTimer = p.skillDuration;
           p.skillHitKind = 'none';
           p.attackTimer = 0;
-          firePistolShot(p, target, false, false);
+          firePistolShot(p, target, false, false, true);
           p.shotsRemaining = RED_ENHANCED_E_SHOTS - 1;
           p.shotIntervalTimer = RED_ENHANCED_E_INTERVAL;
         }
@@ -878,7 +966,7 @@ export function stepPlayer3D(
         p.skillPhase = 'gun_burst';
         p.skillDuration = RED_ENHANCED_E_SHOTS * RED_ENHANCED_E_INTERVAL;
         p.skillTimer = p.skillDuration;
-        firePistolShot(p, target, false, false);
+        firePistolShot(p, target, false, false, true);
         p.shotsRemaining = RED_ENHANCED_E_SHOTS - 1;
         p.shotIntervalTimer = RED_ENHANCED_E_INTERVAL;
       }
@@ -893,7 +981,7 @@ export function stepPlayer3D(
       if (p.shotsRemaining > 0) {
         p.shotIntervalTimer -= dt;
         if (p.shotIntervalTimer <= 0) {
-          firePistolShot(p, target, false, false);
+          firePistolShot(p, target, false, false, true);
           p.shotsRemaining -= 1;
           p.shotIntervalTimer = interval;
         }
@@ -936,7 +1024,7 @@ export function stepPlayer3D(
         }
         p.shotIntervalTimer -= dt;
         if (p.shotIntervalTimer <= 0) {
-          firePistolShot(p, target, true, false);
+          firePistolShot(p, target, true, false, true);
           p.shotsRemaining = 0;
           p.shotIntervalTimer = 0;
           // Crisp recoil kickback on heavy cannon discharge!
@@ -977,6 +1065,169 @@ export function stepPlayer3D(
     if (p.y < p.groundY) {
       p.y = p.groundY;
       if (p.vy < 0) p.vy = 0;
+    }
+    return;
+  }
+
+  // --- Active Character-Specific Dash Attack State Machine ---
+  if (p.dashAttackPhase !== 'none') {
+    p.dashAttackTimer = Math.max(0, p.dashAttackTimer - dt);
+    p.y = p.groundY;
+    p.vy = 0;
+
+    if (p.dashAttackPhase === 'sword_thrust') {
+      // Blue Sword: 3 rapid piercing thrusts (every 0.075s) -> overhead sword_slam!
+      if (p.dashAttackHitsLeft > 0) {
+        p.dashAttackSubTimer -= dt;
+        if (p.dashAttackSubTimer <= 0) {
+          p.dashAttackHitsLeft -= 1;
+          p.dashAttackHitSeq += 1;
+          p.dashAttackHitKind = 'sword_thrust';
+          p.dashAttackSubTimer = 0.075;
+        }
+      }
+      const damp = Math.max(0, 1 - 6.5 * dt);
+      p.vx *= damp;
+      p.vz *= damp;
+      if (p.dashAttackTimer <= 0) {
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          if (Math.hypot(dx, dz) > 1e-4) p.yaw = Math.atan2(dx, dz);
+        }
+        p.slashYaw = p.yaw;
+        p.slashOriginX = p.x;
+        p.slashOriginZ = p.z;
+        p.dashAttackPhase = 'sword_slam';
+        p.dashAttackDuration = 0.22;
+        p.dashAttackTimer = 0.22;
+        p.dashAttackHitSeq += 1;
+        p.dashAttackHitKind = 'sword_slam';
+        p.attackDuration = 0.22;
+        p.attackTimer = 0.22;
+        p.vx = Math.sin(p.yaw) * 6.0;
+        p.vz = Math.cos(p.yaw) * 6.0;
+      }
+    } else if (p.dashAttackPhase === 'sword_slam' || p.dashAttackPhase === 'hammer_upper') {
+      const damp = Math.max(0, 1 - 10 * dt);
+      p.vx *= damp;
+      p.vz *= damp;
+      if (p.dashAttackTimer <= 0) {
+        p.dashAttackPhase = 'none';
+        p.dashAttackHitKind = 'none';
+        p.attackCooldown = 0.14;
+      }
+    } else if (p.dashAttackPhase === 'gun_spin') {
+      // Red Dual Pistols: 3 full revolutions (Math.PI * 6) over 0.54s with 6 guaranteed AoE hit ticks!
+      p.dashAttackSpinAngle += ((Math.PI * 6) / 0.54) * dt;
+      const damp = Math.max(0, 1 - 6.0 * dt);
+      p.vx *= damp;
+      p.vz *= damp;
+      if (p.dashAttackHitsLeft > 0) {
+        p.dashAttackSubTimer -= dt;
+        if (p.dashAttackSubTimer <= 0) {
+          p.dashAttackHitsLeft -= 1;
+          p.dashAttackHitSeq += 1;
+          p.dashAttackHitKind = 'gun_spin';
+          p.dashAttackSubTimer = 0.085;
+          p.shotFromLeft = !p.shotFromLeft;
+          p.muzzleFlashTimer = 0.07;
+        }
+      }
+      if (p.dashAttackTimer <= 0) {
+        p.dashAttackPhase = 'none';
+        p.dashAttackHitKind = 'none';
+        p.dashAttackSpinAngle = 0;
+        p.attackCooldown = 0.18;
+      }
+    }
+
+    resolveMapPosition(
+      p.prevX,
+      p.prevZ,
+      p.x + p.vx * dt,
+      p.z + p.vz * dt,
+      p.cubeSize * 0.5,
+      mapOut,
+    );
+    p.x = mapOut.x;
+    p.z = mapOut.z;
+    p.groundY = mapOut.floorY;
+    p.zoneGroupId = mapOut.groupId;
+    if (mapOut.clampedX) p.vx = 0;
+    if (mapOut.clampedZ) p.vz = 0;
+    return;
+  }
+
+  // Trigger Character-Specific Dash Attack (ONLY during active dashTimer > 0 after 0.04s lock, NOT during sprint!)
+  if (
+    input.attackPressed &&
+    p.dashTimer > 0 &&
+    p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK &&
+    p.dashAttackPhase === 'none'
+  ) {
+    p.dashTimer = 0;
+    p.isSprinting = false;
+    p.attackBufferTimer = 0;
+    p.isChargingShot = false;
+    p.chargeHoldTimer = 0;
+    p.chargeRatio = 0;
+    redHoldAccum = 0;
+    p.comboStep = 0;
+    p.comboResetTimer = 0;
+    p.attackIsCounter = false;
+
+    if (target && target.active) {
+      const dx = target.x - p.x;
+      const dz = target.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-4 && d <= 12.0) {
+        p.yaw = Math.atan2(dx, dz);
+      }
+    }
+    p.slashYaw = p.yaw;
+    p.slashOriginX = p.x;
+    p.slashOriginZ = p.z;
+
+    if (p.activeChar === 0) {
+      // BLUE Sword Dash Attack: 3 rapid piercing thrusts -> overhead sword_slam!
+      p.dashAttackPhase = 'sword_thrust';
+      p.dashAttackDuration = 0.24;
+      p.dashAttackTimer = 0.24;
+      p.dashAttackHitsLeft = 2; // 1st hit now + 2 more = 3 hits
+      p.dashAttackSubTimer = 0.075;
+      p.dashAttackHitSeq += 1;
+      p.dashAttackHitKind = 'sword_thrust';
+      p.attackDuration = 0.24;
+      p.attackTimer = 0.24;
+      p.vx = Math.sin(p.yaw) * 15.0;
+      p.vz = Math.cos(p.yaw) * 15.0;
+    } else if (p.activeChar === 1) {
+      // PURPLE Hammer Dash Attack: upward launch hammer_upper!
+      p.dashAttackPhase = 'hammer_upper';
+      p.dashAttackDuration = 0.26;
+      p.dashAttackTimer = 0.26;
+      p.dashAttackHitsLeft = 0;
+      p.dashAttackHitSeq += 1;
+      p.dashAttackHitKind = 'hammer_upper';
+      p.attackDuration = 0.26;
+      p.attackTimer = 0.26;
+      p.vx = Math.sin(p.yaw) * 11.5;
+      p.vz = Math.cos(p.yaw) * 11.5;
+    } else {
+      // RED Dual Pistols Dash Attack: 3-spin gun_spin (6 guaranteed AoE hit ticks within 7.5u)!
+      p.dashAttackPhase = 'gun_spin';
+      p.dashAttackDuration = 0.54;
+      p.dashAttackTimer = 0.54;
+      p.dashAttackHitsLeft = 5; // 1st tick now + 5 more = 6 ticks
+      p.dashAttackSubTimer = 0.085;
+      p.dashAttackSpinAngle = 0;
+      p.dashAttackHitSeq += 1;
+      p.dashAttackHitKind = 'gun_spin';
+      p.attackTimer = 0;
+      p.muzzleFlashTimer = 0.08;
+      p.vx = Math.sin(p.yaw) * 8.0;
+      p.vz = Math.cos(p.yaw) * 8.0;
     }
     return;
   }
@@ -1037,6 +1288,10 @@ export function stepPlayer3D(
     p.attackBufferTimer = 0;
     p.shotsRemaining = 0;
     p.shotIntervalTimer = 0;
+    p.isChargingShot = false;
+    p.chargeHoldTimer = 0;
+    p.chargeRatio = 0;
+    redHoldAccum = 0;
     p.invulnTimer = Math.max(p.invulnTimer, 0.22);
     p.yaw = Math.atan2(dirX, dirZ);
     p.vx = dirX * DASH_SPEED;
@@ -1059,19 +1314,55 @@ export function stepPlayer3D(
     p.comboResetTimer = 0;
   }
 
-  // Trigger Normal Attack (0: 4-hit Sword / 1: 3-hit Hammer / 2: Rooted 4-shot Dual-Pistol Burst)
+  // Char 2 (RED): Hold-to-Charge Mega Shot (>= 0.20s hold -> charge up to 2.0s, auto-fire at 5.0s; quick tap -> 4-shot burst!)
   if (
-    p.attackBufferTimer > 0 &&
-    p.attackCooldown <= 0 &&
+    p.activeChar === 2 &&
+    p.dashTimer <= 0 &&
     p.shotsRemaining <= 0 &&
-    p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK
+    p.attackCooldown <= 0
   ) {
-    p.attackBufferTimer = 0;
-    p.isSprinting = false;
-    p.swapEntryTimer = 0;
-
-    if (p.activeChar === 2) {
-      // CHAR 2 (RED): Stationary 4-shot rapid burst (locks movement completely while firing!)
+    if (input.attackHeld) {
+      redHoldAccum += dt;
+      if (!p.isChargingShot && redHoldAccum >= 0.2) {
+        p.isChargingShot = true;
+        p.chargeHoldTimer = 0;
+        p.chargeRatio = 0;
+        p.attackBufferTimer = 0;
+        p.isSprinting = false;
+      }
+      if (p.isChargingShot) {
+        p.chargeHoldTimer += dt;
+        p.chargeRatio = Math.min(1, p.chargeHoldTimer / 2.0);
+        if (target && target.active) {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 1e-4 && d <= 28.0) p.yaw = Math.atan2(dx, dz);
+        }
+        if (p.chargeHoldTimer >= 5.0) {
+          // Auto-fire at 5.0s!
+          firePistolShot(p, target, false, false, false, true, p.chargeRatio);
+          p.attackCooldown = 0.42;
+          p.isChargingShot = false;
+          p.chargeHoldTimer = 0;
+          p.chargeRatio = 0;
+          redHoldAccum = 0;
+        }
+      }
+    } else if (p.isChargingShot) {
+      // Release fires Charged Mega Bullet!
+      firePistolShot(p, target, false, false, false, true, p.chargeRatio);
+      p.attackCooldown = 0.42;
+      p.isChargingShot = false;
+      p.chargeHoldTimer = 0;
+      p.chargeRatio = 0;
+      redHoldAccum = 0;
+    } else if (redHoldAccum > 0) {
+      // Quick tap (< 0.20s) released -> fire rooted 4-shot burst!
+      redHoldAccum = 0;
+      p.attackBufferTimer = 0;
+      p.isSprinting = false;
+      p.swapEntryTimer = 0;
       const isCounter = p.dodgeCounterTimer > 0;
       if (isCounter) p.dodgeCounterTimer = 0;
       p.attackIsCounter = isCounter;
@@ -1082,10 +1373,38 @@ export function stepPlayer3D(
       p.attackCooldown = RED_NORMAL_ATTACK_COOLDOWN;
       p.vx = 0;
       p.vz = 0;
-      firePistolShot(p, target, false, isCounter);
+      firePistolShot(p, target, false, isCounter, false);
       p.shotsRemaining = RED_NORMAL_BURST_SHOTS - 1;
       p.shotIntervalTimer = RED_NORMAL_SHOT_INTERVAL;
+    }
+  } else if (p.activeChar !== 2) {
+    redHoldAccum = 0;
+    p.isChargingShot = false;
+    p.chargeHoldTimer = 0;
+    p.chargeRatio = 0;
+  }
+
+  // Trigger Normal Attack (0: 4-hit Sword / 1: 3-hit Hammer; Char 2 handled by tap/hold logic above)
+  if (
+    p.activeChar !== 2 &&
+    p.attackBufferTimer > 0 &&
+    p.attackCooldown <= 0 &&
+    p.shotsRemaining <= 0 &&
+    p.dashTimer <= DASH_DURATION - DASH_ATTACK_LOCK
+  ) {
+    p.attackBufferTimer = 0;
+    p.isSprinting = false;
+    p.swapEntryTimer = 0;
+
+    if (p.activeChar === 0 && p.swordAura >= 100) {
+      // Blue Sword: consume 100% Sword Aura for 3.5x pull + downward slam!
+      p.swordAura = 0;
+      p.auraEmpoweredNormal = true;
     } else {
+      p.auraEmpoweredNormal = false;
+    }
+
+    {
       const isPurple = p.activeChar === 1;
       const maxCombo = isPurple ? 3 : 4;
       let lungeSpeed = ATTACK_LUNGE_SPEED;
@@ -1258,7 +1577,11 @@ export function stepPlayer3D(
       }
     }
   } else if (hasMoveInput) {
-    const activeSpeed = p.isSprinting ? SPRINT_SPEED : MOVE_SPEED;
+    const auraSpeedMult =
+      p.activeChar === 0 ? 1 + Math.floor(p.swordAura / 2) * 0.005 : 1.0;
+    const activeSpeed = p.isChargingShot
+      ? MOVE_SPEED * 0.5
+      : (p.isSprinting ? SPRINT_SPEED : MOVE_SPEED) * auraSpeedMult;
     const targetVx = inX * activeSpeed;
     const targetVz = inZ * activeSpeed;
     const dvx = targetVx - p.vx;
@@ -1373,6 +1696,8 @@ export function isPlayer3DSettled(p: Player3DState): boolean {
     p.parryRushTimer <= 0 &&
     p.parryRecoilTimer <= 0 &&
     p.parrySpeedBlurTimer <= 0 &&
+    p.dashAttackPhase === 'none' &&
+    !p.isChargingShot &&
     p.shockwaveTimer <= 0 &&
     p.invulnTimer <= 0 &&
     p.hitFlashTimer <= 0 &&
@@ -1666,6 +1991,20 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
   const rightMuzzleFlash = rightPistol.muzzle;
   rightPistolGroup.position.set(-cubeSize * 0.64, 0.04, cubeSize * 0.22);
   pistolsGroup.add(rightPistolGroup);
+
+  // Pre-allocated growing Charge Sphere for Red's Hold-to-Charge Mega Shot
+  const chargeSphereGeo = new THREE.SphereGeometry(0.16, 12, 10);
+  const chargeSphereMat = new THREE.MeshBasicMaterial({
+    color: 0xff3d66,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const chargeSphereMesh = new THREE.Mesh(chargeSphereGeo, chargeSphereMat);
+  chargeSphereMesh.position.set(0, 0.06, cubeSize * 0.92);
+  chargeSphereMesh.visible = false;
+  pistolsGroup.add(chargeSphereMesh);
 
   // --- 1d. Pre-allocated Swap Ghost Mesh (fading outgoing character afterimage!) ---
   const swapGhostMat = new THREE.MeshBasicMaterial({
@@ -2118,7 +2457,7 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     rightMuzzleFlash.visible = rightFlashOn;
 
     const heavyConverge =
-      isRed && p.skillPhase === 'gun_heavy_shot' ? 0.28 : 0;
+      isRed && (p.skillPhase === 'gun_heavy_shot' || p.isChargingShot) ? 0.28 : 0;
     leftPistolGroup.position.set(
       cubeSize * (0.64 - heavyConverge),
       0.04,
@@ -2131,6 +2470,26 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
       cubeSize * 0.22 - rightKick,
     );
     rightPistolGroup.rotation.set(-rightKick * 1.35, heavyConverge * 0.45, 0);
+
+    // Growing crimson-white Charge Sphere while Red holds attack
+    if (isRed && p.isChargingShot) {
+      chargeSphereMesh.visible = true;
+      const cScale = 0.55 + p.chargeRatio * 2.25;
+      chargeSphereMesh.scale.setScalar(cScale);
+      chargeSphereMat.opacity = 0.55 + p.chargeRatio * 0.43;
+      chargeSphereMat.color.copy(p.chargeRatio >= 0.98 ? whiteColor : redHaloArcColor);
+    } else {
+      chargeSphereMesh.visible = false;
+    }
+
+    // Red Dash Attack 3-Spin visual rotation
+    if (p.dashAttackPhase === 'gun_spin') {
+      cubeMesh.rotation.y = iYaw + p.dashAttackSpinAngle;
+      leftPistolGroup.position.set(cubeSize * 0.78, 0.08, cubeSize * 0.12);
+      leftPistolGroup.rotation.set(0, Math.PI * 0.5, 0);
+      rightPistolGroup.position.set(-cubeSize * 0.78, 0.08, cubeSize * 0.12);
+      rightPistolGroup.rotation.set(0, -Math.PI * 0.5, 0);
+    }
 
     // Reusable 3D neon crescent slash & attached 3D Sword / Great Hammer / Dual-Pistol Melee animations
     if (p.attackTimer > 0 && p.attackDuration > 0) {
@@ -2469,6 +2828,8 @@ export function createPlayerVisuals(cubeSize: number): PlayerVisuals3D {
     pistolTipGeo.dispose();
     muzzleOuterGeo.dispose();
     muzzleCoreGeo.dispose();
+    chargeSphereGeo.dispose();
+    chargeSphereMat.dispose();
     swapGhostMat.dispose();
     swapGhostEdgeMat.dispose();
     glowDiscGeo.dispose();

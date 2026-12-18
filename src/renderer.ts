@@ -105,7 +105,8 @@ export class NeonRenderer3D {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly mapVisuals: NeonMapVisuals;
   private readonly playerVisuals: PlayerVisuals3D;
-  private readonly enemyPoolVisuals: EnemyPoolVisuals3D;
+  private enemyPoolVisuals: EnemyPoolVisuals3D;
+  private readonly projVec = new THREE.Vector3();
 
   // Pre-allocated 3D neon lock-on reticle (hidden unless O lock-on is active & target in range)
   private readonly lockReticleGroup: THREE.Group;
@@ -246,6 +247,27 @@ export class NeonRenderer3D {
   toggleLockOn(): boolean {
     this.lockOnEnabled = !this.lockOnEnabled;
     return this.lockOnEnabled;
+  }
+
+  resetEnemies(enemies: readonly Enemy3DState[]): void {
+    this.scene.remove(this.enemyPoolVisuals.root);
+    this.enemyPoolVisuals.dispose();
+    this.enemyPoolVisuals = createEnemyPoolVisuals(enemies);
+    this.scene.add(this.enemyPoolVisuals.root);
+    this.lockOnEnabled = false;
+    this.lockReticleGroup.visible = false;
+  }
+
+  projectToScreen(
+    x: number,
+    y: number,
+    z: number,
+    out: { x: number; y: number; visible: boolean },
+  ): void {
+    this.projVec.set(x, y, z).project(this.camera);
+    out.visible = this.projVec.z >= -1 && this.projVec.z <= 1;
+    out.x = (this.projVec.x * 0.5 + 0.5) * this.lastCssW;
+    out.y = (-this.projVec.y * 0.5 + 0.5) * this.lastCssH;
   }
 
   resize(cssWidth: number, cssHeight: number, dpr: number): void {
@@ -458,7 +480,6 @@ export class NeonRenderer3D {
   ): void {
     this.mapVisuals.updateVisibleZones(player.zoneGroupId);
     this.playerVisuals.updateVisuals(player, alpha);
-    this.enemyPoolVisuals.updateVisuals(enemies, time, alpha, feedback);
 
     // Time-freeze subtle gray desaturation on sky/fog & static map while player stays 100% vivid neon
     const slowT =
@@ -499,6 +520,15 @@ export class NeonRenderer3D {
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(fx, fy, fz);
+
+    // Update enemy pool visuals AFTER camera orientation so 3D billboards face camera cleanly
+    this.enemyPoolVisuals.updateVisuals(
+      enemies,
+      time,
+      alpha,
+      feedback,
+      this.camera.quaternion,
+    );
 
     // Update 3D Lock-On reticle on nearest in-range enemy when Lock-On is active
     const lockedEnemy = this.lockOnEnabled

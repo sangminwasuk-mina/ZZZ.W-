@@ -9,6 +9,7 @@ const BIT_KEY_L = 1 << 5;
 const BIT_KEY_E = 1 << 6;
 const BIT_KEY_O = 1 << 7;
 const BIT_KEY_SPACE = 1 << 8;
+const BIT_KEY_R = 1 << 9;
 
 const MASK_MOVE = BIT_KEY_W | BIT_KEY_S | BIT_KEY_A | BIT_KEY_D;
 const MAX_LOOK_DELTA = 250;
@@ -33,6 +34,8 @@ function codeToBit(code: string): number {
       return BIT_KEY_O;
     case 'Space':
       return BIT_KEY_SPACE;
+    case 'KeyR':
+      return BIT_KEY_R;
     default:
       return 0;
   }
@@ -40,8 +43,8 @@ function codeToBit(code: string): number {
 
 /**
  * Zero-allocation 3D keyboard + mouse input manager with Pointer Lock mouse look,
- * wheel zoom, edge-triggered attack (Left Click / K), dash (Right Click / L),
- * skill (E), character swap / parry (Space), lock-on toggle (O), and wake-on-input.
+ * wheel zoom, edge-triggered attack (Left Click / K) + attackHeld, dash (Right Click / L),
+ * skill (E), character swap / parry (Space), lock-on toggle (O), restart (R), and wake-on-input.
  */
 export class InputManager {
   readonly snapshot: InputSnapshot = {
@@ -50,10 +53,12 @@ export class InputManager {
     moveLeft: false,
     moveRight: false,
     attackPressed: false,
+    attackHeld: false,
     dashPressed: false,
     skillPressed: false,
     swapPressed: false,
     lockTogglePressed: false,
+    restartPressed: false,
     lookDeltaX: 0,
     lookDeltaY: 0,
     zoomDelta: 0,
@@ -63,6 +68,7 @@ export class InputManager {
   private readonly target: HTMLElement | Window;
   private readonly onWake: () => void;
   private heldMask = 0;
+  private mouseLeftHeld = false;
   private destroyed = false;
 
   constructor(target: HTMLElement | Window, onWake: () => void) {
@@ -72,6 +78,7 @@ export class InputManager {
 
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('mouseup', this.handleMouseUp);
     window.addEventListener('blur', this.handleBlur);
     window.addEventListener('mousemove', this.handleMouseMove);
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
@@ -87,10 +94,12 @@ export class InputManager {
       this.snapshot.moveLeft ||
       this.snapshot.moveRight ||
       this.snapshot.attackPressed ||
+      this.snapshot.attackHeld ||
       this.snapshot.dashPressed ||
       this.snapshot.skillPressed ||
       this.snapshot.swapPressed ||
       this.snapshot.lockTogglePressed ||
+      this.snapshot.restartPressed ||
       this.snapshot.lookDeltaX !== 0 ||
       this.snapshot.lookDeltaY !== 0 ||
       this.snapshot.zoomDelta !== 0
@@ -103,6 +112,7 @@ export class InputManager {
     this.snapshot.skillPressed = false;
     this.snapshot.swapPressed = false;
     this.snapshot.lockTogglePressed = false;
+    this.snapshot.restartPressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;
     this.snapshot.zoomDelta = 0;
@@ -116,6 +126,7 @@ export class InputManager {
 
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('mouseup', this.handleMouseUp);
     window.removeEventListener('blur', this.handleBlur);
     window.removeEventListener('mousemove', this.handleMouseMove);
     document.removeEventListener(
@@ -127,15 +138,18 @@ export class InputManager {
     this.target.removeEventListener('wheel', this.handleWheel);
 
     this.heldMask = 0;
+    this.mouseLeftHeld = false;
     this.snapshot.moveForward = false;
     this.snapshot.moveBackward = false;
     this.snapshot.moveLeft = false;
     this.snapshot.moveRight = false;
     this.snapshot.attackPressed = false;
+    this.snapshot.attackHeld = false;
     this.snapshot.dashPressed = false;
     this.snapshot.skillPressed = false;
     this.snapshot.swapPressed = false;
     this.snapshot.lockTogglePressed = false;
+    this.snapshot.restartPressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;
     this.snapshot.zoomDelta = 0;
@@ -147,6 +161,11 @@ export class InputManager {
     this.snapshot.moveBackward = (this.heldMask & BIT_KEY_S) !== 0;
     this.snapshot.moveLeft = (this.heldMask & BIT_KEY_A) !== 0;
     this.snapshot.moveRight = (this.heldMask & BIT_KEY_D) !== 0;
+  }
+
+  private syncAttackHeld(): void {
+    this.snapshot.attackHeld =
+      this.mouseLeftHeld || (this.heldMask & BIT_KEY_K) !== 0;
   }
 
   private readonly handleKeyDown = (e: KeyboardEvent): void => {
@@ -178,6 +197,7 @@ export class InputManager {
     this.heldMask |= bit;
     if (bit === BIT_KEY_K) {
       this.snapshot.attackPressed = true;
+      this.syncAttackHeld();
     } else if (bit === BIT_KEY_L) {
       this.snapshot.dashPressed = true;
     } else if (bit === BIT_KEY_E) {
@@ -186,6 +206,8 @@ export class InputManager {
       this.snapshot.lockTogglePressed = true;
     } else if (bit === BIT_KEY_SPACE) {
       this.snapshot.swapPressed = true;
+    } else if (bit === BIT_KEY_R) {
+      this.snapshot.restartPressed = true;
     }
     this.onWake();
   };
@@ -199,6 +221,9 @@ export class InputManager {
     this.heldMask &= ~bit;
     if ((bit & MASK_MOVE) !== 0) {
       this.syncMoveSnapshot();
+      this.onWake();
+    } else if (bit === BIT_KEY_K) {
+      this.syncAttackHeld();
       this.onWake();
     }
   };
@@ -222,11 +247,21 @@ export class InputManager {
           // Ignore pointer lock rejection
         }
       }
+      this.mouseLeftHeld = true;
+      this.syncAttackHeld();
       this.snapshot.attackPressed = true;
       this.onWake();
     } else if (mouseEvent.button === 2) {
       mouseEvent.preventDefault();
       this.snapshot.dashPressed = true;
+      this.onWake();
+    }
+  };
+
+  private readonly handleMouseUp = (e: MouseEvent): void => {
+    if (e.button === 0 && this.mouseLeftHeld) {
+      this.mouseLeftHeld = false;
+      this.syncAttackHeld();
       this.onWake();
     }
   };
@@ -282,24 +317,30 @@ export class InputManager {
   private readonly handleBlur = (): void => {
     const hadInput =
       (this.heldMask & MASK_MOVE) !== 0 ||
+      this.mouseLeftHeld ||
       this.snapshot.attackPressed ||
+      this.snapshot.attackHeld ||
       this.snapshot.dashPressed ||
       this.snapshot.skillPressed ||
       this.snapshot.swapPressed ||
       this.snapshot.lockTogglePressed ||
+      this.snapshot.restartPressed ||
       this.snapshot.lookDeltaX !== 0 ||
       this.snapshot.lookDeltaY !== 0 ||
       this.snapshot.zoomDelta !== 0;
     this.heldMask = 0;
+    this.mouseLeftHeld = false;
     this.snapshot.moveForward = false;
     this.snapshot.moveBackward = false;
     this.snapshot.moveLeft = false;
     this.snapshot.moveRight = false;
     this.snapshot.attackPressed = false;
+    this.snapshot.attackHeld = false;
     this.snapshot.dashPressed = false;
     this.snapshot.skillPressed = false;
     this.snapshot.swapPressed = false;
     this.snapshot.lockTogglePressed = false;
+    this.snapshot.restartPressed = false;
     this.snapshot.lookDeltaX = 0;
     this.snapshot.lookDeltaY = 0;
     this.snapshot.zoomDelta = 0;

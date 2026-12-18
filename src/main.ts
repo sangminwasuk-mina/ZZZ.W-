@@ -6,6 +6,7 @@ import {
   createHitFeedbackState,
   createHollowEnemies,
   createTimeDilationState,
+  findBossEnemy,
   findNearestAliveEnemy,
   stepEnemiesCombat3D,
 } from './entities/enemy';
@@ -15,8 +16,26 @@ import {
   stepPlayer3D,
 } from './entities/player';
 import { NeonRenderer3D } from './renderer';
-import type { AttackTarget3D, CharacterId, Enemy3DState } from './types';
+import type {
+  AttackTarget3D,
+  CharacterId,
+  DamagePopupKind,
+  Enemy3DState,
+} from './types';
 import { ARENA_BOUNDS } from './world/space';
+
+const DAMAGE_POOL_SIZE = 20;
+
+interface DamagePopSlot {
+  readonly el: HTMLDivElement;
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  age: number;
+  duration: number;
+  offsetX: number;
+}
 
 function hasActiveEnemyPhase(enemies: readonly Enemy3DState[]): boolean {
   for (let i = 0; i < enemies.length; i++) {
@@ -33,40 +52,165 @@ function bootstrap(): void {
     throw new Error('Missing #game-canvas element');
   }
 
-  // Optional minimal prototype energy, 3-character party & enemy count HUD (strictly change-guarded)
+  // Minimal prototype HUD elements (all strictly change-guarded)
   const energyHudEl = document.getElementById('energy-hud');
   const energyLabelEl = document.getElementById('energy-label');
   const energyValueEl = document.getElementById('energy-value');
   const energyFillEl = document.getElementById('energy-fill');
-  const charPill0El = document.getElementById('char-pill-0');
-  const charPill1El = document.getElementById('char-pill-1');
-  const charPill2El = document.getElementById('char-pill-2');
+  const charPillEls = [
+    document.getElementById('char-pill-0'),
+    document.getElementById('char-pill-1'),
+    document.getElementById('char-pill-2'),
+  ];
+  const charHpFillEls = [
+    document.getElementById('char-hp-0'),
+    document.getElementById('char-hp-1'),
+    document.getElementById('char-hp-2'),
+  ];
+  const mechLabelEl = document.getElementById('mech-label');
+  const mechBarFillEl = document.getElementById('mech-bar-fill');
   const enemyCounterEl = document.getElementById('enemy-counter');
+  const bossHudEl = document.getElementById('boss-hud');
+  const bossHpTextEl = document.getElementById('boss-hp-text');
+  const bossHpFillEl = document.getElementById('boss-hp-fill');
   const parrySpeedFxEl = document.getElementById('parry-speed-fx');
   const parrySpeedLinesEl = document.getElementById('parry-speed-lines');
+  const damageLayerEl = document.getElementById('damage-layer');
+  const defeatOverlayEl = document.getElementById('defeat-overlay');
+  const restartBtnEl = document.getElementById('restart-btn');
 
-  let lastHudEnergy = -1;
-  let lastHudMode = -1; // 0 = enhanced ready, 1 = basic ready, 2 = cooldown
-  let lastHudCdTenths = -1;
-  let lastHudLockOn = false;
-  let lastHudChar: CharacterId | -1 = -1;
-  let lastAliveEnemies = -1;
-  let parryFxActive = false;
-  let parryFxPeak = 0.36;
+  // Pre-allocated 20-element Damage Number DOM Pool (zero per-frame DOM creation)
+  const dmgPool: DamagePopSlot[] = [];
+  if (damageLayerEl) {
+    for (let i = 0; i < DAMAGE_POOL_SIZE; i++) {
+      const el = document.createElement('div');
+      el.className = 'dmg-pop is-normal';
+      damageLayerEl.appendChild(el);
+      dmgPool.push({
+        el,
+        active: false,
+        x: 0,
+        y: 0,
+        z: 0,
+        age: 0,
+        duration: 0.72,
+        offsetX: 0,
+      });
+    }
+  }
+  let dmgCursor = 0;
+  const projOut = { x: 0, y: 0, visible: false };
 
-  const player = createPlayer3DState();
-  const enemies = createHollowEnemies();
-  const totalEnemies = enemies.length;
-  const time = createTimeDilationState();
-  const feedback = createHitFeedbackState();
+  let player = createPlayer3DState();
+  let enemies = createHollowEnemies();
+  let totalEnemies = enemies.length;
+  let time = createTimeDilationState();
+  let feedback = createHitFeedbackState();
   const attackTarget: AttackTarget3D = { x: 0, z: 0, active: false };
 
   const renderer = new NeonRenderer3D(canvasEl, enemies);
   const audio = new NeonAudioEngine();
   renderer.snapCameraToPlayer(player);
 
+  // Change-guarded HUD caches
+  let lastHudEnergy = -1;
+  let lastHudMode = -1;
+  let lastHudCdTenths = -1;
+  let lastHudLockOn = false;
+  let lastHudChar: CharacterId | -1 = -1;
+  let lastAliveEnemies = -1;
+  const lastCharHp = [-1, -1, -1];
+  let lastMechKey = '';
+  let lastBossVisible = false;
+  let lastBossHp = -1;
+  let lastDefeated = false;
+  let parryFxActive = false;
+  let parryFxPeak = 0.36;
+
+  // Sequence trackers for zero-allocation Web Audio SFX & popup triggers
+  let lastDashSeq = player.dashSeq;
+  let lastSwapSeq = player.swapSeq;
+  let lastAttackSeq = player.attackSeq;
+  let lastShotSeq = player.shotSeq;
+  let lastSkillHitSeq = player.skillHitSeq;
+  let lastDashAttackHitSeq = player.dashAttackHitSeq;
+  let lastShockwaveSeq = player.shockwaveSeq;
+  let lastHitSeq = feedback.hitSeq;
+  let lastParrySeq = feedback.parrySeq;
+  let lastStunSeq = feedback.stunSeq;
+  let lastMegaSmashSeq = feedback.megaSmashSeq;
+  let lastDefeatSeq = feedback.defeatSeq;
+  let lastTelegraphSeq = feedback.telegraphSeq;
+  let lastDodgeSeq = time.dodgeTriggerSeq;
+  let lastDeathStartSeq = feedback.deathStartSeq;
+  let lastDeathBurstSeq = feedback.deathBurstSeq;
+  let lastPlayerHitSeq = feedback.playerHitSeq;
+  let lastDamageEventSeq = feedback.damageEventSeq;
+
+  const spawnDamagePopup = (
+    x: number,
+    y: number,
+    z: number,
+    amount: number,
+    kind: DamagePopupKind,
+  ): void => {
+    if (dmgPool.length === 0) {
+      return;
+    }
+    const slot = dmgPool[dmgCursor];
+    dmgCursor = (dmgCursor + 1) % dmgPool.length;
+    slot.active = true;
+    slot.x = x;
+    slot.y = y;
+    slot.z = z;
+    slot.age = 0;
+    slot.duration = kind === 'mega' ? 0.95 : 0.72;
+    slot.offsetX = ((dmgCursor * 19) % 36) - 18;
+    slot.el.className = `dmg-pop is-${kind}`;
+    slot.el.textContent = kind === 'player' ? `-${amount}` : `${amount}`;
+    slot.el.style.display = 'block';
+  };
+
+  const updateDamagePopups = (dt: number): void => {
+    // Consume any newly pushed ring-buffer events
+    if (feedback.damageEventSeq !== lastDamageEventSeq) {
+      const events = feedback.damageEvents;
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
+        if (ev.seq > lastDamageEventSeq) {
+          spawnDamagePopup(ev.x, ev.y, ev.z, ev.amount, ev.kind);
+        }
+      }
+      lastDamageEventSeq = feedback.damageEventSeq;
+    }
+
+    for (let i = 0; i < dmgPool.length; i++) {
+      const slot = dmgPool[i];
+      if (!slot.active) {
+        continue;
+      }
+      slot.age += dt;
+      if (slot.age >= slot.duration) {
+        slot.active = false;
+        slot.el.style.display = 'none';
+        continue;
+      }
+      const t = slot.age / slot.duration;
+      const liftY = slot.y + t * 1.15;
+      renderer.projectToScreen(slot.x, liftY, slot.z, projOut);
+      if (!projOut.visible) {
+        slot.el.style.opacity = '0';
+        continue;
+      }
+      const scale = t < 0.14 ? 0.75 + (t / 0.14) * 0.4 : 1.15 - (t - 0.14) * 0.2;
+      const opacity = t < 0.65 ? 1 : Math.max(0, 1 - (t - 0.65) / 0.35);
+      slot.el.style.transform = `translate3d(${(projOut.x + slot.offsetX).toFixed(1)}px, ${(projOut.y - t * 28).toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(2)})`;
+      slot.el.style.opacity = opacity.toFixed(3);
+    }
+  };
+
   const syncHud = (): void => {
-    // 1. Enemy counter (change-guarded)
+    // 1. Enemy counter
     if (enemyCounterEl) {
       const alive = countAliveEnemies(enemies);
       if (alive !== lastAliveEnemies) {
@@ -76,7 +220,94 @@ function bootstrap(): void {
       }
     }
 
-    // 2. Energy bar, active character pills & lock-on badge (change-guarded)
+    // 2. Top Boss HP bar (visible in Zone 6 or within 48u of live Boss)
+    if (bossHudEl && bossHpTextEl && bossHpFillEl) {
+      const boss = findBossEnemy(enemies);
+      let showBoss = false;
+      if (boss !== null && boss.phase !== 'dead' && boss.phase !== 'dead_burst') {
+        const dx = boss.x - player.x;
+        const dz = boss.z - player.z;
+        showBoss = player.zoneGroupId === 6 || dx * dx + dz * dz <= 48 * 48;
+      }
+      if (showBoss !== lastBossVisible) {
+        lastBossVisible = showBoss;
+        bossHudEl.style.display = showBoss ? 'block' : 'none';
+      }
+      if (showBoss && boss !== null) {
+        const hpInt = Math.max(0, Math.ceil(boss.hp));
+        if (hpInt !== lastBossHp) {
+          lastBossHp = hpInt;
+          const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
+          bossHpFillEl.style.width = `${pct.toFixed(1)}%`;
+          bossHpTextEl.textContent = `${hpInt} / ${boss.maxHp}`;
+        }
+      }
+    }
+
+    // 3. Defeat overlay
+    if (defeatOverlayEl && player.isDefeated !== lastDefeated) {
+      lastDefeated = player.isDefeated;
+      defeatOverlayEl.style.display = player.isDefeated ? 'flex' : 'none';
+      if (player.isDefeated && document.pointerLockElement !== null) {
+        try {
+          document.exitPointerLock();
+        } catch {
+          // Ignore exitPointerLock errors
+        }
+      }
+    }
+
+    // 4. 3-Character mini HP bars & dead state
+    for (let i = 0; i < 3; i++) {
+      const hpInt = Math.max(0, Math.ceil(player.charHp[i]));
+      if (hpInt !== lastCharHp[i]) {
+        lastCharHp[i] = hpInt;
+        const fillEl = charHpFillEls[i];
+        if (fillEl) {
+          const pct = Math.max(
+            0,
+            Math.min(100, (player.charHp[i] / player.charMaxHp[i]) * 100),
+          );
+          fillEl.style.width = `${pct.toFixed(1)}%`;
+        }
+        const pillEl = charPillEls[i];
+        if (pillEl) {
+          pillEl.classList.toggle('is-dead', hpInt <= 0);
+        }
+      }
+    }
+
+    // 5. Unique mechanic readout (Blue Aura / Purple Smash Stacks / Red Charge)
+    if (mechLabelEl && mechBarFillEl) {
+      let label = '';
+      let pct = 0;
+      let isMax = false;
+      if (player.activeChar === 0) {
+        const aura = Math.round(player.swordAura);
+        label = `AURA: ${aura}%`;
+        pct = aura;
+        isMax = aura >= 100;
+      } else if (player.activeChar === 1) {
+        const stacks = Math.min(3, player.hammerSmashStacks);
+        label = `SMASH: ${stacks}/3`;
+        pct = (stacks / 3) * 100;
+        isMax = player.hammerSmashStacks >= 3;
+      } else {
+        const chargePct = Math.round(player.chargeRatio * 100);
+        label = player.isChargingShot ? `CHARGE: ${chargePct}%` : 'HOLD LMB: CHARGE';
+        pct = chargePct;
+        isMax = chargePct >= 100;
+      }
+      const key = `${label}|${pct}|${isMax ? 1 : 0}`;
+      if (key !== lastMechKey) {
+        lastMechKey = key;
+        mechLabelEl.textContent = label;
+        mechLabelEl.classList.toggle('is-max', isMax);
+        mechBarFillEl.style.width = `${pct.toFixed(1)}%`;
+      }
+    }
+
+    // 6. Energy bar, active character pill & lock-on badge
     if (!energyHudEl || !energyLabelEl || !energyValueEl || !energyFillEl) {
       return;
     }
@@ -133,14 +364,11 @@ function bootstrap(): void {
       lastHudChar = activeChar;
       energyHudEl.classList.toggle('is-purple', activeChar === 1);
       energyHudEl.classList.toggle('is-red', activeChar === 2);
-      if (charPill0El) {
-        charPill0El.classList.toggle('is-active', activeChar === 0);
-      }
-      if (charPill1El) {
-        charPill1El.classList.toggle('is-active', activeChar === 1);
-      }
-      if (charPill2El) {
-        charPill2El.classList.toggle('is-active', activeChar === 2);
+      for (let i = 0; i < 3; i++) {
+        const pillEl = charPillEls[i];
+        if (pillEl) {
+          pillEl.classList.toggle('is-active', activeChar === i);
+        }
       }
     }
   };
@@ -172,20 +400,67 @@ function bootstrap(): void {
     }
   };
 
-  // Sequence trackers for zero-allocation Web Audio SFX triggers
-  let lastDashSeq = player.dashSeq;
-  let lastSwapSeq = player.swapSeq;
-  let lastAttackSeq = player.attackSeq;
-  let lastShotSeq = player.shotSeq;
-  let lastSkillHitSeq = player.skillHitSeq;
-  let lastShockwaveSeq = player.shockwaveSeq;
-  let lastHitSeq = feedback.hitSeq;
-  let lastParrySeq = feedback.parrySeq;
-  let lastTelegraphSeq = feedback.telegraphSeq;
-  let lastDodgeSeq = time.dodgeTriggerSeq;
-  let lastDeathStartSeq = feedback.deathStartSeq;
-  let lastDeathBurstSeq = feedback.deathBurstSeq;
-  let lastPlayerHitSeq = feedback.playerHitSeq;
+  const restartGame = (): void => {
+    player = createPlayer3DState();
+    enemies = createHollowEnemies();
+    totalEnemies = enemies.length;
+    time = createTimeDilationState();
+    feedback = createHitFeedbackState();
+    renderer.resetEnemies(enemies);
+    renderer.snapCameraToPlayer(player);
+
+    for (let i = 0; i < dmgPool.length; i++) {
+      dmgPool[i].active = false;
+      dmgPool[i].el.style.display = 'none';
+    }
+
+    lastHudEnergy = -1;
+    lastHudMode = -1;
+    lastHudCdTenths = -1;
+    lastHudLockOn = false;
+    lastHudChar = -1;
+    lastAliveEnemies = -1;
+    lastCharHp[0] = -1;
+    lastCharHp[1] = -1;
+    lastCharHp[2] = -1;
+    lastMechKey = '';
+    lastBossVisible = false;
+    lastBossHp = -1;
+    lastDefeated = false;
+    if (defeatOverlayEl) {
+      defeatOverlayEl.style.display = 'none';
+    }
+    if (bossHudEl) {
+      bossHudEl.style.display = 'none';
+    }
+
+    lastDashSeq = player.dashSeq;
+    lastSwapSeq = player.swapSeq;
+    lastAttackSeq = player.attackSeq;
+    lastShotSeq = player.shotSeq;
+    lastSkillHitSeq = player.skillHitSeq;
+    lastDashAttackHitSeq = player.dashAttackHitSeq;
+    lastShockwaveSeq = player.shockwaveSeq;
+    lastHitSeq = feedback.hitSeq;
+    lastParrySeq = feedback.parrySeq;
+    lastStunSeq = feedback.stunSeq;
+    lastMegaSmashSeq = feedback.megaSmashSeq;
+    lastDefeatSeq = feedback.defeatSeq;
+    lastTelegraphSeq = feedback.telegraphSeq;
+    lastDodgeSeq = time.dodgeTriggerSeq;
+    lastDeathStartSeq = feedback.deathStartSeq;
+    lastDeathBurstSeq = feedback.deathBurstSeq;
+    lastPlayerHitSeq = feedback.playerHitSeq;
+    lastDamageEventSeq = feedback.damageEventSeq;
+
+    syncHud();
+    syncParrySpeedFx();
+    loop.wake(true);
+  };
+
+  if (restartBtnEl) {
+    restartBtnEl.addEventListener('click', restartGame);
+  }
 
   const unlockAudioOnce = (): void => {
     audio.unlock();
@@ -203,6 +478,13 @@ function bootstrap(): void {
 
   const loop = new FixedStepLoop({
     fixedUpdate(dt: number): void {
+      // Allow R restart immediately when defeated
+      if (player.isDefeated && input.snapshot.restartPressed) {
+        input.consumeTransient();
+        restartGame();
+        return;
+      }
+
       // Hitstop freeze: pause combat simulation while preserving buffered player inputs
       if (feedback.hitstopTimer > 0) {
         feedback.hitstopTimer = Math.max(0, feedback.hitstopTimer - dt);
@@ -234,7 +516,7 @@ function bootstrap(): void {
         attackTarget,
         renderer.getCameraYaw(),
       );
-      // Multi-enemy Hollow combat, player bullets & strict Assist Parry
+      // Multi-enemy Hollow combat, Crane Boss, player bullets & Assist Parry
       stepEnemiesCombat3D(player, enemies, time, ARENA_BOUNDS, dt, feedback);
       // 3rd-person orbit & zoom camera updates at full dt (no shake or hit zoom punch)
       renderer.stepCamera(player, enemies, input.snapshot, dt, time);
@@ -259,9 +541,23 @@ function bootstrap(): void {
           audio.playSlashSwing(player.comboStep, player.attackIsCounter);
         }
       }
+      if (player.dashAttackHitSeq !== lastDashAttackHitSeq) {
+        lastDashAttackHitSeq = player.dashAttackHitSeq;
+        if (player.dashAttackHitKind === 'gun_spin') {
+          audio.playGunshot(false, false);
+        } else if (player.dashAttackHitKind === 'hammer_upper') {
+          audio.playSkillLaunch(false);
+        } else {
+          audio.playSlashSwing(3, false);
+        }
+      }
       if (player.shotSeq !== lastShotSeq) {
         lastShotSeq = player.shotSeq;
-        audio.playGunshot(player.shotIsHeavy, player.shotIsCounter);
+        if (player.shotIsCharged) {
+          audio.playChargeShot(player.shotChargeRatio);
+        } else {
+          audio.playGunshot(player.shotIsHeavy, player.shotIsCounter);
+        }
       }
       if (player.skillHitSeq !== lastSkillHitSeq) {
         lastSkillHitSeq = player.skillHitSeq;
@@ -292,6 +588,18 @@ function bootstrap(): void {
         lastParrySeq = feedback.parrySeq;
         parriedThisStep = true;
         audio.playParryClang();
+      }
+      if (feedback.megaSmashSeq !== lastMegaSmashSeq) {
+        lastMegaSmashSeq = feedback.megaSmashSeq;
+        audio.playMegaSmash();
+      }
+      if (feedback.stunSeq !== lastStunSeq) {
+        lastStunSeq = feedback.stunSeq;
+        audio.playStun();
+      }
+      if (feedback.defeatSeq !== lastDefeatSeq) {
+        lastDefeatSeq = feedback.defeatSeq;
+        audio.playDefeat();
       }
       if (feedback.hitSeq !== lastHitSeq) {
         lastHitSeq = feedback.hitSeq;
@@ -324,12 +632,12 @@ function bootstrap(): void {
       // Hold exact post-impact pose (alpha = 1) during hitstop while sparks & vibration animate
       const renderAlpha = feedback.hitstopTimer > 0 ? 1 : alpha;
       renderer.render(player, enemies, time, renderAlpha, feedback);
+      updateDamagePopups(1 / 60);
     },
     shouldStayAwake(): boolean {
       if (hasActiveEnemyPhase(enemies)) {
         return true;
       }
-      // Once all 15 Hollow enemies are cleared, cleanly support on-demand IDLE SLEEP
       return (
         input.hasActiveInput() ||
         !isPlayer3DSettled(player) ||
@@ -370,6 +678,9 @@ function bootstrap(): void {
     window.removeEventListener('resize', handleResize);
     window.removeEventListener('keydown', unlockAudioOnce);
     window.removeEventListener('mousedown', unlockAudioOnce);
+    if (restartBtnEl) {
+      restartBtnEl.removeEventListener('click', restartGame);
+    }
     if (resizeRafId !== null) {
       window.cancelAnimationFrame(resizeRafId);
       resizeRafId = null;

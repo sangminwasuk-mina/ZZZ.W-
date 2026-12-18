@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type {
   ArenaBounds3D,
+  DamagePopupEvent,
+  DamagePopupKind,
   Enemy3DState,
   EnemyKind,
   HitFeedbackState,
@@ -10,6 +12,7 @@ import type {
   TimeDilationState,
 } from '../types';
 import { resolveMapPosition, sampleFloorY } from '../world/space';
+import { findNextAliveChar } from './player';
 
 /** Pre-allocated terrain resolution output (zero per-frame allocations). */
 const enemyMapOut: MapResolveOut = {
@@ -30,16 +33,16 @@ const PURPLE_COMBO_DAMAGE: readonly number[] = [16, 18, 32];
 const PLAYER_SLASH_KNOCKBACK = 10.5;
 const PLAYER_SLASH_REACH = 2.75;
 
-const ENEMY_CHASE_SPEED = 4.6;
-const ENEMY_COMMIT_SPEED = 5.5;
-const ENEMY_STRAFE_SPEED = 2.65;
-const ENEMY_BACKSTEP_SPEED = 2.9;
-const ENEMY_CHASE_ACCEL = 22.0;
-const ENEMY_TURN_SPEED = 8.2;
-const ENEMY_ATTACK_TRIGGER_DIST = 3.35;
-const ENEMY_IDEAL_RANGE = 3.9;
-const ENEMY_TOO_CLOSE_DIST = 2.15;
-const ENEMY_FAR_DIST = 6.2;
+const ENEMY_CHASE_SPEED = 5.4;
+const ENEMY_COMMIT_SPEED = 6.6;
+const ENEMY_STRAFE_SPEED = 3.35;
+const ENEMY_BACKSTEP_SPEED = 3.1;
+const ENEMY_CHASE_ACCEL = 25.0;
+const ENEMY_TURN_SPEED = 9.0;
+const ENEMY_ATTACK_TRIGGER_DIST = 3.55;
+const ENEMY_IDEAL_RANGE = 3.7;
+const ENEMY_TOO_CLOSE_DIST = 2.05;
+const ENEMY_FAR_DIST = 6.0;
 const ENEMY_ACTIVE_DIST = 38.0;
 
 const WINDUP_DURATION = 0.72;
@@ -59,8 +62,8 @@ const STRIKER_FLURRY_SPEED = 18.5;
 const BOLT_SPEED = 21.0;
 const BOLT_MAX_LIFE = 2.2;
 const MAX_BOLTS = 8;
-const RECOVER_DURATION = 0.65;
-const ATTACK_COOLDOWN = 0.95;
+const RECOVER_DURATION = 0.52;
+const ATTACK_COOLDOWN = 0.56;
 
 const STAGGER_DURATION = 0.34;
 const ARMORED_MICRO_DELAY = 0.065;
@@ -86,6 +89,7 @@ export interface EnemyPoolVisuals3D {
     time: TimeDilationState,
     alpha: number,
     feedback?: HitFeedbackState,
+    cameraQuat?: THREE.Quaternion,
   ): void;
   dispose(): void;
 }
@@ -178,8 +182,8 @@ const HOLLOW_SPAWNS: readonly HollowSpawnSpec[] = [
   // Zone 5 (우하단 서브 방 B, Y=1.5): 1 bruiser + 1 striker
   { zoneId: 5, kind: 'bruiser', x: 94.5, z: 49.5, cubeSize: 1.45, maxHp: 620, isBoss: false },
   { zoneId: 5, kind: 'striker', x: 102.0, z: 41.0, cubeSize: 1.05, maxHp: 240, isBoss: false },
-  // Zone 6 (보스 돔 아레나, Y=0.0): 1 Giant Boss cube + 1 shooter + 1 bruiser
-  { zoneId: 6, kind: 'cube', x: -76.0, z: 36.0, cubeSize: 2.0, maxHp: 1400, isBoss: true },
+  // Zone 6 (보스 돔 아레나, Y=0.0): Dedicated 《침식 크레인 코어》 Boss (1800 HP) + 1 shooter + 1 bruiser
+  { zoneId: 6, kind: 'crane_boss', x: -76.0, z: 36.0, cubeSize: 2.2, maxHp: 1800, isBoss: true },
   { zoneId: 6, kind: 'shooter', x: -62.0, z: 24.0, cubeSize: 1.1, maxHp: 260, isBoss: false },
   { zoneId: 6, kind: 'bruiser', x: -62.0, z: 48.0, cubeSize: 1.45, maxHp: 620, isBoss: false },
 ];
@@ -189,11 +193,14 @@ const PLAYER_BULLET_SPEED = 38.0;
 const PLAYER_HEAVY_BULLET_SPEED = 46.0;
 const PLAYER_BULLET_RANGE = 26.0;
 
-/** Pre-allocated reusable pool of 20 normal + 1 giant heavy Red Dual-Pistol bullets. */
+/** Pre-allocated reusable pool of 20 normal + 1 giant heavy/charged Red Dual-Pistol bullets. */
 interface PlayerBulletState {
   active: boolean;
   isHeavy: boolean;
+  isCharged: boolean;
+  chargeRatio: number;
   isCounter: boolean;
+  fromSkill: boolean;
   x: number;
   y: number;
   z: number;
@@ -213,7 +220,10 @@ for (let i = 0; i < MAX_PLAYER_BULLETS; i++) {
   PLAYER_BULLET_POOL.push({
     active: false,
     isHeavy: false,
+    isCharged: false,
+    chargeRatio: 0,
     isCounter: false,
+    fromSkill: false,
     x: 0,
     y: 0,
     z: 0,
@@ -232,7 +242,10 @@ for (let i = 0; i < MAX_PLAYER_BULLETS; i++) {
 const HEAVY_RAIL_BULLET: PlayerBulletState = {
   active: false,
   isHeavy: true,
+  isCharged: false,
+  chargeRatio: 0,
   isCounter: false,
+  fromSkill: false,
   x: 0,
   y: 0,
   z: 0,
@@ -264,9 +277,13 @@ function spawnPlayerBullet(
   dirZ: number,
   isHeavy: boolean,
   isCounter: boolean,
+  fromSkill: boolean,
+  isCharged: boolean,
+  chargeRatio: number,
 ): void {
+  const useBigSlot = isHeavy || isCharged;
   let slot: PlayerBulletState;
-  if (isHeavy) {
+  if (useBigSlot) {
     slot = HEAVY_RAIL_BULLET;
   } else {
     slot = PLAYER_BULLET_POOL[0];
@@ -289,10 +306,13 @@ function spawnPlayerBullet(
     }
   }
 
-  const speed = isHeavy ? PLAYER_HEAVY_BULLET_SPEED : PLAYER_BULLET_SPEED;
+  const speed = useBigSlot ? PLAYER_HEAVY_BULLET_SPEED : PLAYER_BULLET_SPEED;
   slot.active = true;
   slot.isHeavy = isHeavy;
+  slot.isCharged = isCharged;
+  slot.chargeRatio = chargeRatio;
   slot.isCounter = isCounter;
+  slot.fromSkill = fromSkill;
   slot.x = x;
   slot.y = y;
   slot.z = z;
@@ -422,14 +442,14 @@ function pickNextEnemyTacticalBeat(e: Enemy3DState): void {
   const mod = e.tacticalCounter % 5;
   if (mod === 0 || mod === 3) {
     e.tacticalStance = 2; // commit
-    e.tacticalTimer = 0.55 + (e.tacticalCounter % 3) * 0.14;
+    e.tacticalTimer = 0.34 + (e.tacticalCounter % 3) * 0.08;
   } else if (mod === 2) {
     e.tacticalStance = 1; // hold
-    e.tacticalTimer = 0.42 + (e.tacticalCounter % 2) * 0.16;
+    e.tacticalTimer = 0.28 + (e.tacticalCounter % 2) * 0.09;
   } else {
     e.tacticalStance = 0; // strafe
     e.strafeDir = (e.tacticalCounter & 1) === 0 ? 1 : -1;
-    e.tacticalTimer = 0.62 + (e.tacticalCounter % 3) * 0.16;
+    e.tacticalTimer = 0.36 + (e.tacticalCounter % 3) * 0.08;
   }
 }
 
@@ -437,6 +457,7 @@ function getWindupDurationForKind(kind: EnemyKind): number {
   if (kind === 'shooter') return SHOOTER_WINDUP_DURATION;
   if (kind === 'bruiser') return BRUISER_WINDUP_DURATION;
   if (kind === 'striker') return STRIKER_WINDUP_DURATION;
+  if (kind === 'crane_boss') return 0.88;
   return WINDUP_DURATION;
 }
 
@@ -500,6 +521,7 @@ function createSingleEnemy(id: number, spec: HollowSpawnSpec): Enemy3DState {
     phase: 'chase',
     phaseTimer: 0,
     phaseDuration: 0,
+    stunTimer: 0,
     telegraphFlashActive: false,
     telegraphProgress: 0,
     microDelayTimer: 0,
@@ -507,18 +529,21 @@ function createSingleEnemy(id: number, spec: HollowSpawnSpec): Enemy3DState {
     poiseAttackTimer: 2.6 + (id % 3) * 0.3,
     armoredWindupActive: false,
     tacticalStance: (id % 3) as 0 | 1 | 2,
-    tacticalTimer: 0.6 + (id % 4) * 0.18,
+    tacticalTimer: 0.42 + (id % 4) * 0.08,
     strafeDir: id % 2 === 0 ? 1 : -1,
     tacticalCounter: id,
     hitFlashTimer: 0,
     lastHitByAttackSeq: 0,
     lastHitBySkillSeq: 0,
+    lastHitByDashSeq: 0,
     airSuspendTimer: 0,
     attackSeq: 0,
     attackHitPlayer: false,
     attackBlocked: false,
     comboStrikesLeft: 0,
-    attackVariant: id % 2,
+    attackVariant: spec.kind === 'crane_boss' ? 0 : id % 2,
+    bossBoomAngle: 0,
+    bossBoomLift: 0,
     perfectDodgedThisAttack: false,
     attackDirX: 0,
     attackDirZ: 1,
@@ -594,6 +619,16 @@ export function countAliveEnemies(enemies: readonly Enemy3DState[]): number {
 }
 
 /**
+ * Returns the Zone 6 Boss enemy (or null if none).
+ */
+export function findBossEnemy(enemies: readonly Enemy3DState[]): Enemy3DState | null {
+  for (let i = 0; i < enemies.length; i++) {
+    if (enemies[i].isBoss) return enemies[i];
+  }
+  return null;
+}
+
+/**
  * Creates initial time-dilation state (1.0 = normal world speed).
  */
 export function createTimeDilationState(): TimeDilationState {
@@ -613,12 +648,19 @@ export function createTimeDilationState(): TimeDilationState {
 /**
  * Creates initial hit-feel feedback state (hitstop + event counters, zero allocations).
  */
+const DAMAGE_EVENT_RING_SIZE = 16;
+
 export function createHitFeedbackState(): HitFeedbackState {
+  const damageEvents: DamagePopupEvent[] = [];
+  for (let i = 0; i < DAMAGE_EVENT_RING_SIZE; i++) {
+    damageEvents.push({ seq: 0, x: 0, y: 0, z: 0, amount: 0, kind: 'normal' });
+  }
   return {
     hitstopTimer: 0,
     hitstopDuration: 0,
     hitSeq: 0,
     hitX: 0,
+    hitY: 0,
     hitZ: 0,
     hitDirX: 0,
     hitDirZ: -1,
@@ -628,7 +670,92 @@ export function createHitFeedbackState(): HitFeedbackState {
     deathBurstSeq: 0,
     playerHitSeq: 0,
     parrySeq: 0,
+    stunSeq: 0,
+    megaSmashSeq: 0,
+    defeatSeq: 0,
+    damageEvents,
+    damageEventSeq: 0,
   };
+}
+
+/** Writes a damage popup event into the pre-allocated 16-slot ring buffer (zero allocations). */
+function pushDamagePopup(
+  fb: HitFeedbackState,
+  x: number,
+  y: number,
+  z: number,
+  amount: number,
+  kind: DamagePopupKind,
+): void {
+  fb.damageEventSeq += 1;
+  const slot = fb.damageEvents[(fb.damageEventSeq - 1) % DAMAGE_EVENT_RING_SIZE];
+  slot.seq = fb.damageEventSeq;
+  slot.x = x;
+  slot.y = y;
+  slot.z = z;
+  slot.amount = Math.max(1, Math.round(amount));
+  slot.kind = kind;
+}
+
+/** Applies damage to the active player character, auto-swaps on 0 HP, or triggers full party defeat. */
+function applyDamageToPlayer(
+  player: Player3DState,
+  dmg: number,
+  pushX: number,
+  pushZ: number,
+  kb: number,
+  feedback: HitFeedbackState,
+): void {
+  if (player.isDefeated) return;
+  const cur = player.activeChar;
+  player.charHp[cur] = Math.max(0, player.charHp[cur] - dmg);
+  pushDamagePopup(feedback, player.x, player.y + player.cubeSize + 0.5, player.z, dmg, 'player');
+
+  player.vx += pushX * kb;
+  player.vz += pushZ * kb;
+  player.hitFlashTimer = 0.22;
+  player.invulnTimer = 0.45;
+  feedback.playerHitSeq += 1;
+
+  if (player.skillPhase !== 'none') {
+    player.skillPhase = 'none';
+    player.skillType = 'none';
+    player.skillHitKind = 'none';
+    player.skillTimer = 0;
+    player.hasAttackTarget = false;
+    if (player.y > player.groundY) {
+      player.vy = Math.min(player.vy, 0);
+    }
+  }
+
+  if (player.charHp[cur] <= 0) {
+    // Active character KO'd: cancel active actions & auto-swap to next alive character, or defeat!
+    player.dashTimer = 0;
+    player.dashAttackPhase = 'none';
+    player.dashAttackTimer = 0;
+    player.dashAttackHitKind = 'none';
+    player.isChargingShot = false;
+    player.chargeHoldTimer = 0;
+    player.chargeRatio = 0;
+    player.shotsRemaining = 0;
+    player.shotIntervalTimer = 0;
+    player.attackTimer = 0;
+
+    const nextChar = findNextAliveChar(player);
+    if (nextChar !== -1) {
+      player.charEnergies[cur] = player.energy;
+      player.charSkillCooldowns[cur] = player.skillCooldown;
+      player.activeChar = nextChar;
+      player.energy = player.charEnergies[nextChar];
+      player.skillCooldown = player.charSkillCooldowns[nextChar];
+      player.swapFlashTimer = 0.3;
+      player.swapSeq += 1;
+      player.invulnTimer = 0.85;
+    } else {
+      player.isDefeated = true;
+      feedback.defeatSeq += 1;
+    }
+  }
 }
 
 /**
@@ -919,25 +1046,11 @@ export function stepEnemiesCombat3D(
       const bSpeed = Math.hypot(bolt.vx, bolt.vz);
       const pushX = bSpeed > 0.001 ? bolt.vx / bSpeed : 0;
       const pushZ = bSpeed > 0.001 ? bolt.vz / bSpeed : 1;
-      player.vx += pushX * 7.8;
-      player.vz += pushZ * 7.8;
-      player.hitFlashTimer = 0.2;
-      player.invulnTimer = 0.45;
-      if (player.skillPhase !== 'none') {
-        player.skillPhase = 'none';
-        player.skillType = 'none';
-        player.skillHitKind = 'none';
-        player.skillTimer = 0;
-        player.hasAttackTarget = false;
-        if (player.y > player.groundY) {
-          player.vy = Math.min(player.vy, 0);
-        }
-      }
-      feedback.playerHitSeq += 1;
+      applyDamageToPlayer(player, 14, pushX, pushZ, 7.8, feedback);
     }
   }
 
-  // --- 2c. Spawn & Step Red Dual-Pistol Player Bullets (20 normal + 1 giant Heavy Rail-Bullet; full real-time dt!) ---
+  // --- 2c. Spawn & Step Red Dual-Pistol Player Bullets (20 normal + 1 giant Heavy/Charged; full real-time dt!) ---
   if (player.shotSeq !== lastProcessedShotSeq) {
     lastProcessedShotSeq = player.shotSeq;
     spawnPlayerBullet(
@@ -948,6 +1061,9 @@ export function stepEnemiesCombat3D(
       player.shotDirZ,
       player.shotIsHeavy,
       player.shotIsCounter,
+      player.shotFromSkill,
+      player.shotIsCharged,
+      player.shotChargeRatio,
     );
   }
 
@@ -1000,12 +1116,25 @@ export function stepEnemiesCombat3D(
       bullet.active = false;
       const bossKbScale = enemy.isBoss ? 0.55 : enemy.kind === 'bruiser' ? 0.68 : 1.0;
 
-      if (bullet.isHeavy) {
-        // Massive Heavy Neon Rail-Bullet: 54 dmg, 18.5 kb, 0.55s heavy stagger, 0.095s hitstop, +14 energy!
-        enemy.hp = Math.max(0, enemy.hp - 54);
+      if (bullet.isHeavy || bullet.isCharged) {
+        // Charged Mega Bullet: 24 * (1 + 1.5 * ratio) -> up to 60 dmg (+12 energy); Enhanced E Heavy Rail: 36 dmg (0 energy!)
+        const dmg = bullet.isCharged
+          ? 24 * (1 + 1.5 * bullet.chargeRatio)
+          : 36;
+        enemy.hp = Math.max(0, enemy.hp - dmg);
         enemy.hitFlashTimer = 0.22;
-        player.energy = Math.min(player.maxEnergy, player.energy + 14);
-        player.charEnergies[player.activeChar] = player.energy;
+        if (!bullet.fromSkill) {
+          player.energy = Math.min(player.maxEnergy, player.energy + 12);
+          player.charEnergies[player.activeChar] = player.energy;
+        }
+        pushDamagePopup(
+          feedback,
+          enemy.x,
+          enemy.y + enemy.cubeSize + 0.6,
+          enemy.z,
+          dmg,
+          bullet.isCharged ? 'mega' : 'skill',
+        );
 
         const isKill = enemy.hp <= 0;
         const hitWeight: HitWeight = isKill ? 5 : 3;
@@ -1014,6 +1143,7 @@ export function stepEnemiesCombat3D(
         feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
         feedback.hitSeq += 1;
         feedback.hitX = enemy.x - bullet.dirX * (enemy.cubeSize * 0.35);
+        feedback.hitY = enemy.y + enemy.cubeSize * 0.5;
         feedback.hitZ = enemy.z - bullet.dirZ * (enemy.cubeSize * 0.35);
         feedback.hitDirX = bullet.dirX;
         feedback.hitDirZ = bullet.dirZ;
@@ -1037,7 +1167,6 @@ export function stepEnemiesCombat3D(
           enemy.vx = bullet.dirX * 6.5 * bossKbScale;
           enemy.vz = bullet.dirZ * 6.5 * bossKbScale;
         } else {
-          // Heavy Rail-Bullet breaks Bruiser poise cleanly into 0.55s heavy stagger!
           enemy.phase = 'stagger';
           enemy.phaseDuration = 0.55;
           enemy.phaseTimer = 0.55;
@@ -1048,12 +1177,22 @@ export function stepEnemiesCombat3D(
           enemy.vz = bullet.dirZ * 18.5 * bossKbScale;
         }
       } else {
-        // Snappy Normal Pistol Bullet: 9 dmg (1.3x Counter), +3.5 energy, 0.012s micro-hitstop!
-        const dmg = 9 * (bullet.isCounter ? 1.3 : 1.0);
+        // Snappy Normal Pistol Bullet: 5.5 dmg (1.3x Counter), +3.5 energy ONLY if !fromSkill!
+        const dmg = 5.5 * (bullet.isCounter ? 1.3 : 1.0);
         enemy.hp = Math.max(0, enemy.hp - dmg);
         enemy.hitFlashTimer = 0.1;
-        player.energy = Math.min(player.maxEnergy, player.energy + 3.5);
-        player.charEnergies[player.activeChar] = player.energy;
+        if (!bullet.fromSkill) {
+          player.energy = Math.min(player.maxEnergy, player.energy + 3.5);
+          player.charEnergies[player.activeChar] = player.energy;
+        }
+        pushDamagePopup(
+          feedback,
+          enemy.x,
+          enemy.y + enemy.cubeSize + 0.5,
+          enemy.z,
+          dmg,
+          bullet.isCounter ? 'counter' : bullet.fromSkill ? 'skill' : 'normal',
+        );
 
         const isKill = enemy.hp <= 0;
         const hitWeight: HitWeight = isKill ? 5 : bullet.isCounter ? 4 : 1;
@@ -1062,6 +1201,7 @@ export function stepEnemiesCombat3D(
         feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
         feedback.hitSeq += 1;
         feedback.hitX = enemy.x - bullet.dirX * (enemy.cubeSize * 0.4);
+        feedback.hitY = enemy.y + enemy.cubeSize * 0.5;
         feedback.hitZ = enemy.z - bullet.dirZ * (enemy.cubeSize * 0.4);
         feedback.hitDirX = bullet.dirX;
         feedback.hitDirZ = bullet.dirZ;
@@ -1149,17 +1289,23 @@ export function stepEnemiesCombat3D(
     if (
       isEnemyAlive(enemy) &&
       player.skillPhase === 'none' &&
+      player.dashAttackPhase === 'none' &&
       player.attackTimer > 0 &&
       enemy.lastHitByAttackSeq !== player.attackSeq
     ) {
       const isFinisher = isPurple ? player.comboStep === 3 : player.comboStep === 4;
+      const isBlueAuraNormal = !isPurple && player.auraEmpoweredNormal;
       const slashReach =
-        PLAYER_SLASH_REACH + sizeExtra + (isPurple ? 0.35 : 0) + (isFinisher ? 0.35 : 0);
-      if (distPE <= slashReach && Math.abs(player.y - enemy.y) < 2.2) {
+        (PLAYER_SLASH_REACH + sizeExtra + (isPurple ? 0.35 : 0) + (isFinisher ? 0.35 : 0)) *
+        (isBlueAuraNormal ? 1.35 : 1.0);
+      const effectiveReach = isBlueAuraNormal ? Math.max(slashReach, 6.5) : slashReach;
+      if (distPE <= effectiveReach && Math.abs(player.y - enemy.y) < 2.2) {
         const fx = Math.sin(player.slashYaw);
         const fz = Math.cos(player.slashYaw);
         const inArc =
-          distPE < 1.0 + sizeExtra || (dxPE * fx + dzPE * fz) / distPE >= 0.08;
+          isBlueAuraNormal ||
+          distPE < 1.0 + sizeExtra ||
+          (dxPE * fx + dzPE * fz) / distPE >= 0.08;
 
         if (inArc) {
           enemy.lastHitByAttackSeq = player.attackSeq;
@@ -1176,9 +1322,43 @@ export function stepEnemiesCombat3D(
             baseDmg = BLUE_COMBO_DAMAGE[bIdx];
           }
 
-          const dmg = baseDmg * counterMult;
+          // Check Purple 5x Mega Smash (hammerSmashStacks >= 3 vs Stunned enemy!)
+          const isPurpleMegaSmash =
+            isPurple &&
+            player.hammerSmashStacks >= 3 &&
+            (enemy.phase === 'stunned' || enemy.stunTimer > 0);
+
+          let dmg = baseDmg * counterMult;
+          if (isPurpleMegaSmash) {
+            dmg *= 5.0;
+            player.hammerSmashStacks = 0;
+            enemy.stunTimer = 0;
+            feedback.megaSmashSeq += 1;
+          } else if (isBlueAuraNormal) {
+            dmg *= 3.5;
+            feedback.megaSmashSeq += 1;
+            // Pull enemy forward in front of player before launching away!
+            enemy.x = player.x + fx * 1.8;
+            enemy.z = player.z + fz * 1.8;
+          } else if (!isPurple) {
+            // Grant +10 Sword Aura on Blue normal attack hit
+            player.swordAura = Math.min(100, player.swordAura + 10);
+          }
+
           enemy.hp = Math.max(0, enemy.hp - dmg);
-          enemy.hitFlashTimer = isFinisher || isPurple ? 0.18 : 0.14;
+          enemy.hitFlashTimer = isFinisher || isPurple || isPurpleMegaSmash || isBlueAuraNormal ? 0.2 : 0.14;
+          pushDamagePopup(
+            feedback,
+            enemy.x,
+            enemy.y + enemy.cubeSize + 0.6,
+            enemy.z,
+            dmg,
+            isPurpleMegaSmash || isBlueAuraNormal
+              ? 'mega'
+              : player.attackIsCounter
+                ? 'counter'
+                : 'normal',
+          );
 
           player.energy = Math.min(
             player.maxEnergy,
@@ -1196,6 +1376,9 @@ export function stepEnemiesCombat3D(
             hitWeight = 5;
             hitstop = 0.105;
             feedback.deathStartSeq += 1;
+          } else if (isPurpleMegaSmash || isBlueAuraNormal) {
+            hitWeight = 5;
+            hitstop = 0.115;
           } else if (player.attackIsCounter) {
             hitWeight = 4;
             hitstop = 0.082;
@@ -1211,6 +1394,7 @@ export function stepEnemiesCombat3D(
           feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
           feedback.hitSeq += 1;
           feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+          feedback.hitY = enemy.y + enemy.cubeSize * 0.5;
           feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
           feedback.hitDirX = kx;
           feedback.hitDirZ = kz;
@@ -1228,11 +1412,18 @@ export function stepEnemiesCombat3D(
             enemy.telegraphProgress = 0;
             enemy.microDelayTimer = 0;
             const launchSpeed =
-              (isFinisher || player.attackIsCounter ? 22.0 : 17.5) *
+              (isFinisher || player.attackIsCounter || isPurpleMegaSmash || isBlueAuraNormal ? 24.0 : 17.5) *
               (isPurple ? 1.15 : 1.0) *
               (enemy.isBoss ? 0.72 : 1.0);
             enemy.vx = kx * launchSpeed;
             enemy.vz = kz * launchSpeed;
+          } else if (isPurpleMegaSmash || isBlueAuraNormal) {
+            enemy.phase = 'airborne';
+            enemy.airSuspendTimer = 0;
+            enemy.y = Math.max(enemy.y, enemy.groundY + 0.3);
+            enemy.vx = (isBlueAuraNormal ? fx : kx) * 24.0 * bossKbScale;
+            enemy.vz = (isBlueAuraNormal ? fz : kz) * 24.0 * bossKbScale;
+            enemy.vy = 6.5;
           } else {
             const isArmoredPreAttack =
               enemy.armoredWindupActive ||
@@ -1302,15 +1493,17 @@ export function stepEnemiesCombat3D(
       }
     }
 
-    // --- 3b. E-Key Skill Hit Processing (Blue Aerial & Purple Grounded Hammer Skills) ---
+    // --- 3b. E-Key Skill Hit Processing (ZERO energy gained from any E skill!) ---
     if (
       isEnemyAlive(enemy) &&
       player.skillHitSeq !== enemy.lastHitBySkillSeq &&
       player.skillHitKind !== 'none'
     ) {
       const kind = player.skillHitKind;
+      const auraSkillMult = player.activeChar === 0 && player.auraEmpoweredSkill ? 1.25 : 1.0;
       const skillReach =
-        (kind === 'shockwave' ? 5.6 : kind === 'hammer_send' ? 4.6 : 4.1) + sizeExtra;
+        ((kind === 'shockwave' ? 5.6 : kind === 'hammer_send' ? 4.6 : 4.1) + sizeExtra) *
+        auraSkillMult;
 
       if (distPE <= skillReach) {
         enemy.lastHitBySkillSeq = player.skillHitSeq;
@@ -1363,13 +1556,22 @@ export function stepEnemiesCombat3D(
           hitWeight = 3;
           hitstop = 0.098;
         } else if (kind === 'gun_melee') {
-          dmg = 22;
+          dmg = 16;
           hitWeight = 2;
           hitstop = 0.06;
         }
 
+        dmg *= auraSkillMult;
         enemy.hp = Math.max(0, enemy.hp - dmg);
         enemy.hitFlashTimer = 0.16;
+        pushDamagePopup(
+          feedback,
+          enemy.x,
+          enemy.y + enemy.cubeSize + 0.6,
+          enemy.z,
+          dmg,
+          auraSkillMult > 1 ? 'mega' : 'skill',
+        );
 
         if (enemy.hp <= 0) {
           hitWeight = 5;
@@ -1433,13 +1635,17 @@ export function stepEnemiesCombat3D(
             enemy.x = enemy.x * 0.5 + pullX * 0.5;
             enemy.z = enemy.z * 0.5 + pullZ * 0.5;
           } else if (kind === 'hammer_send') {
-            // Massive forward home-run blast!
-            enemy.phase = 'airborne';
+            // Massive forward home-run blast + 3.5s STUN + +1 Purple Heavy Smash Stack!
+            enemy.phase = 'stunned';
+            enemy.stunTimer = 3.5;
+            enemy.phaseDuration = 3.5;
+            enemy.phaseTimer = 3.5;
             enemy.airSuspendTimer = 0;
-            enemy.y = Math.max(enemy.y, enemy.groundY + 0.25);
-            enemy.vx = fx * 22.0 * bossKbScale;
-            enemy.vz = fz * 22.0 * bossKbScale;
-            enemy.vy = 5.4;
+            enemy.vx = fx * 20.0 * bossKbScale;
+            enemy.vz = fz * 20.0 * bossKbScale;
+            enemy.vy = 0;
+            player.hammerSmashStacks += 1;
+            feedback.stunSeq += 1;
           } else if (kind === 'air_hit1' || kind === 'air_hit2') {
             enemy.phase = 'airborne';
             enemy.airSuspendTimer = 0.24;
@@ -1471,6 +1677,101 @@ export function stepEnemiesCombat3D(
         feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
         feedback.hitSeq += 1;
         feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+        feedback.hitY = enemy.y + enemy.cubeSize * 0.5;
+        feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
+        feedback.hitDirX = kx;
+        feedback.hitDirZ = kz;
+        feedback.hitWeight = hitWeight;
+      }
+    }
+
+    // --- 3b-ii. Character-Specific Dash Attack Hit Processing ---
+    if (
+      isEnemyAlive(enemy) &&
+      player.dashAttackHitSeq !== enemy.lastHitByDashSeq &&
+      player.dashAttackHitKind !== 'none'
+    ) {
+      const dKind = player.dashAttackHitKind;
+      const dReach =
+        dKind === 'gun_spin'
+          ? 7.5
+          : (dKind === 'sword_slam' ? 4.5 : dKind === 'hammer_upper' ? 4.4 : 4.2) + sizeExtra;
+      if (distPE <= dReach && Math.abs(player.y - enemy.y) < 2.6) {
+        enemy.lastHitByDashSeq = player.dashAttackHitSeq;
+        const fx = Math.sin(player.slashYaw);
+        const fz = Math.cos(player.slashYaw);
+        const invDist = distPE > 0.001 ? 1 / distPE : 0;
+        const kx = invDist > 0 ? dxPE * invDist : fx;
+        const kz = invDist > 0 ? dzPE * invDist : fz;
+        const bossKbScale = enemy.isBoss ? 0.55 : enemy.kind === 'bruiser' ? 0.68 : 1.0;
+
+        let dmg = 10;
+        let energyGain = 5;
+        let hitWeight: HitWeight = 2;
+        let hitstop = 0.032;
+
+        if (dKind === 'sword_thrust') {
+          dmg = 10;
+          energyGain = 5;
+          player.swordAura = Math.min(100, player.swordAura + 6);
+          hitWeight = 1;
+          hitstop = 0.024;
+        } else if (dKind === 'sword_slam') {
+          dmg = 22;
+          energyGain = 8;
+          player.swordAura = Math.min(100, player.swordAura + 8);
+          hitWeight = 3;
+          hitstop = 0.072;
+        } else if (dKind === 'hammer_upper') {
+          dmg = 22;
+          energyGain = 10;
+          hitWeight = 3;
+          hitstop = 0.068;
+        } else if (dKind === 'gun_spin') {
+          dmg = 7;
+          energyGain = 3;
+          hitWeight = 1;
+          hitstop = 0.014;
+        }
+
+        enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.hitFlashTimer = 0.14;
+        player.energy = Math.min(player.maxEnergy, player.energy + energyGain);
+        player.charEnergies[player.activeChar] = player.energy;
+        pushDamagePopup(feedback, enemy.x, enemy.y + enemy.cubeSize + 0.5, enemy.z, dmg, 'normal');
+
+        if (enemy.hp <= 0) {
+          hitWeight = 5;
+          hitstop = 0.105;
+          feedback.deathStartSeq += 1;
+          enemy.phase = 'dying';
+          enemy.phaseDuration = DYING_DURATION;
+          enemy.phaseTimer = DYING_DURATION;
+          enemy.vx = kx * 20.0 * bossKbScale;
+          enemy.vz = kz * 20.0 * bossKbScale;
+        } else if (dKind === 'hammer_upper' && !enemy.armoredWindupActive) {
+          enemy.phase = 'airborne';
+          enemy.airSuspendTimer = 0;
+          enemy.y = Math.max(enemy.y, enemy.groundY + 0.25);
+          enemy.vy = 11.5;
+          enemy.vx = kx * 3.5 * bossKbScale;
+          enemy.vz = kz * 3.5 * bossKbScale;
+        } else if (dKind === 'sword_slam' && !enemy.armoredWindupActive) {
+          enemy.phase = 'stagger';
+          enemy.phaseDuration = 0.4;
+          enemy.phaseTimer = 0.4;
+          enemy.vx = kx * 14.0 * bossKbScale;
+          enemy.vz = kz * 14.0 * bossKbScale;
+        } else if (!enemy.armoredWindupActive && enemy.kind !== 'bruiser' && !enemy.isBoss) {
+          enemy.vx += kx * 3.5 * bossKbScale;
+          enemy.vz += kz * 3.5 * bossKbScale;
+        }
+
+        feedback.hitstopTimer = Math.max(feedback.hitstopTimer, hitstop);
+        feedback.hitstopDuration = Math.max(feedback.hitstopDuration, hitstop);
+        feedback.hitSeq += 1;
+        feedback.hitX = player.x * 0.35 + enemy.x * 0.65;
+        feedback.hitY = enemy.y + enemy.cubeSize * 0.5;
         feedback.hitZ = player.z * 0.35 + enemy.z * 0.65;
         feedback.hitDirX = kx;
         feedback.hitDirZ = kz;
@@ -1703,6 +2004,9 @@ export function stepEnemiesCombat3D(
           if (enemy.attackCooldown <= 0) {
             if (enemy.kind === 'shooter') {
               shouldAttack = distEP <= 20.0;
+            } else if (enemy.kind === 'crane_boss') {
+              const triggerDist = enemy.attackVariant === 3 ? 16.0 : 6.4;
+              shouldAttack = distEP <= triggerDist;
             } else if (enemy.kind === 'bruiser') {
               const triggerDist = enemy.attackVariant === 0 ? 6.6 : 4.1;
               shouldAttack = distEP <= triggerDist + sizeExtra;
@@ -1773,7 +2077,54 @@ export function stepEnemiesCombat3D(
           enemy.attackHitPlayer = false;
           enemy.attackBlocked = false;
 
-          if (enemy.kind === 'shooter') {
+          if (enemy.kind === 'crane_boss') {
+            // Zone 6 《침식 크레인 코어》 4 Distinct Patterns (0=Sweep, 1=Slam, 2=360° Spin, 3=5-Bolt Fan)
+            if (enemy.attackVariant === 0) {
+              enemy.phaseDuration = 0.38;
+              enemy.phaseTimer = 0.38;
+              enemy.bossBoomAngle = -1.3;
+              enemy.bossBoomLift = 0.1;
+              enemy.vx = enemy.attackDirX * 8.0;
+              enemy.vz = enemy.attackDirZ * 8.0;
+            } else if (enemy.attackVariant === 1) {
+              enemy.phaseDuration = 0.34;
+              enemy.phaseTimer = 0.34;
+              enemy.bossBoomAngle = 0;
+              enemy.bossBoomLift = 0.0;
+              enemy.vx = enemy.attackDirX * 4.5;
+              enemy.vz = enemy.attackDirZ * 4.5;
+              bruiserSlamVfx.x = enemy.x + enemy.attackDirX * 2.4;
+              bruiserSlamVfx.y = enemy.groundY;
+              bruiserSlamVfx.z = enemy.z + enemy.attackDirZ * 2.4;
+              bruiserSlamVfx.timer = bruiserSlamVfx.duration;
+            } else if (enemy.attackVariant === 2) {
+              enemy.phaseDuration = 0.56;
+              enemy.phaseTimer = 0.56;
+              enemy.bossBoomAngle = 0;
+              enemy.bossBoomLift = 0.08;
+              enemy.vx = enemy.attackDirX * 5.0;
+              enemy.vz = enemy.attackDirZ * 5.0;
+            } else {
+              // Variant 3: Core Prism 5-Bolt Fan Barrage!
+              enemy.phaseDuration = 0.28;
+              enemy.phaseTimer = 0.28;
+              const baseYaw = Math.atan2(enemy.attackDirX, enemy.attackDirZ);
+              for (let k = -2; k <= 2; k++) {
+                const a = baseYaw + k * 0.22;
+                const dxB = Math.sin(a);
+                const dzB = Math.cos(a);
+                spawnEnemyBolt(
+                  enemy.x + dxB * 2.2,
+                  enemy.y + 1.35,
+                  enemy.z + dzB * 2.2,
+                  dxB,
+                  dzB,
+                );
+              }
+              enemy.vx = 0;
+              enemy.vz = 0;
+            }
+          } else if (enemy.kind === 'shooter') {
             // Fire glowing 3D neon energy bolt from grounded waist height!
             const spawnX = enemy.x + enemy.attackDirX * (enemy.cubeSize * 0.65);
             const spawnZ = enemy.z + enemy.attackDirZ * (enemy.cubeSize * 0.65);
@@ -1842,7 +2193,16 @@ export function stepEnemiesCombat3D(
           const dur = Math.max(0.01, enemy.phaseDuration);
           const t = 1 - enemy.phaseTimer / dur;
 
-          if (enemy.kind === 'shooter') {
+          if (enemy.kind === 'crane_boss') {
+            if (enemy.attackVariant === 0) {
+              enemy.bossBoomAngle = -1.3 + t * 2.6;
+            } else if (enemy.attackVariant === 2) {
+              enemy.bossBoomAngle = t * Math.PI * 2;
+            }
+            const damp = Math.max(0, 1 - 10 * worldDt);
+            enemy.vx *= damp;
+            enemy.vz *= damp;
+          } else if (enemy.kind === 'shooter') {
             const damp = Math.max(0, 1 - 12 * worldDt);
             enemy.vx *= damp;
             enemy.vz *= damp;
@@ -1866,40 +2226,31 @@ export function stepEnemiesCombat3D(
             enemy.vz = enemy.attackDirZ * lungeSpeed;
           }
 
-          // Hit check against player (Skipped for shooter since bolts deal the hit!)
+          // Hit check against player (Skipped for shooter & crane_boss variant 3 since bolts deal the hit!)
+          const isRangedOnly =
+            enemy.kind === 'shooter' || (enemy.kind === 'crane_boss' && enemy.attackVariant === 3);
           const hitRadius =
-            enemy.kind === 'bruiser' && enemy.attackVariant === 1
-              ? BRUISER_SLAM_RADIUS
-              : enemy.kind === 'bruiser'
-                ? ATTACK_HIT_DIST + sizeExtra + 0.35
-                : ATTACK_HIT_DIST + sizeExtra;
+            enemy.kind === 'crane_boss'
+              ? 6.0
+              : enemy.kind === 'bruiser' && enemy.attackVariant === 1
+                ? BRUISER_SLAM_RADIUS
+                : enemy.kind === 'bruiser'
+                  ? ATTACK_HIT_DIST + sizeExtra + 0.35
+                  : ATTACK_HIT_DIST + sizeExtra;
 
           if (
-            enemy.kind !== 'shooter' &&
+            !isRangedOnly &&
             !enemy.attackHitPlayer &&
             player.invulnTimer <= 0 &&
             distEP < hitRadius &&
-            Math.abs(player.y - enemy.y) < 1.9
+            Math.abs(player.y - enemy.y) < 2.2
           ) {
             enemy.attackHitPlayer = true;
             const pushX = distEP > 0.001 ? toPX / distEP : enemy.attackDirX;
             const pushZ = distEP > 0.001 ? toPZ / distEP : enemy.attackDirZ;
-            const kb = enemy.kind === 'bruiser' ? 14.5 : 9.5;
-            player.vx += pushX * kb;
-            player.vz += pushZ * kb;
-            player.hitFlashTimer = 0.2;
-            player.invulnTimer = 0.45;
-            if (player.skillPhase !== 'none') {
-              player.skillPhase = 'none';
-              player.skillType = 'none';
-              player.skillHitKind = 'none';
-              player.skillTimer = 0;
-              player.hasAttackTarget = false;
-              if (player.y > player.groundY) {
-                player.vy = Math.min(player.vy, 0);
-              }
-            }
-            feedback.playerHitSeq += 1;
+            const kb = enemy.isBoss ? 16.5 : enemy.kind === 'bruiser' ? 14.5 : 9.5;
+            const dmg = enemy.isBoss ? 24 : enemy.kind === 'bruiser' ? 20 : 14;
+            applyDamageToPlayer(player, dmg, pushX, pushZ, kb, feedback);
           }
 
           if (enemy.phaseTimer <= 0) {
@@ -1919,17 +2270,23 @@ export function stepEnemiesCombat3D(
             } else {
               if (enemy.kind === 'bruiser') {
                 enemy.attackVariant = enemy.attackVariant === 0 ? 1 : 0;
+              } else if (enemy.kind === 'crane_boss') {
+                enemy.attackVariant = (enemy.attackVariant + 1) % 4;
+                enemy.bossBoomAngle = 0;
+                enemy.bossBoomLift = 0.25;
               }
               enemy.armoredWindupActive = false;
               enemy.phase = 'recover';
               const recDur =
-                enemy.kind === 'bruiser'
-                  ? 0.85
-                  : enemy.kind === 'shooter'
-                    ? 0.72
-                    : enemy.kind === 'striker'
-                      ? 0.55
-                      : RECOVER_DURATION;
+                enemy.kind === 'crane_boss'
+                  ? 0.72
+                  : enemy.kind === 'bruiser'
+                    ? 0.65
+                    : enemy.kind === 'shooter'
+                      ? 0.58
+                      : enemy.kind === 'striker'
+                        ? 0.44
+                        : RECOVER_DURATION;
               enemy.phaseDuration = recDur;
               enemy.phaseTimer = recDur;
               enemy.telegraphFlashActive = false;
@@ -1947,12 +2304,24 @@ export function stepEnemiesCombat3D(
           enemy.phase = 'chase';
           enemy.attackCooldown =
             enemy.kind === 'shooter'
-              ? 1.45
+              ? 0.95
               : enemy.kind === 'bruiser'
-                ? 1.25
-                : enemy.kind === 'striker'
-                  ? 0.82
-                  : ATTACK_COOLDOWN;
+                ? 0.62
+                : enemy.kind === 'crane_boss'
+                  ? 0.62
+                  : enemy.kind === 'striker'
+                    ? 0.5
+                    : ATTACK_COOLDOWN;
+        }
+      } else if (enemy.phase === 'stunned') {
+        enemy.stunTimer = Math.max(0, enemy.stunTimer - worldDt);
+        enemy.phaseTimer = enemy.stunTimer;
+        const damp = Math.max(0, 1 - 10 * worldDt);
+        enemy.vx *= damp;
+        enemy.vz *= damp;
+        if (enemy.stunTimer <= 0) {
+          enemy.phase = 'chase';
+          enemy.attackCooldown = 0.45;
         }
       } else if (enemy.phase === 'airborne') {
         const airDt = player.skillPhase === 'plunge' ? dt : worldDt;
@@ -2438,6 +2807,29 @@ export function createEnemyPoolVisuals(
   }
   const sharedHitWhiteShardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
+  // Shared Stun Halo ring geometry & material (camera-facing billboard when enemy.stunTimer > 0)
+  const sharedStunRingGeo = new THREE.RingGeometry(0.45, 0.62, 20);
+  const sharedStunRingMat = new THREE.MeshBasicMaterial({
+    color: 0xffd23f,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  // Shared Crane Boss sub-part geometries (Lambert/Basic ONLY)
+  const craneLegGeo = new THREE.BoxGeometry(0.26, 0.55, 0.26);
+  const craneBoomGeo = new THREE.BoxGeometry(0.24, 0.26, 2.35);
+  craneBoomGeo.translate(0, 0, 1.15);
+  const craneCoreGeo = new THREE.OctahedronGeometry(0.55, 0);
+  const craneSteelMat = new THREE.MeshLambertMaterial({
+    color: 0x1a1428,
+    emissive: 0x3b0764,
+    emissiveIntensity: 0.85,
+  });
+  const craneNeonTrimMat = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
+
   interface EnemyUnitVisual {
     readonly unitGroup: THREE.Group;
     readonly cubeMesh: THREE.Mesh;
@@ -2447,6 +2839,10 @@ export function createEnemyPoolVisuals(
     readonly centerYMult: number;
     readonly laserMesh: THREE.Mesh | null;
     readonly laserMat: THREE.MeshBasicMaterial | null;
+    readonly boomPivot: THREE.Group | null;
+    readonly boomArm: THREE.Group | null;
+    readonly stunGroup: THREE.Group;
+    readonly stunRing: THREE.Mesh;
     readonly glowDisc: THREE.Mesh;
     readonly glowDiscMat: THREE.MeshBasicMaterial;
     readonly telegraphGroup: THREE.Group;
@@ -2524,6 +2920,49 @@ export function createEnemyPoolVisuals(
       cubeMesh.add(shard);
       shardMeshes.push(shard);
     }
+
+    // Pre-allocated Crane Boss 4-legged base + rotating crane boom + hanging rainbow crystal wrecking-core!
+    let boomPivot: THREE.Group | null = null;
+    let boomArm: THREE.Group | null = null;
+    if (e.kind === 'crane_boss') {
+      const legOffsets: readonly [number, number][] = [
+        [0.52, 0.52],
+        [-0.52, 0.52],
+        [0.52, -0.52],
+        [-0.52, -0.52],
+      ];
+      for (let l = 0; l < legOffsets.length; l++) {
+        const leg = new THREE.Mesh(craneLegGeo, craneSteelMat);
+        leg.position.set(legOffsets[l][0], -0.32, legOffsets[l][1]);
+        cubeMesh.add(leg);
+      }
+      boomPivot = new THREE.Group();
+      boomPivot.position.set(0, 0.56, 0);
+      cubeMesh.add(boomPivot);
+
+      boomArm = new THREE.Group();
+      boomPivot.add(boomArm);
+
+      const boomMesh = new THREE.Mesh(craneBoomGeo, craneSteelMat);
+      boomArm.add(boomMesh);
+
+      const boomTrim = new THREE.Mesh(craneBoomGeo, craneNeonTrimMat);
+      boomTrim.scale.set(1.12, 0.25, 1.01);
+      boomTrim.position.y = 0.14;
+      boomArm.add(boomTrim);
+
+      const coreMesh = new THREE.Mesh(craneCoreGeo, sharedRainbowMats[0]);
+      coreMesh.position.set(0, -0.45, 2.25);
+      boomArm.add(coreMesh);
+      shardMeshes.push(coreMesh);
+    }
+
+    // Pre-allocated Stun Halo billboard
+    const stunGroup = new THREE.Group();
+    stunGroup.visible = false;
+    const stunRing = new THREE.Mesh(sharedStunRingGeo, sharedStunRingMat);
+    stunGroup.add(stunRing);
+    unitGroup.add(stunGroup);
 
     // Pre-allocated thin neon laser aim-line mesh for Shooter units
     let laserMesh: THREE.Mesh | null = null;
@@ -2642,6 +3081,10 @@ export function createEnemyPoolVisuals(
       centerYMult,
       laserMesh,
       laserMat,
+      boomPivot,
+      boomArm,
+      stunGroup,
+      stunRing,
       glowDisc,
       glowDiscMat,
       telegraphGroup,
@@ -3034,6 +3477,7 @@ export function createEnemyPoolVisuals(
     time: TimeDilationState,
     alpha: number,
     feedback?: HitFeedbackState,
+    cameraQuat?: THREE.Quaternion,
   ): void {
     const nowSec =
       typeof performance !== 'undefined' ? performance.now() * 0.001 : lastRenderTimeSec;
@@ -3130,6 +3574,10 @@ export function createEnemyPoolVisuals(
       const pinch = t < 0.25 ? 1.0 : Math.max(0.05, 1 - (t - 0.25) / 0.75);
       const fade = Math.pow(Math.max(0, 1 - t), 1.45);
       cutFlashGroup.visible = cutFlashTimer > 0;
+      if (cameraQuat) {
+        cutFlashGroup.quaternion.copy(cameraQuat);
+        cutFlashFace.rotation.x = 0;
+      }
       cutFlashFace.rotation.z = cutFlashAngle + t * 0.12;
       cutPrimaryMesh.scale.set(cutFlashBaseScale * pinch, cutFlashBaseScale * pop, 1);
       cutSecondaryMesh.scale.set(
@@ -3151,6 +3599,9 @@ export function createEnemyPoolVisuals(
       const rEase = 1 - Math.pow(1 - rt, 3);
       const rScale = (0.45 + rEase * 1.85) * impactRingBaseScale;
       impactRingMesh.visible = impactRingTimer > 0;
+      if (cameraQuat) {
+        impactRingMesh.quaternion.copy(cameraQuat);
+      }
       impactRingMesh.scale.setScalar(rScale);
       impactRingMat.opacity = Math.pow(Math.max(0, 1 - rt), 1.4) * 0.94;
     } else {
@@ -3415,11 +3866,31 @@ export function createEnemyPoolVisuals(
         }
       }
 
-      // Telegraph Cross-Star Flash
+      // Animate Crane Boss boom arm
+      if (u.boomPivot && u.boomArm) {
+        u.boomPivot.rotation.y = enemy.bossBoomAngle;
+        u.boomArm.rotation.x = -enemy.bossBoomLift;
+      }
+
+      // Stun Halo camera-facing billboard
+      if (enemy.stunTimer > 0) {
+        u.stunGroup.visible = true;
+        u.stunGroup.position.set(ix, iy + cs * (u.centerYMult * 2.0) + 0.35, iz);
+        if (cameraQuat) u.stunGroup.quaternion.copy(cameraQuat);
+        u.stunRing.rotation.z = nowSec * 5.5;
+      } else {
+        u.stunGroup.visible = false;
+      }
+
+      // Telegraph Cross-Star Flash (camera-facing billboard!)
       if (enemy.telegraphFlashActive) {
         const p = enemy.telegraphProgress;
         u.telegraphGroup.visible = true;
         u.telegraphGroup.position.set(ix, iy + cs * 1.08, iz);
+        if (cameraQuat) {
+          u.telegraphGroup.quaternion.copy(cameraQuat);
+          u.starFace.rotation.x = 0;
+        }
         const flareScale =
           (p < 0.22 ? 0.35 + (p / 0.22) * 0.95 : 1.3 - (p - 0.22) * 0.35) * cs;
         const pulse = 1 + Math.sin(p * Math.PI * 3) * 0.12;
@@ -3469,9 +3940,10 @@ export function createEnemyPoolVisuals(
         u.attackArcGroup.visible = false;
       }
 
-      // Minimal Diegetic 3D HP Strip
+      // Minimal Diegetic 3D HP Strip (camera-facing billboard!)
       const hpRatio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
       u.hpGroup.position.set(ix, iy + cs * (u.centerYMult * 2.0) + 0.72, iz);
+      if (cameraQuat) u.hpGroup.quaternion.copy(cameraQuat);
       u.hpGroup.scale.setScalar(enemy.isBoss ? 1.55 : enemy.cubeSize >= 1.4 ? 1.2 : 1.0);
       u.hpFillMesh.scale.x = Math.max(0.001, hpRatio);
       u.hpFillMesh.visible = hpRatio > 0;
@@ -3569,6 +4041,13 @@ export function createEnemyPoolVisuals(
     sharedEnemyArcGeo.dispose();
     sharedHpBgGeo.dispose();
     sharedHpFillGeo.dispose();
+    sharedStunRingGeo.dispose();
+    sharedStunRingMat.dispose();
+    craneLegGeo.dispose();
+    craneBoomGeo.dispose();
+    craneCoreGeo.dispose();
+    craneSteelMat.dispose();
+    craneNeonTrimMat.dispose();
     sharedBoltCoreGeo.dispose();
     sharedBoltSheathGeo.dispose();
     sharedBoltCoreMat.dispose();

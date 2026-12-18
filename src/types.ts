@@ -1,18 +1,21 @@
 /**
  * Shared 3D contracts for Neon Space.
  * Strictly zero per-frame allocations in hot simulation/render paths.
+ * All state structs are plain serializable data (P2P-multiplayer friendly).
  */
 
 export interface InputSnapshot {
-  moveForward: boolean;  // W (camera-relative forward)
-  moveBackward: boolean; // S (camera-relative backward)
-  moveLeft: boolean;     // A (camera-relative left)
-  moveRight: boolean;    // D (camera-relative right)
-  attackPressed: boolean; // Mouse Left Click or K
-  dashPressed: boolean;   // Mouse Right Click or L
-  skillPressed: boolean;  // E (Basic / Enhanced Skill)
-  swapPressed: boolean;   // Space (Swap active character / Assist Parry)
+  moveForward: boolean;       // W (camera-relative forward)
+  moveBackward: boolean;      // S (camera-relative backward)
+  moveLeft: boolean;          // A (camera-relative left)
+  moveRight: boolean;         // D (camera-relative right)
+  attackPressed: boolean;     // Mouse Left Click or K (edge press)
+  attackHeld: boolean;        // Mouse Left Click or K (held for Red charge shot)
+  dashPressed: boolean;       // Mouse Right Click or L
+  skillPressed: boolean;      // E (Basic / Enhanced Skill)
+  swapPressed: boolean;       // Space (Swap active character / Assist Parry)
   lockTogglePressed: boolean; // O (Test Lock-On camera toggle)
+  restartPressed: boolean;    // R (Restart when all 3 characters defeated)
   /** Accumulated mouse look deltas since last fixed step (Pointer Lock) */
   lookDeltaX: number;
   lookDeltaY: number;
@@ -35,18 +38,15 @@ export type SlopeAxis = 'none' | 'x' | 'z';
  */
 export interface WalkZone3D {
   readonly id: string;
-  /** Zone group index (0..6) used for on-demand visibility culling */
+  /** Zone group index (0..6) */
   readonly groupId: number;
   readonly minX: number;
   readonly maxX: number;
   readonly minZ: number;
   readonly maxZ: number;
-  /** Floor Y at min edge of slopeAxis (or flat floor Y if slopeAxis === 'none') */
   readonly yStart: number;
-  /** Floor Y at max edge of slopeAxis */
   readonly yEnd: number;
   readonly slopeAxis: SlopeAxis;
-  /** Optional circular arena override (for Boss Dome) */
   readonly circleCx?: number;
   readonly circleCz?: number;
   readonly circleRadius?: number;
@@ -98,6 +98,13 @@ export type SkillHitKind =
   | 'hammer_send'
   | 'gun_melee';
 
+export type DashAttackPhase =
+  | 'none'
+  | 'sword_thrust'
+  | 'sword_slam'
+  | 'hammer_upper'
+  | 'gun_spin';
+
 export interface Player3DState {
   // Position in 3D (world Y >= groundY; cube center at Y + cubeSize / 2)
   x: number;
@@ -106,9 +113,7 @@ export interface Player3DState {
   prevX: number;
   prevY: number;
   prevZ: number;
-  /** Current terrain/ramp floor height beneath the player */
   groundY: number;
-  /** Current map zone group index (0..6) for on-demand zone culling */
   zoneGroupId: number;
 
   // Velocity in 3D
@@ -116,47 +121,97 @@ export interface Player3DState {
   vy: number;
   vz: number;
 
-  // Facing angle in radians (dirX = sin(yaw), dirZ = cos(yaw), initial PI = -Z)
+  // Facing angle in radians (dirX = sin(yaw), dirZ = cos(yaw))
   yaw: number;
   prevYaw: number;
 
   readonly cubeSize: number;
 
-  // 2-Character Tag / Swapping state (0 = Blue Sword, 1 = Purple Hammer)
+  // 3-Character Party HP & Alive/Defeat state ([BLUE=100, PURPLE=140, RED=90])
+  charHp: [number, number, number];
+  readonly charMaxHp: readonly [number, number, number];
+  isDefeated: boolean;
+
+  // 3-Character Tag / Swapping state (0 = Blue Sword, 1 = Purple Hammer, 2 = Red Dual Pistols)
   activeChar: CharacterId;
   swapCooldown: number;
   swapFlashTimer: number;
   swapSeq: number;
-  /** Outgoing character afterimage/exit state while incoming character enters from behind */
   swapGhostTimer: number;
   swapGhostChar: CharacterId;
   swapGhostX: number;
   swapGhostY: number;
   swapGhostZ: number;
   swapGhostYaw: number;
-  /** Brief forward entry slide timer after appearing behind outgoing character */
   swapEntryTimer: number;
   swapEntryDirX: number;
   swapEntryDirZ: number;
-  /** Visible high-speed weapon-clash rush timer when Assist Parry triggers */
   parryRushTimer: number;
   parryTargetX: number;
   parryTargetZ: number;
-  /** Mutual backward recoil slide after weapon clash impact */
   parryRecoilTimer: number;
   parryRecoilDirX: number;
   parryRecoilDirZ: number;
-  /** Real-time timer for peripheral radial speed-lines / edge motion blur during Assist Parry */
   parrySpeedBlurTimer: number;
-  /** Independent energy per character [char0, char1, char2] */
   charEnergies: [number, number, number];
-  /** Independent basic E cooldown per character [char0, char1, char2] */
   charSkillCooldowns: [number, number, number];
 
-  // Dual-Pistol (Char 2 RED) ranged firing state (zero-alloc event stream)
+  // Dash & post-dash sprint state
+  dashTimer: number;
+  dashCooldown: number;
+  dashDirX: number;
+  dashDirZ: number;
+  dashSeq: number;
+  isSprinting: boolean;
+
+  // Character-Specific Dash Attack (triggered during dashTimer > 0, NOT sprint)
+  dashAttackPhase: DashAttackPhase;
+  dashAttackTimer: number;
+  dashAttackDuration: number;
+  dashAttackSubTimer: number;
+  dashAttackHitsLeft: number;
+  dashAttackHitSeq: number;
+  dashAttackHitKind: 'none' | 'sword_thrust' | 'sword_slam' | 'hammer_upper' | 'gun_spin';
+  dashAttackSpinAngle: number;
+
+  // Forward slash attack & combo state
+  attackTimer: number;
+  attackDuration: number;
+  attackCooldown: number;
+  attackSeq: number;
+  comboStep: number;
+  comboResetTimer: number;
+  attackBufferTimer: number;
+  slashYaw: number;
+  slashOriginX: number;
+  slashOriginZ: number;
+  attackIsCounter: boolean;
+  hasAttackTarget: boolean;
+  attackTargetX: number;
+  attackTargetZ: number;
+
+  // Character Unique Mechanics & Stacks
+  /** Blue Sword: 0..100% Sword Aura (+0.5% move speed per 2% aura -> +25% at 100%) */
+  swordAura: number;
+  /** True when the currently executing Blue E-skill consumed 100% Sword Aura (+25% range & dmg) */
+  auraEmpoweredSkill: boolean;
+  /** True when the currently executing Blue normal attack consumed 100% Sword Aura (+35% range, pull + slam, 3.5x dmg) */
+  auraEmpoweredNormal: boolean;
+  /** Purple Hammer: Heavy Smash stacks (+1 on Enhanced E final hit; >=3 on Stunned enemy = 5x dmg & reset to 0) */
+  hammerSmashStacks: number;
+  /** Red Dual Pistols: Hold-to-charge mega bullet (0..2s charge, up to 5s hold, auto-fire at 5s, -50% speed while charging) */
+  isChargingShot: boolean;
+  chargeHoldTimer: number;
+  chargeRatio: number; // 0..1
+
+  // Dual-Pistol (Char 2 RED) ranged firing state
   shotSeq: number;
   shotIsHeavy: boolean;
+  shotIsCharged: boolean;
+  shotChargeRatio: number;
   shotIsCounter: boolean;
+  /** True when shot originated from E-skill (grants 0 energy!) */
+  shotFromSkill: boolean;
   shotFromLeft: boolean;
   shotOriginX: number;
   shotOriginY: number;
@@ -168,34 +223,7 @@ export interface Player3DState {
   muzzleFlashTimer: number;
   enhancedUsedMelee: boolean;
 
-  // Dash & post-dash sprint state
-  dashTimer: number;
-  dashCooldown: number;
-  dashDirX: number;
-  dashDirZ: number;
-  dashSeq: number;
-  isSprinting: boolean;
-
-  // Forward slash attack & 4-hit combo state
-  attackTimer: number;
-  attackDuration: number;
-  attackCooldown: number;
-  attackSeq: number;
-  /** Current hit in 4-hit combo (1..4 during active/chained combo, 0 when reset) */
-  comboStep: number;
-  /** Remaining window after an attack ends before comboStep resets to 0 */
-  comboResetTimer: number;
-  /** Short input buffer so rapid clicks chain smoothly into the next combo hit */
-  attackBufferTimer: number;
-  slashYaw: number;
-  slashOriginX: number;
-  slashOriginZ: number;
-  attackIsCounter: boolean;
-  hasAttackTarget: boolean;
-  attackTargetX: number;
-  attackTargetZ: number;
-
-  // E-Skill (Basic & Enhanced Aerial Combo) & Energy state
+  // E-Skill (Basic & Enhanced) & Energy state
   energy: number;
   readonly maxEnergy: number;
   readonly enhancedEnergyCost: number;
@@ -205,10 +233,8 @@ export interface Player3DState {
   skillPhase: SkillPhase;
   skillTimer: number;
   skillDuration: number;
-  /** Increments on each discrete damaging skill strike */
   skillHitSeq: number;
   skillHitKind: SkillHitKind;
-  /** World position of latest Enhanced Skill ground shockwave */
   shockwaveX: number;
   shockwaveZ: number;
   shockwaveTimer: number;
@@ -217,7 +243,6 @@ export interface Player3DState {
   // Combat feedback timers (full player real-time)
   invulnTimer: number;
   hitFlashTimer: number;
-  /** Window after a Perfect Dodge where the next attack triggers a 1.3x Dodge Counter */
   dodgeCounterTimer: number;
 }
 
@@ -227,7 +252,7 @@ export interface AttackTarget3D {
   active: boolean;
 }
 
-export type EnemyKind = 'cube' | 'shooter' | 'bruiser' | 'striker';
+export type EnemyKind = 'cube' | 'shooter' | 'bruiser' | 'striker' | 'crane_boss';
 
 export type EnemyPhase =
   | 'chase'
@@ -235,6 +260,7 @@ export type EnemyPhase =
   | 'attack'
   | 'recover'
   | 'stagger'
+  | 'stunned'
   | 'airborne'
   | 'dying'
   | 'dead_burst'
@@ -266,87 +292,90 @@ export interface Enemy3DState {
   phaseTimer: number;
   phaseDuration: number;
 
-  /** True during the pre-attack armored telegraph window where player hits only cause micro-delay */
+  /** Stun status timer (3.5s from Purple Enhanced E final hit) */
+  stunTimer: number;
+
   telegraphFlashActive: boolean;
-  /** 0..1 progress through the telegraph flash window (1 = right before strike) */
   telegraphProgress: number;
-  /** Micro-delay pause applied when player hits enemy during armored pre-attack window */
   microDelayTimer: number;
 
-  /** Per-enemy poise & tactical AI state (P2P-friendly plain numbers) */
   consecutiveStaggers: number;
   poiseAttackTimer: number;
   armoredWindupActive: boolean;
-  tacticalStance: 0 | 1 | 2; // 0=strafe, 1=hold, 2=commit
+  tacticalStance: 0 | 1 | 2;
   tacticalTimer: number;
   strafeDir: number;
   tacticalCounter: number;
 
-  /** Hit feedback */
   hitFlashTimer: number;
   lastHitByAttackSeq: number;
   lastHitBySkillSeq: number;
-  /** Keeps enemy briefly suspended during aerial combo hits */
+  lastHitByDashSeq: number;
   airSuspendTimer: number;
 
-  /** Attack execution tracking */
   attackSeq: number;
   attackHitPlayer: boolean;
-  /** True when a Defensive Assist Parry completely blocked this entire attack */
   attackBlocked: boolean;
-  /** Remaining follow-up strikes in multi-hit enemy attacks (e.g. Striker 2-hit flurry) */
   comboStrikesLeft: number;
-  /** Bruiser attack variant (0 = bull charge, 1 = ground slam AoE) */
+  /** Variant: Bruiser (0=charge,1=slam), Crane Boss (0=sweep,1=slam,2=360 spin,3=fan barrage) */
   attackVariant: number;
+  /** Animated crane boom angles for Crane Boss */
+  bossBoomAngle: number;
+  bossBoomLift: number;
   perfectDodgedThisAttack: boolean;
   attackDirX: number;
   attackDirZ: number;
   attackCooldown: number;
 
-  /** World-time clock for iridescent rainbow crystal shimmer */
   worldClock: number;
 }
 
 export interface TimeDilationState {
-  /** 1.0 = normal, 0.12..0.30 = slow-mo for everything EXCEPT the player */
   worldTimeScale: number;
-  /** Remaining real-time seconds of slow-mo */
   slowTimer: number;
   slowDuration: number;
-  /** Target slow scale determined by dodge timing accuracy */
   targetScale: number;
-  /** 0..1 dodge timing accuracy (1 = dead-on perfect) */
   lastDodgeQuality: number;
-  /** Increments on each perfect dodge trigger */
   dodgeTriggerSeq: number;
-  /** World position of player when perfect dodge triggered (for pulse ring VFX) */
   pulseX: number;
   pulseZ: number;
-  /** Real-time timer for brief pulse ring VFX */
   pulseTimer: number;
 }
 
 export type HitWeight = 1 | 2 | 3 | 4 | 5;
 
+export type DamagePopupKind = 'normal' | 'counter' | 'skill' | 'mega' | 'player';
+
+export interface DamagePopupEvent {
+  seq: number;
+  x: number;
+  y: number;
+  z: number;
+  amount: number;
+  kind: DamagePopupKind;
+}
+
 export interface HitFeedbackState {
-  /** Real-time remaining hitstop freeze (seconds). Simulation pauses while > 0. */
   hitstopTimer: number;
   hitstopDuration: number;
-  /** Increments on every enemy hit */
   hitSeq: number;
   hitX: number;
+  hitY: number;
   hitZ: number;
   hitDirX: number;
   hitDirZ: number;
-  /** 1=Hit1/2 light, 2=Hit3 mid, 3=Hit4 finisher, 4=Dodge Counter, 5=Kill blow */
   hitWeight: HitWeight;
-  /** Event sequence counters for zero-alloc audio/VFX triggers */
   telegraphSeq: number;
   deathStartSeq: number;
   deathBurstSeq: number;
   playerHitSeq: number;
-  /** Increments when Space swap triggers a Defensive Assist Parry against enemy telegraph/attack */
   parrySeq: number;
+  stunSeq: number;
+  megaSmashSeq: number;
+  defeatSeq: number;
+  /** Fixed pre-allocated ring buffer of damage popup events (size 16, zero allocations) */
+  readonly damageEvents: DamagePopupEvent[];
+  damageEventSeq: number;
 }
 
 export interface LoopStats {
