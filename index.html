@@ -474,6 +474,95 @@
       #restart-btn:hover {
         background: rgba(14, 62, 92, 0.92);
       }
+      #party-hp-hud {
+        position: fixed;
+        top: 18px;
+        left: 20px;
+        z-index: 12;
+        width: 232px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        pointer-events: none;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+      .top-hp-card {
+        padding: 7px 10px;
+        border-radius: 6px;
+        background: rgba(6, 10, 22, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        opacity: 0.72;
+        transition: opacity 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+      }
+      .top-hp-card.is-active {
+        opacity: 1;
+        transform: translateX(4px);
+      }
+      .top-hp-card.is-blue.is-active {
+        border-color: rgba(56, 248, 255, 0.85);
+        box-shadow: 0 0 14px rgba(34, 243, 255, 0.28);
+      }
+      .top-hp-card.is-purple.is-active {
+        border-color: rgba(192, 132, 252, 0.88);
+        box-shadow: 0 0 14px rgba(168, 85, 247, 0.3);
+      }
+      .top-hp-card.is-red.is-active {
+        border-color: rgba(255, 107, 129, 0.9);
+        box-shadow: 0 0 14px rgba(239, 68, 68, 0.32);
+      }
+      .top-hp-card.is-dead {
+        opacity: 0.38;
+        border-color: rgba(100, 116, 139, 0.3);
+        box-shadow: none;
+      }
+      .top-hp-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 5px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+      .top-hp-card.is-blue .top-hp-name { color: #67f9ff; }
+      .top-hp-card.is-purple .top-hp-name { color: #d8b4fe; }
+      .top-hp-card.is-red .top-hp-name { color: #ff8fa3; }
+      .top-hp-card.is-dead .top-hp-name {
+        color: #94a3b8;
+        text-decoration: line-through;
+      }
+      .top-hp-val {
+        font-size: 11px;
+        color: #e2e8f0;
+      }
+      .top-hp-track {
+        width: 100%;
+        height: 8px;
+        border-radius: 4px;
+        background: rgba(15, 23, 42, 0.92);
+        overflow: hidden;
+      }
+      .top-hp-card.is-active .top-hp-track {
+        height: 10px;
+      }
+      .top-hp-fill {
+        width: 100%;
+        height: 100%;
+        border-radius: 4px;
+        transition: width 0.1s linear;
+      }
+      .top-hp-card.is-blue .top-hp-fill {
+        background: linear-gradient(90deg, #06b6d4 0%, #38f8ff 100%);
+        box-shadow: 0 0 8px rgba(56, 248, 255, 0.65);
+      }
+      .top-hp-card.is-purple .top-hp-fill {
+        background: linear-gradient(90deg, #9333ea 0%, #d8b4fe 100%);
+        box-shadow: 0 0 8px rgba(192, 132, 252, 0.65);
+      }
+      .top-hp-card.is-red .top-hp-fill {
+        background: linear-gradient(90deg, #dc2626 0%, #ff6b81 100%);
+        box-shadow: 0 0 8px rgba(255, 107, 129, 0.65);
+      }
     </style>
   </head>
   <body>
@@ -483,6 +572,29 @@
       <div id="parry-speed-lines"></div>
     </div>
     <div id="damage-layer" aria-hidden="true"></div>
+    <div id="party-hp-hud" aria-hidden="true">
+      <div class="top-hp-card is-blue is-active" id="top-hp-card-0">
+        <div class="top-hp-meta">
+          <span class="top-hp-name">[1] BLUE</span>
+          <span class="top-hp-val" id="top-hp-val-0">100 / 100</span>
+        </div>
+        <div class="top-hp-track"><div class="top-hp-fill" id="top-hp-fill-0"></div></div>
+      </div>
+      <div class="top-hp-card is-purple" id="top-hp-card-1">
+        <div class="top-hp-meta">
+          <span class="top-hp-name">[2] PURPLE</span>
+          <span class="top-hp-val" id="top-hp-val-1">140 / 140</span>
+        </div>
+        <div class="top-hp-track"><div class="top-hp-fill" id="top-hp-fill-1"></div></div>
+      </div>
+      <div class="top-hp-card is-red" id="top-hp-card-2">
+        <div class="top-hp-meta">
+          <span class="top-hp-name">[3] RED</span>
+          <span class="top-hp-val" id="top-hp-val-2">90 / 90</span>
+        </div>
+        <div class="top-hp-track"><div class="top-hp-fill" id="top-hp-fill-2"></div></div>
+      </div>
+    </div>
     <div id="boss-hud" aria-hidden="true">
       <div id="boss-meta">
         <span id="boss-name">CORRUPTED CRANE CORE</span>
@@ -533,6 +645,6 @@
       <div id="defeat-title">DEFEAT</div>
       <button id="restart-btn" type="button">PRESS R OR CLICK TO RESTART</button>
     </div>
-    <script defer src="./app.js?v=1002"></script>
+    <script defer src="./app.js?v=1003"></script>
   </body>
 </html>

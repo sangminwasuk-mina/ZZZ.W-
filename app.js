@@ -36683,6 +36683,21 @@ void main() {
       document.getElementById("char-hp-1"),
       document.getElementById("char-hp-2")
     ];
+    const topHpCardEls = [
+      document.getElementById("top-hp-card-0"),
+      document.getElementById("top-hp-card-1"),
+      document.getElementById("top-hp-card-2")
+    ];
+    const topHpFillEls = [
+      document.getElementById("top-hp-fill-0"),
+      document.getElementById("top-hp-fill-1"),
+      document.getElementById("top-hp-fill-2")
+    ];
+    const topHpValEls = [
+      document.getElementById("top-hp-val-0"),
+      document.getElementById("top-hp-val-1"),
+      document.getElementById("top-hp-val-2")
+    ];
     const mechLabelEl = document.getElementById("mech-label");
     const mechBarFillEl = document.getElementById("mech-bar-fill");
     const enemyCounterEl = document.getElementById("enemy-counter");
@@ -36851,17 +36866,30 @@ void main() {
         const hpInt = Math.max(0, Math.ceil(player.charHp[i]));
         if (hpInt !== lastCharHp[i]) {
           lastCharHp[i] = hpInt;
+          const pct = Math.max(
+            0,
+            Math.min(100, player.charHp[i] / player.charMaxHp[i] * 100)
+          );
+          const pctStr = `${pct.toFixed(1)}%`;
           const fillEl = charHpFillEls[i];
           if (fillEl) {
-            const pct = Math.max(
-              0,
-              Math.min(100, player.charHp[i] / player.charMaxHp[i] * 100)
-            );
-            fillEl.style.width = `${pct.toFixed(1)}%`;
+            fillEl.style.width = pctStr;
           }
           const pillEl = charPillEls[i];
           if (pillEl) {
             pillEl.classList.toggle("is-dead", hpInt <= 0);
+          }
+          const topFillEl = topHpFillEls[i];
+          if (topFillEl) {
+            topFillEl.style.width = pctStr;
+          }
+          const topValEl = topHpValEls[i];
+          if (topValEl) {
+            topValEl.textContent = hpInt <= 0 ? "DEAD" : `${hpInt} / ${player.charMaxHp[i]}`;
+          }
+          const topCardEl = topHpCardEls[i];
+          if (topCardEl) {
+            topCardEl.classList.toggle("is-dead", hpInt <= 0);
           }
         }
       }
@@ -36939,6 +36967,10 @@ void main() {
           const pillEl = charPillEls[i];
           if (pillEl) {
             pillEl.classList.toggle("is-active", activeChar === i);
+          }
+          const topCardEl = topHpCardEls[i];
+          if (topCardEl) {
+            topCardEl.classList.toggle("is-active", activeChar === i);
           }
         }
       }
