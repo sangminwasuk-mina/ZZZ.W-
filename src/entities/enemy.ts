@@ -3862,7 +3862,7 @@ export function createEnemyPoolVisuals(
           desaturateInPlace(u.edgesMat.color, desat);
         }
         for (let s = 0; s < u.shardMeshes.length; s++) {
-          u.shardMeshes[s].material = sharedRainbowMats[s];
+          u.shardMeshes[s].material = sharedRainbowMats[s % sharedRainbowMats.length];
         }
       }
 
